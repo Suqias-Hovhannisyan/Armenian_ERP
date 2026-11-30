@@ -1,0 +1,18 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@inject NavigationManager Navigation
+
+<form action="/language" method="post" class="language-picker" aria-label="@T("Լեզու")" data-enhance="false">
+    <AntiforgeryToken />
+    <input type="hidden" name="returnUrl" value="@(new Uri(Navigation.Uri).PathAndQuery)" />
+    @foreach (var (language, name) in Languages)
+    {
+        <button type="submit" name="culture" value="@language" lang="@language"
+                aria-pressed="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == language ? "true" : "false")">@name</button>
+    }
+</form>
+
+@code {
+    private static readonly (string Code, string Name)[] Languages =
+        [("hy", "Հայերեն"), ("en", "English"), ("ru", "Русский")];
+}

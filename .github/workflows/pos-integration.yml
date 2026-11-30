@@ -63,6 +63,7 @@ jobs:
           done
           python3 tests/test_editor_session.py http://127.0.0.1:5081
           python3 tests/test_web_identity.py http://127.0.0.1:5081 http://127.0.0.1:5080
+          python3 tests/test_product_classifications.py http://127.0.0.1:5080
           python3 tests/test_identity.py http://127.0.0.1:5080
           python3 tests/test_pos_cart.py http://127.0.0.1:5080
           python3 tests/test_marking.py http://127.0.0.1:5080

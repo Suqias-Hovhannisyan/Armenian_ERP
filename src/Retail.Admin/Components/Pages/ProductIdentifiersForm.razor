@@ -7,20 +7,20 @@
 {
     <form class="identifier-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
         <fieldset disabled="@saving">
-            <legend>Ապրանքի նույնացուցիչներ</legend>
-            <label for="product-barcode">Վաճառքի շտրիխկոդ</label>
+            <legend>@T("Ապրանքի նույնացուցիչներ")</legend>
+            <label for="product-barcode">@T("Վաճառքի շտրիխկոդ")</label>
             <input id="product-barcode" @bind="profile.Barcode" />
             <label for="product-gtin">GTIN</label>
             <input id="product-gtin" inputmode="numeric" maxlength="14" @bind="profile.Gtin" />
-            <label for="product-atg">ԱՏԳ ԱԱ ծածկագիր (10 նիշ)</label>
+            <label for="product-atg">@T("ԱՏԳ ԱԱ ծածկագիր (10 նիշ)")</label>
             <input id="product-atg" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" @bind="profile.AtgCode" />
-            <label class="marking-toggle"><input id="product-requires-marking" type="checkbox" @bind="profile.RequiresMarking" /> Պահանջել յուրաքանչյուր միավորի Data Matrix</label>
-            <button id="save-identifiers">Պահպանել նույնացուցիչները</button>
+            <label class="marking-toggle"><input id="product-requires-marking" type="checkbox" @bind="profile.RequiresMarking" /> @T("Պահանջել յուրաքանչյուր միավորի Data Matrix")</label>
+            <button id="save-identifiers">@T("Պահպանել նույնացուցիչները")</button>
         </fieldset>
     </form>
     @if (saved)
     {
-        <p class="notice success" role="status">Նույնացուցիչները պահպանվել են։</p>
+        <p class="notice success" role="status">@T("Նույնացուցիչները պահպանվել են։")</p>
     }
 }
 
@@ -44,7 +44,7 @@
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            problem = "Ապրանքի նույնացուցիչները չբեռնվեցին։ Ստուգիր API-ն և տվյալների բազայի միգրացիաները։";
+            problem = T("Ապրանքի նույնացուցիչները չբեռնվեցին։ Ստուգիր API-ն և տվյալների բազայի միգրացիաները։");
         }
     }
 
@@ -64,7 +64,7 @@
             if (response.IsSuccessStatusCode)
                 saved = true;
             else
-                problem = await RetailApiErrors.DetailAsync(response) ?? "Նույնացուցիչները չպահպանվեցին։ Ստուգիր տվյալներն ու իրավունքը։";
+                problem = await RetailApiErrors.DetailAsync(response) ?? T("Նույնացուցիչները չպահպանվեցին։ Ստուգիր տվյալներն ու իրավունքը։");
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
@@ -73,7 +73,7 @@
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            problem = "Պահպանման հաստատում չի ստացվել։ Թարմացրու էջը և ստուգիր արժեքները։";
+            problem = T("Պահպանման հաստատում չի ստացվել։ Թարմացրու էջը և ստուգիր արժեքները։");
         }
         finally
         {

@@ -23,7 +23,7 @@ public partial class ModelEditor
         catalogModelKey = targetModelKey = key;
         modelKey = modelLabel = recordName = "";
         await ReloadCatalogAsync(client);
-        message = "Մոդելը ստեղծվել է։";
+        message = T("Մոդելը ստեղծվել է։");
     });
 
     private async Task ReloadCatalogAsync(HttpClient client)
@@ -61,7 +61,7 @@ public partial class ModelEditor
         {
             await LoadProductAsync(product.Id);
         }
-        message = "Գրառումն ավելացվել է։";
+        message = T("Գրառումն ավելացվել է։");
     });
 
     private sealed record CatalogModel(string Key, string Label);

@@ -47,9 +47,9 @@ public partial class Pos
             (payload.Length >= 19 && payload.StartsWith("01", StringComparison.Ordinal) &&
             payload.AsSpan(16, 2).SequenceEqual("21") && payload.AsSpan(2, 14).ContainsAnyExceptInRange('0', '9') == false);
         if (isMark && payload.Length < 19)
-            throw new PosError("Ստուգիր Data Matrix կոդը և կրկին սկանավորիր։");
+            throw new PosError(T("Ստուգիր Data Matrix կոդը և կրկին սկանավորիր։"));
         var lookup = isMark ? payload.Substring(2, 14) : raw.Trim();
-        if (lookup.Length == 0) throw new PosError("Մուտքագրիր ապրանքի շտրիխկոդը։");
+        if (lookup.Length == 0) throw new PosError(T("Մուտքագրիր ապրանքի շտրիխկոդը։"));
         var product = await client.GetFromJsonAsync<Product>($"/api/products/by-barcode/{Uri.EscapeDataString(lookup)}")
             ?? throw new JsonException();
         var setting = await GetProfileAsync(client, product.Id);
@@ -60,7 +60,7 @@ public partial class Pos
             profile = setting;
             codes = "";
             quantity = 1;
-            notice = "Սկանավորիր յուրաքանչյուր միավորի Data Matrix կոդը։";
+            notice = T("Սկանավորիր յուրաքանչյուր միավորի Data Matrix կոդը։");
         }
         else
         {
@@ -84,7 +84,7 @@ public partial class Pos
     {
         if (pendingId.HasValue) return Task.CompletedTask;
         var product = products.FirstOrDefault(item => item.Id.ToString() == selectedId);
-        if (product is null || profile is null) throw new PosError("Ընտրիր ապրանք։");
+        if (product is null || profile is null) throw new PosError(T("Ընտրիր ապրանք։"));
         var marks = codes.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Add(product, profile, profile.RequiresMarking ? marks.Length : quantity, marks);
         codes = "";
@@ -99,26 +99,26 @@ public partial class Pos
     private void Add(Product product, Profile setting, decimal count, string[] marks)
     {
         if (count <= 0 || decimal.Round(count, 3) != count)
-            throw new PosError("Մուտքագրիր դրական քանակ՝ առավելագույնը երեք տասնորդական նիշով։");
+            throw new PosError(T("Մուտքագրիր դրական քանակ՝ առավելագույնը երեք տասնորդական նիշով։"));
         if (setting.RequiresMarking && (marks.Length != count || marks.Any(mark =>
             !StripScannerPrefix(mark).StartsWith($"01{setting.Gtin}21", StringComparison.Ordinal))))
-            throw new PosError("Յուրաքանչյուր միավորի համար սկանավորիր ընտրված ապրանքի Data Matrix կոդը։");
+            throw new PosError(T("Յուրաքանչյուր միավորի համար սկանավորիր ընտրված ապրանքի Data Matrix կոդը։"));
         if (!setting.RequiresMarking && marks.Length != 0)
-            throw new PosError("Ընտրված ապրանքի համար Data Matrix գրանցված չէ։");
+            throw new PosError(T("Ընտրված ապրանքի համար Data Matrix գրանցված չէ։"));
         var identities = cart.SelectMany(line => line.Codes).Select(MarkIdentity).ToHashSet(StringComparer.Ordinal);
         if (marks.Any(mark => !identities.Add(MarkIdentity(mark))))
-            throw new PosError("Նույն միավորի Data Matrix կոդն արդեն սկանավորվել է։");
+            throw new PosError(T("Նույն միավորի Data Matrix կոդն արդեն սկանավորվել է։"));
         var index = cart.FindIndex(line => line.Product.Id == product.Id);
         var existing = index < 0 ? null : cart[index];
         if (index < 0 && cart.Count >= 500)
-            throw new PosError("Մեկ վաճառքում կարող է լինել առավելագույնը 500 տարբեր ապրանք։");
+            throw new PosError(T("Մեկ վաճառքում կարող է լինել առավելագույնը 500 տարբեր ապրանք։"));
         var combined = (existing?.Quantity ?? 0) + count;
         if (combined > 1_000_000m)
-            throw new PosError("Մեկ ապրանքի առավելագույն քանակը 1 000 000 է։");
+            throw new PosError(T("Մեկ ապրանքի առավելագույն քանակը 1 000 000 է։"));
         var line = new CartLine(product, combined, [.. existing?.Codes ?? [], .. marks]);
         if (index < 0) cart.Add(line);
         else cart[index] = line;
-        notice = $"«{product.Name}» ապրանքն ավելացվել է զամբյուղում։";
+        notice = T("«{0}» ապրանքն ավելացվել է զամբյուղում։", product.Name);
     }
 
     private void Remove(CartLine line)
@@ -126,7 +126,7 @@ public partial class Pos
         if (Locked) return;
         cart.Remove(line);
         error = null;
-        notice = $"«{line.Product.Name}» ապրանքը հեռացվել է։";
+        notice = T("«{0}» ապրանքը հեռացվել է։", line.Product.Name);
     }
 
     private Task CheckoutAsync() => RunAsync(async client =>
@@ -153,7 +153,7 @@ public partial class Pos
         receipt = result;
         cart.Clear();
         pendingId = null;
-        notice = $"Վաճառքը գրանցվել է։ Ընդամենը՝ {result.TotalAmd} ֏։";
+        notice = T("Վաճառքը գրանցվել է։ Ընդամենը՝ {0} ֏։", result.TotalAmd);
         focusScanner = true;
     });
 
@@ -170,19 +170,19 @@ public partial class Pos
         catch (PosError ex) { error = ex.Message; }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound && !pendingId.HasValue)
         {
-            error = "Ապրանքը չի գտնվել։ Ստուգիր կոդը կամ ընտրիր ցանկից։";
+            error = T("Ապրանքը չի գտնվել։ Ստուգիր կոդը կամ ընտրիր ցանկից։");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             error = pendingId.HasValue
-                ? "Վաճառքի հաստատումը չի ստացվել։ Սեղմիր «Ստուգել վաճառքի հաստատումը»՝ նույն վաճառքը կրկին ստուգելու համար։"
-                : "Տվյալները չհաջողվեց ստանալ։ Ստուգիր կապը և կրկին փորձիր։";
+                ? T("Վաճառքի հաստատումը չի ստացվել։ Սեղմիր «Ստուգել վաճառքի հաստատումը»՝ նույն վաճառքը կրկին ստուգելու համար։")
+                : T("Տվյալները չհաջողվեց ստանալ։ Ստուգիր կապը և կրկին փորձիր։");
         }
         finally { busy = false; }
     }
 
     private sealed class PosError(string message) : Exception(message);
-    private sealed record Product(Guid Id, string Name, string Sku, long UnitPriceAmd);
+    private sealed record Product(Guid Id, string Name, string Sku, long UnitPriceAmd, string? UnitCode = null);
     private sealed record Profile(bool RequiresMarking, string? Gtin);
     private sealed record CartLine(Product Product, decimal Quantity, string[] Codes)
     {

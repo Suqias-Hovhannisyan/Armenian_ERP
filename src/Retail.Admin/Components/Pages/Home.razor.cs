@@ -1,0 +1,288 @@
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Components;
+
+namespace Retail.Admin.Components.Pages;
+
+public partial class Home
+{
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public bool CanManageStock { get; set; }
+    [Parameter, EditorRequired] public string Section { get; set; } = "products";
+    private Product[]? products;
+    private CatalogOptions? options;
+    private Guid? categoryId;
+    private Guid? unitId;
+    private Guid? editing;
+    private string categoryName = "", unitCode = "", unitName = "";
+
+    private bool busy;
+    private string? message;
+    private string? error;
+    private string sku = "";
+    private string productName = "";
+    private long price = 1;
+    private string selectedProduct = "";
+    private decimal quantity = 1;
+    private string saleId = "";
+    private decimal returnQuantity = 1;
+    private string scanBarcode = "";
+    private bool requiresMarking;
+    private string movementCodes = "";
+    private string returnCodes = "";
+    private readonly Dictionary<object, Guid> pendingRequests = new();
+
+    protected override Task OnInitializedAsync() => Section == "returns" || (Section == "new" && !CanManageStock)
+        ? Task.CompletedTask : RefreshAsync();
+
+    private Task RefreshAsync() => RunAsync(async () =>
+    {
+        if (Section != "new") await LoadProductsAsync();
+        if (CanManageStock && Section is "new" or "products")
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            options = await client.GetFromJsonAsync<CatalogOptions>("/api/catalog/classifications");
+        }
+    });
+
+    private void EditClassification(Product product)
+    {
+        editing = product.Id;
+        categoryId = product.CategoryId;
+        unitId = product.UnitCode == "UNIT" ? null : product.UnitId;
+    }
+
+    private Task SaveClassificationAsync() => RunAsync(async () =>
+    {
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PutAsJsonAsync($"/api/products/{editing}/classification", new { categoryId, unitId });
+        await EnsureSuccessAsync(response);
+        editing = null;
+        message = T("Դասակարգումը պահպանվել է։");
+        await RefreshAfterPostingAsync();
+    });
+
+    private Task AddCategoryAsync() => RunAsync(async () =>
+    {
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PostAsJsonAsync("/api/catalog/categories", new { name = categoryName.Trim() });
+        await EnsureSuccessAsync(response);
+        var added = await response.Content.ReadFromJsonAsync<Category>() ?? throw new System.Text.Json.JsonException();
+        options = options! with { Categories = [..options.Categories, added] };
+        categoryId = added.Id;
+        categoryName = "";
+        message = T("Կատեգորիան ավելացվել է։");
+    });
+
+    private Task AddUnitAsync() => RunAsync(async () =>
+    {
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PostAsJsonAsync("/api/catalog/units", new { name = unitName.Trim(), code = unitCode.Trim() });
+        await EnsureSuccessAsync(response);
+        var added = await response.Content.ReadFromJsonAsync<Unit>() ?? throw new System.Text.Json.JsonException();
+        options = options! with { Units = [..options.Units, added] };
+        unitId = added.Id;
+        unitName = unitCode = "";
+        message = T("Չափման միավորն ավելացվել է։");
+    });
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode) return;
+        var detail = await RetailApiErrors.DetailAsync(response);
+        if (detail is not null) throw new RetailValidationException(detail);
+        response.EnsureSuccessStatusCode();
+    }
+
+    private static string UnitLabel(string? code, string? name) => code switch
+    {
+        "UNIT" => T("Հատ"), "KG" => T("Կիլոգրամ"), "L" => T("Լիտր"), _ => name ?? ""
+    };
+
+    private async Task LoadProductsAsync()
+    {
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+    }
+
+    private Task CreateProductAsync() => RunAsync(async () =>
+    {
+        var payload = new { sku = sku.Trim(), name = productName.Trim(), unitPriceAmd = price, categoryId, unitId };
+        await PostAsync<Product>("/api/products", payload, requestId =>
+            new { requestId, payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId });
+        sku = "";
+        productName = "";
+        price = 1;
+        message = T("Ապրանքն ավելացվել է։");
+    });
+
+    private Task ProductChangedAsync() => RunAsync(LoadMarkingSettingAsync);
+
+    private async Task LoadMarkingSettingAsync()
+    {
+        requiresMarking = false;
+        ClearMovementScans();
+        if (!Guid.TryParse(selectedProduct, out var id))
+            return;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            var profile = await client.GetFromJsonAsync<MarkingSetting>($"/api/products/{id}/identifiers");
+            requiresMarking = profile?.RequiresMarking ?? throw new System.Text.Json.JsonException();
+        }
+        catch
+        {
+            selectedProduct = "";
+            throw;
+        }
+    }
+
+    private Task FindBarcodeAsync() => RunAsync(async () =>
+    {
+        selectedProduct = "";
+        ClearMovementScans();
+        requiresMarking = false;
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        var code = Uri.EscapeDataString(scanBarcode.Trim());
+        var product = await client.GetFromJsonAsync<Product>($"/api/products/by-barcode/{code}");
+        if (product is null)
+            throw new System.Text.Json.JsonException();
+        if (products?.Any(item => item.Id == product.Id) != true)
+            await LoadProductsAsync();
+        selectedProduct = product.Id.ToString();
+        await LoadMarkingSettingAsync();
+        scanBarcode = "";
+        message = T("Ընտրվել է «{0}» ապրանքը։", product.Name);
+    });
+
+    private void ClearMovementScans() => movementCodes = "";
+    private void ClearReturnScans() => returnCodes = "";
+
+    private static string[] ParseScans(string input) =>
+        input.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    private Task PostMovementAsync() => RunAsync(async () =>
+    {
+        if (!Guid.TryParse(selectedProduct, out var productId))
+        {
+            error = T("Ընտրիր ապրանքը։");
+            return;
+        }
+
+        var markingCodes = ParseScans(movementCodes);
+        var payload = new { productId, quantity, movementCodes };
+        var result = await PostAsync<Operation>("/api/receipts", payload, requestId =>
+            new { requestId, productId, payload.quantity, markingCodes });
+        ClearMovementScans();
+        message = T("Մուտքը գրանցվել է։ Մնացորդը՝ {0:0.###}։", result.Stock);
+        await RefreshAfterPostingAsync();
+    });
+
+    private Task PostReturnAsync() => RunAsync(async () =>
+    {
+        if (!Guid.TryParse(saleId, out var id))
+        {
+            error = T("Մուտքագրիր վաճառքի տողի վավեր ID։");
+            return;
+        }
+
+        var markingCodes = ParseScans(returnCodes);
+        var payload = new { saleId = id, quantity = returnQuantity, returnCodes };
+        var result = await PostAsync<Operation>($"/api/sales/{id}/returns", payload, requestId =>
+            new { requestId, payload.quantity, markingCodes });
+        ClearReturnScans();
+        message = T("Վերադարձը գրանցվել է։ Գումարը՝ {0} ֏։", result.TotalAmd);
+    });
+
+    private async Task RefreshAfterPostingAsync()
+    {
+        try
+        {
+            await LoadProductsAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            error = T("Գործողությունը գրանցվել է։ Ապրանքացանկը չթարմացվեց։ Սեղմիր «Թարմացնել»՝ նոր մնացորդը տեսնելու համար։");
+        }
+    }
+
+    private async Task<T> PostAsync<T>(string path, object payload, Func<Guid, object> createBody)
+    {
+        if (!pendingRequests.TryGetValue(payload, out var requestId))
+        {
+            requestId = Guid.NewGuid();
+            pendingRequests.Add(payload, requestId);
+        }
+
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PostAsJsonAsync(path, createBody(requestId));
+        if (!response.IsSuccessStatusCode)
+        {
+            if ((int)response.StatusCode is >= 400 and < 500)
+            {
+                pendingRequests.Remove(payload);
+            }
+            var detail = await RetailApiErrors.DetailAsync(response);
+            if (detail is not null)
+                throw new RetailValidationException(detail);
+            throw new HttpRequestException(null, null, response.StatusCode);
+        }
+        var result = await response.Content.ReadFromJsonAsync<T>();
+        if (result is null)
+        {
+            throw new HttpRequestException("The API returned an empty response.");
+        }
+
+        pendingRequests.Remove(payload);
+        return result;
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy)
+        {
+            return;
+        }
+        busy = true;
+        error = null;
+        message = null;
+        try
+        {
+            await action();
+        }
+        catch (RetailValidationException ex)
+        {
+            error = ex.Message;
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.BadRequest => T("Ստուգիր մուտքագրված տվյալները։"),
+                System.Net.HttpStatusCode.NotFound => T("Ապրանքը կամ վաճառքը չի գտնվել։"),
+                System.Net.HttpStatusCode.Conflict => T("Գործողությունը չի կատարվել։ Ստուգիր մնացորդը կամ վերադարձի քանակը։"),
+                _ => T("Սերվերից հաստատում չի ստացվել։ Ստուգիր կապը և կրկին փորձիր։")
+            };
+        }
+        catch (TaskCanceledException)
+        {
+            error = T("Սերվերը ժամանակին չպատասխանեց։ Կրկին փորձիր։");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            error = T("Սերվերից ստացվել է անսպասելի պատասխան։");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed record MarkingSetting(bool RequiresMarking);
+    private sealed class RetailValidationException(string message) : Exception(message);
+    private sealed record Category(Guid Id, string Name);
+    private sealed record Unit(Guid Id, string Name, string Code);
+    private sealed record CatalogOptions(Category[] Categories, Unit[] Units);
+    private sealed record Product(Guid Id, string Sku, string Name, decimal UnitPriceAmd, decimal Stock,
+        Guid? CategoryId, string? CategoryName, Guid? UnitId, string? UnitName, string? UnitCode);
+    private sealed record Operation(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, decimal? TotalAmd);
+}

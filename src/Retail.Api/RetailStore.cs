@@ -13,12 +13,20 @@ internal sealed class RetailStore(string connectionString)
     private const long MaximumPrice = 1_000_000_000;
     private static readonly JsonSerializerOptions ResponseJson = new(JsonSerializerDefaults.Web);
 
+    internal const string ProductProjection = """
+        SELECT p.Id, p.Sku, p.Name, p.UnitPriceAmd, p.Stock,
+               p.CategoryId, c.Name, p.UnitId, u.Name, u.Code
+        FROM dbo.Products p
+        JOIN dbo.ProductUnits u ON u.Id = p.UnitId
+        LEFT JOIN dbo.ProductCategories c ON c.Id = p.CategoryId
+        """;
+
     public async Task<IReadOnlyList<Product>> ListProductsAsync(CancellationToken token)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
         await using var command = new SqlCommand(
-            "SELECT Id, Sku, Name, UnitPriceAmd, Stock FROM dbo.Products ORDER BY Sku;", connection);
+            ProductProjection + " ORDER BY p.Sku;", connection);
         await using var reader = await command.ExecuteReaderAsync(token);
 
         var products = new List<Product>();
@@ -52,25 +60,31 @@ internal sealed class RetailStore(string connectionString)
             throw RetailException.Invalid("Unit price must be a positive whole AMD amount up to 1,000,000,000.");
         }
 
-        return ExecuteWriteAsync(request.RequestId, new { Operation = "product", sku, name, request.UnitPriceAmd },
+        var unitId = request.UnitId ?? ProductClassifications.DefaultUnit;
+        var productInput = new { Operation = "product", sku, name, request.UnitPriceAmd };
+        // Existing request IDs used this fingerprint before classifications were added.
+        object input = request.CategoryId is null && unitId == ProductClassifications.DefaultUnit
+            ? productInput : new { Product = productInput, request.CategoryId, UnitId = unitId };
+        return ExecuteWriteAsync(request.RequestId, input,
             async (connection, transaction) =>
             {
                 var id = Guid.NewGuid();
                 await using var command = new SqlCommand("""
-                    INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock)
-                    SELECT @id, @sku, @name, @price, 0
+                    INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock, CategoryId, UnitId)
+                    SELECT @id, @sku, @name, @price, 0, @categoryId, @unitId
                     WHERE NOT EXISTS (SELECT 1 FROM dbo.Products WHERE Sku = @sku);
                     """, connection, transaction);
                 AddId(command, "@id", id);
                 command.Parameters.Add("@sku", SqlDbType.NVarChar, 64).Value = sku;
                 command.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = name;
                 command.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
-                if (await command.ExecuteNonQueryAsync(token) == 0)
+                ProductClassifications.Bind(command, request.CategoryId, unitId);
+                if (await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0)
                 {
                     throw RetailException.Conflict("The SKU is already in use.");
                 }
 
-                return new Product(id, sku, name, request.UnitPriceAmd, 0);
+                return await GetProductAsync(connection, transaction, id, token);
             }, token);
     }
 
@@ -298,7 +312,7 @@ internal sealed class RetailStore(string connectionString)
         Guid id, CancellationToken token)
     {
         await using var command = new SqlCommand(
-            "SELECT Id, Sku, Name, UnitPriceAmd, Stock FROM dbo.Products WHERE Id = @id;", connection, transaction);
+            ProductProjection + " WHERE p.Id = @id;", connection, transaction);
         AddId(command, "@id", id);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (await reader.ReadAsync(token))
@@ -309,8 +323,10 @@ internal sealed class RetailStore(string connectionString)
         throw RetailException.Missing("Product was not found.");
     }
 
-    private static Product ReadProduct(SqlDataReader reader) =>
-        new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetDecimal(4));
+    internal static Product ReadProduct(SqlDataReader reader) =>
+        new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetDecimal(4),
+            reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetString(6),
+            reader.GetGuid(7), reader.GetString(8), reader.GetString(9));
 
     private static async Task<(Guid ProductId, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd)> GetSaleAsync(
         SqlConnection connection, SqlTransaction transaction, Guid id, CancellationToken token)

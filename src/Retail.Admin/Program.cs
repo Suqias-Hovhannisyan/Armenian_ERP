@@ -15,6 +15,7 @@ builder.Services.AddHttpClient("RetailApi", client =>
 });
 
 var app = builder.Build();
+app.UseUiLanguages();
 app.UseAntiforgery();
 EditorSessions.MapEndpoints(app);
 app.MapStaticAssets();
