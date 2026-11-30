@@ -62,6 +62,9 @@ def verify(base, api):
     orders = api_request(api, "GET", "/api/sales", token=token)["orders"]
     if orders:
         assert orders[0]["id"] in history
+        for order in orders:
+            for line in order["lines"]:
+                assert f'<code>{line["saleId"]}</code>' in history
     second = customer.page("/sales?page=2")
     assert 'href="/sales?page=1"' in second
     if orders:
