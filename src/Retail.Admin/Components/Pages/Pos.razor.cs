@@ -6,7 +6,8 @@ namespace Retail.Admin.Components.Pages;
 
 public partial class Pos
 {
-    [Inject] private IHttpClientFactory ClientFactory { get; set; } = default!;
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Inject] private EditorSessions Sessions { get; set; } = default!;
     private Product[] products = [];
     private readonly List<CartLine> cart = [];
     private ElementReference scanInput;
@@ -163,7 +164,7 @@ public partial class Pos
         error = notice = null;
         try
         {
-            using var client = ClientFactory.CreateClient("RetailApi");
+            using var client = await Sessions.CreateClientAsync(SessionId);
             await action(client);
         }
         catch (PosError ex) { error = ex.Message; }

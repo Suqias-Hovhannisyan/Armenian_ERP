@@ -14,10 +14,12 @@ def gtin():
     return digits + str(checksum)
 
 
-def api_request(base, method, path, body=None, expected=(200,), role=None):
+def api_request(base, method, path, body=None, expected=(200,), role="Manager", *, token=None):
     headers = {"Content-Type": "application/json"}
-    if role:
-        headers["Authorization"] = "Bearer " + os.environ[f"RetailAccess__{role}Token"]
+    if token is None and role is not None:
+        token = os.environ[f"RetailAccess__{role}Token"]
+    if token:
+        headers["Authorization"] = "Bearer " + token
     req = Request(base.rstrip("/") + path, method=method, headers=headers,
                   data=None if body is None else json.dumps(body).encode())
     try:
@@ -54,7 +56,7 @@ def verify(base):
     barcode = "QA" + uuid.uuid4().hex
     settings = {"barcode": barcode, "gtin": code, "atgCode": "2201100000", "requiresMarking": True}
     invalid = (400, 409, 422)
-    call("PUT", endpoint, settings, (401,))
+    call("PUT", endpoint, settings, (401,), None)
     for role in ("Manager", "Cashier"):
         call("PUT", endpoint, settings, (403,), role)
     call("PUT", endpoint, dict(settings, atgCode="123"), invalid, "Admin")

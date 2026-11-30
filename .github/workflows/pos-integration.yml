@@ -53,15 +53,17 @@ jobs:
           admin_pid=$!
           trap 'kill "$api_pid" "$admin_pid" 2>/dev/null || true' EXIT
           for attempt in {1..30}; do
-            if curl --silent --fail http://127.0.0.1:5080/api/products >/dev/null; then break; fi
+            if curl --silent --fail -H "Authorization: Bearer $RetailAccess__ManagerToken" http://127.0.0.1:5080/api/products >/dev/null; then break; fi
             sleep 1
           done
-          curl --silent --fail http://127.0.0.1:5080/api/products >/dev/null || { cat "$RUNNER_TEMP/pos-api.log"; exit 1; }
+          curl --silent --fail -H "Authorization: Bearer $RetailAccess__ManagerToken" http://127.0.0.1:5080/api/products >/dev/null || { cat "$RUNNER_TEMP/pos-api.log"; exit 1; }
           for attempt in {1..30}; do
             if curl --silent --fail http://127.0.0.1:5081/model-editor >/dev/null; then break; fi
             sleep 1
           done
           python3 tests/test_editor_session.py http://127.0.0.1:5081
+          python3 tests/test_web_identity.py http://127.0.0.1:5081 http://127.0.0.1:5080
+          python3 tests/test_identity.py http://127.0.0.1:5080
           python3 tests/test_pos_cart.py http://127.0.0.1:5080
           python3 tests/test_marking.py http://127.0.0.1:5080
           python3 tests/smoke.py http://127.0.0.1:5080

@@ -85,3 +85,11 @@ textarea.marking-scans { width: 100%; padding: .5rem; border: 1px solid #9dacc0;
     .pos-cart { padding: .85rem; }
     .cart-summary { align-items: stretch; flex-direction: column; }
 }
+
+.account-card { max-width: 32rem; margin-inline: auto; }
+.account-card summary { cursor: pointer; font-weight: 600; }
+.session-bar { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; padding-block: .6rem; overflow-wrap: anywhere; }
+.session-bar form { margin: 0; }
+.role-row { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(11rem, 16rem) auto; align-items: center; gap: .75rem; padding-block: .6rem; }
+.role-row label { overflow-wrap: anywhere; }
+@media (max-width: 40rem) { .role-row { grid-template-columns: 1fr; } }

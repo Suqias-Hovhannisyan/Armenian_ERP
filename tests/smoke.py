@@ -1,6 +1,7 @@
 """Exercise the first retail flow against a running API and test database."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -11,7 +12,9 @@ base_url = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:5
 
 def request(path, body=None, expected=None):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(base_url + path, data=data, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(base_url + path, data=data, headers={
+        "Content-Type": "application/json", "Authorization": "Bearer " + os.environ["RetailAccess__ManagerToken"],
+    })
     try:
         with urllib.request.urlopen(req, timeout=20) as response:
             if expected:

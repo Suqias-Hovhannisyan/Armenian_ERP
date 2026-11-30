@@ -8,6 +8,10 @@
             <a href="/" aria-current="@PageState("catalog")">Ապրանքներ և պահեստ</a>
             <a href="/pos" aria-current="@PageState("pos")">Դրամարկղ</a>
             <a href="/model-editor" aria-current="@PageState("editor")">Մոդելների խմբագրիչ</a>
+            @if (Role == "Admin")
+            {
+                <a href="/accounts" aria-current="@PageState("accounts")">Օգտատերեր</a>
+            }
         </nav>
     </div>
     <div class="wrap retail-page-title"><h1>@Title</h1></div>
@@ -16,6 +20,8 @@
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public string CurrentPage { get; set; } = "";
+
+    [Parameter] public string? Role { get; set; }
 
     private string? PageState(string page) => CurrentPage == page ? "page" : null;
 }

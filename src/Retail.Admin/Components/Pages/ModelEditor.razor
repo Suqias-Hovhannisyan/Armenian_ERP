@@ -264,7 +264,7 @@
 
     protected override Task OnInitializedAsync() => RunAsync(async () =>
     {
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         var state = await client.GetFromJsonAsync<EditorState>("/api/model-editor/products")
             ?? throw new System.Text.Json.JsonException("Editor state was empty.");
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
@@ -282,7 +282,7 @@
 
     private Task RefreshAsync() => RunAsync(async () =>
     {
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
         if (editor?.CanGrant == true)
         {
@@ -293,7 +293,7 @@
 
     private async Task ReloadEditorAsync()
     {
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         var state = await client.GetFromJsonAsync<EditorState>("/api/model-editor/products")
             ?? throw new System.Text.Json.JsonException("Editor state was empty.");
         ApplyEditorState(state);
@@ -316,7 +316,7 @@
 
     private Task CreateFieldAsync() => RunAsync(async () =>
     {
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         using var response = await client.PostAsJsonAsync("/api/model-editor/products/fields",
             new { key = fieldKey.Trim(), label = fieldLabel.Trim(), type = fieldType,
                 targetModelKey = fieldType == "reference" ? targetModelKey : null });
@@ -344,7 +344,7 @@
 
     private Task UpdateEditorAsync(string path, object body, string success) => RunAsync(async () =>
     {
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         using var response = await client.PutAsJsonAsync(path, body);
         response.EnsureSuccessStatusCode();
         message = success;
@@ -374,7 +374,7 @@
             return;
         }
 
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         var fields = await client.GetFromJsonAsync<Field[]>("/api/products/form") ?? [];
         var storedValues = await client.GetFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(
             $"/api/products/{id}/custom-fields") ?? [];
@@ -422,7 +422,7 @@
             }
         }
 
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         using var response = await client.PutAsJsonAsync($"/api/products/{id}/custom-fields/{field.Key}", new { value });
         response.EnsureSuccessStatusCode();
         values[field.Key] = value is null ? "" : FormatValue(System.Text.Json.JsonSerializer.SerializeToElement(value));

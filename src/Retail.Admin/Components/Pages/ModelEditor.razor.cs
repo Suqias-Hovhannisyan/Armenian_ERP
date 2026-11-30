@@ -16,7 +16,7 @@ public partial class ModelEditor
 
     private Task CreateModelAsync() => RunAsync(async () =>
     {
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         var key = modelKey.Trim();
         using var response = await client.PostAsJsonAsync(CatalogPath, new { key, label = modelLabel.Trim() });
         response.EnsureSuccessStatusCode();
@@ -36,7 +36,7 @@ public partial class ModelEditor
     {
         catalogModelKey = args.Value?.ToString() ?? "";
         recordName = "";
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         await LoadRecordsAsync(client);
     });
 
@@ -51,7 +51,7 @@ public partial class ModelEditor
 
     private Task CreateRecordAsync() => RunAsync(async () =>
     {
-        using var client = Sessions.CreateClient(SessionId);
+        using var client = await Sessions.CreateClientAsync(SessionId);
         using var response = await client.PostAsJsonAsync($"{CatalogPath}/{catalogModelKey}/records",
             new { name = recordName.Trim() });
         response.EnsureSuccessStatusCode();
