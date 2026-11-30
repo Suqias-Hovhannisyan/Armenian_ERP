@@ -27,7 +27,10 @@ internal sealed class IdentityEndpoint;
 internal sealed class SessionInfo;
 internal sealed class AdminOnly;
 internal sealed record RoleUpdate([property: JsonRequired] string? Role);
-internal sealed record AccountInfo(string? Email, string? Role);
+internal sealed record AccountInfo(string? Email, string? Role, [property: JsonIgnore] string? UserId)
+{
+    public static AccountInfo Current(HttpContext context) => (AccountInfo)context.Items[typeof(AccountInfo)]!;
+}
 
 internal static class RetailAccounts
 {
@@ -102,6 +105,7 @@ internal static class RetailAccounts
 
         RetailRole? role;
         string? email = null;
+        string? userId = null;
         var users = context.RequestServices.GetRequiredService<UserManager<RetailUser>>();
         if (context.User.Identity?.IsAuthenticated == true &&
             await users.GetUserAsync(context.User) is { } user &&
@@ -111,6 +115,7 @@ internal static class RetailAccounts
             // Role grants and revocations take effect for tokens already issued.
             role = user.Role;
             email = user.Email;
+            userId = user.Id;
         }
         else
         {
@@ -130,7 +135,7 @@ internal static class RetailAccounts
             if (endpoint.Metadata.GetMetadata<InventoryManagement>() is not null && role == RetailRole.Cashier)
                 throw new RetailException(403, "Inventory management requires Manager or Admin access.");
         }
-        context.Items[typeof(AccountInfo)] = new AccountInfo(email, role?.ToString());
+        context.Items[typeof(AccountInfo)] = new AccountInfo(email, role?.ToString(), userId);
         context.Items[typeof(RetailRole)] = role;
         await next(context);
 

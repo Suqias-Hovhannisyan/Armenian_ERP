@@ -52,6 +52,13 @@ def verify(base):
     sale = user("POST", "/api/sales/cart", basket, (201,))
     assert sale["totalAmd"] == 45 and sale["lines"][0]["stock"] == 1
 
+    assert admin("POST", "/api/sales/cart", basket, (201,)) == sale
+    order = next(row for row in admin("GET", "/api/sales")["orders"] if row["id"] == sale["id"])
+    assert order["cashierEmail"] == credentials["email"]
+    direct = user("POST", "/api/sales", dict(receipt, quantity=1, requestId=str(uuid.uuid4())), (201,))
+    order = next(row for row in admin("GET", "/api/sales")["orders"] if row["id"] == direct["id"])
+    assert order["cashierEmail"] == credentials["email"]
+
     # The same access token must see promotions, demotions and revocation immediately.
     admin("PUT", assignment, {"role": "Manager"}, (204,))
     assert user("GET", "/api/model-editor/products")["canGrant"] is False
@@ -63,7 +70,7 @@ def verify(base):
     admin("PUT", assignment, {"role": None}, (204,))
     assert user("GET", auth + "/me")["role"] is None
     user("POST", "/api/sales/cart", dict(basket, requestId=str(uuid.uuid4())), (403,))
-    assert admin("GET", f"/api/products/{product}/stock")["quantity"] == 1
+    assert admin("GET", f"/api/products/{product}/stock")["quantity"] == 0
     print("PASS: Identity registration, login, refresh, approval, cashier checkout, role changes and revocation.")
 
 
