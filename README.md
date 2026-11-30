@@ -2,6 +2,10 @@
 
 Տեղային փորձնական տարբերակ մեկ սուպերմարկետի համար։ Կարելի է ստեղծել ապրանք, գրանցել պահեստի մուտք, կատարել վաճառք և նույն վաճառքից մասնակի վերադարձ։ POS զամբյուղով մեկ վաճառքում կարելի է համատեղ գրանցել մի քանի ապրանք, այդ թվում՝ Data Matrix-ով դրոշմավորված միավորներ։
 
+## Գործարկում Visual Studio-ից
+
+Կիրառիր ստորև նշված SQL միգրացիաները։ Visual Studio-ում ընտրիր `Retail.Api` որպես Startup Project, ընտրիր նույնանուն պրոֆիլը և սեղմիր F5։ API-ն լսում է `http://localhost:5080` հասցեով։ Development պրոֆիլը Windows Authentication-ով միանում է `localhost\SQLEXPRESS` սերվերի `ArmeniaRetailERP_Dev` բազային։ Այլ բազայի համար սահմանիր `ConnectionStrings__Retail` և նորից բացիր Visual Studio-ն այդ միջավայրից։ Web Admin-ի համար ավելացրու `Retail.Admin` որպես երկրորդ startup project․ այն բացվում է 5081 պորտով։
+
 ## Տեղային գործարկում Windows-ում
 
 Պահանջվում են .NET 10 SDK, SQL Server և SQL Server Management Studio կամ sqlcmd։

@@ -9,7 +9,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<EditorSessions>();
 builder.Services.AddHttpClient("RetailApi", client =>
 {
-    var baseUrl = builder.Configuration["RetailApi:BaseUrl"] ?? "http://localhost:5100";
+    var baseUrl = builder.Configuration["RetailApi:BaseUrl"] ?? "http://localhost:5080";
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
     client.Timeout = TimeSpan.FromSeconds(15);
 });

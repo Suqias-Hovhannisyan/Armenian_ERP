@@ -2,11 +2,12 @@
   "profiles": {
     "Retail.Admin": {
       "commandName": "Project",
+      "dotnetRunMessages": true,
       "launchBrowser": true,
+      "applicationUrl": "http://localhost:5081",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
-      },
-      "applicationUrl": "https://localhost:65375;http://localhost:65376"
+      }
     }
   }
 }
