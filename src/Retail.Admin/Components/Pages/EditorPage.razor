@@ -1,4 +1,8 @@
 @page "/"
+@page "/products"
+@page "/products/new"
+@page "/warehouse"
+@page "/returns"
 @page "/pos"
 @page "/sales"
 @page "/accounts"
@@ -18,13 +22,13 @@
         <span>@(account?.Email ?? account?.Role)</span>
         <form action="/editor-session/logout" method="post">
             <AntiforgeryToken />
-            <button class="secondary" type="submit">Դուրս գալ</button>
+            <button class="secondary" type="submit">@T("Դուրս գալ")</button>
         </form>
     </div>
 }
 @if (unavailable)
 {
-    <main id="main-content" class="wrap"><p class="notice error" role="alert">Հաշվի տվյալները չբեռնվեցին։ Ստուգիր կապը և թարմացրու էջը։</p></main>
+    <main id="main-content" class="wrap"><p class="notice error" role="alert">@T("Հաշվի տվյալները չբեռնվեցին։ Ստուգիր կապը և թարմացրու էջը։")</p></main>
 }
 else if (account is null)
 {
@@ -32,53 +36,53 @@ else if (account is null)
         @if (Page == "register")
         {
             <section class="card account-card">
-                <h2>Ստեղծել հաշիվ</h2>
+                <h2>@T("Ստեղծել հաշիվ")</h2>
                 @if (Error is not null)
                 {
-                    <p class="notice error" role="alert">@(Error == "invalid" ? "Ստուգիր էլ․ հասցեն և գաղտնաբառի պահանջները։ Եթե հաշիվն արդեն կա, փորձիր մուտք գործել։" : "Գրանցումը չհաջողվեց։ Կրկին փորձիր։")</p>
+                    <p class="notice error" role="alert">@(Error == "invalid" ? T("Ստուգիր էլ․ հասցեն և գաղտնաբառի պահանջները։ Եթե հաշիվն արդեն կա, փորձիր մուտք գործել։") : T("Գրանցումը չհաջողվեց։ Կրկին փորձիր։"))</p>
                 }
                 <form action="/account/register" method="post">
                     <AntiforgeryToken />
-                    <label for="email">Էլ․ հասցե</label>
+                    <label for="email">@T("Էլ․ հասցե")</label>
                     <input id="email" name="email" type="email" autocomplete="email" required />
-                    <label for="password">Գաղտնաբառ</label>
+                    <label for="password">@T("Գաղտնաբառ")</label>
                     <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required aria-describedby="password-policy" />
-                    <small id="password-policy">Առնվազն 8 նիշ՝ մեծատառ, փոքրատառ, թիվ և հատուկ նիշ։</small>
-                    <button type="submit">Գրանցվել</button>
+                    <small id="password-policy">@T("Առնվազն 8 նիշ՝ մեծատառ, փոքրատառ, թիվ և հատուկ նիշ։")</small>
+                    <button type="submit">@T("Գրանցվել")</button>
                 </form>
-                <p><a href="/login">Արդեն ունեմ հաշիվ</a></p>
+                <p><a href="/login">@T("Արդեն ունեմ հաշիվ")</a></p>
             </section>
         }
         else
         {
             <section class="card account-card">
-                <h2>Մուտք գործել</h2>
+                <h2>@T("Մուտք գործել")</h2>
                 @if (Registered == true)
                 {
-                    <p class="notice success" role="status">Հաշիվը ստեղծվել է։ Աշխատանքը սկսելու համար ադմինիստրատորը պետք է քեզ դեր տրամադրի։</p>
+                    <p class="notice success" role="status">@T("Հաշիվը ստեղծվել է։ Աշխատանքը սկսելու համար ադմինիստրատորը պետք է քեզ դեր տրամադրի։")</p>
                 }
                 @if (Error is not null)
                 {
-                    <p class="notice error" role="alert">@(Error == "invalid" ? "Ստուգիր էլ․ հասցեն և գաղտնաբառը։" : "Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p>
+                    <p class="notice error" role="alert">@(Error == "invalid" ? T("Ստուգիր էլ․ հասցեն և գաղտնաբառը։") : T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։"))</p>
                 }
                 <form action="/account/login" method="post">
                     <AntiforgeryToken />
                     <input type="hidden" name="returnTo" value="@Destination" />
-                    <label for="email">Էլ․ հասցե</label>
+                    <label for="email">@T("Էլ․ հասցե")</label>
                     <input id="email" name="email" type="email" autocomplete="username" required />
-                    <label for="password">Գաղտնաբառ</label>
+                    <label for="password">@T("Գաղտնաբառ")</label>
                     <input id="password" name="password" type="password" autocomplete="current-password" required />
-                    <button type="submit">Մուտք գործել</button>
+                    <button type="submit">@T("Մուտք գործել")</button>
                 </form>
-                <p><a href="/register">Գրանցել նոր հաշիվ</a></p>
+                <p><a href="/register">@T("Գրանցել նոր հաշիվ")</a></p>
             </section>
             @if (Page == "editor")
             {
                 <details class="card account-card" open="@(LoginError is not null)">
-                    <summary>Դերային բանալիով մուտք</summary>
+                    <summary>@T("Դերային բանալիով մուտք")</summary>
                     @if (LoginError is not null)
                     {
-                        <p class="notice error" role="alert">@(LoginError == "key" ? "Մուտքի բանալին սխալ է։" : "Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p>
+                        <p class="notice error" role="alert">@(LoginError == "key" ? T("Մուտքի բանալին սխալ է։") : T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։"))</p>
                     }
                     <form action="/editor-session/login" method="post">
                         <AntiforgeryToken />
@@ -86,9 +90,9 @@ else if (account is null)
                         {
                             <input type="hidden" name="productId" value="@ProductId" />
                         }
-                        <label for="access-token">Մուտքի բանալի</label>
+                        <label for="access-token">@T("Մուտքի բանալի")</label>
                         <input id="access-token" name="accessKey" type="password" autocomplete="off" maxlength="512" required />
-                        <button type="submit">Միանալ</button>
+                        <button type="submit">@T("Միանալ")</button>
                     </form>
                 </details>
             }
@@ -98,9 +102,9 @@ else if (account is null)
 else if (account.Role is null)
 {
     <main id="main-content" class="wrap editor">
-        <section class="card"><h2>Հաշիվը սպասում է հաստատման</h2>
-            <p>Դեռ դեր չունես։ Դիմիր ադմինիստրատորին և հաստատումից հետո թարմացրու էջը։</p>
-            <a href="/" data-enhance-nav="false">Ստուգել հասանելիությունը</a>
+        <section class="card"><h2>@T("Հաշիվը սպասում է հաստատման")</h2>
+            <p>@T("Դեռ դեր չունես։ Դիմիր ադմինիստրատորին և հաստատումից հետո թարմացրու էջը։")</p>
+            <a href="/" data-enhance-nav="false">@T("Ստուգել հասանելիությունը")</a>
         </section>
     </main>
 }
@@ -110,10 +114,10 @@ else if (Page == "accounts")
         @if (account.Role == "Admin")
         {
             <section class="card">
-                <h2>Հաշիվների հաստատում և դերեր</h2>
-                @if (Saved == true) { <p role="status" class="notice success">Դերը պահպանվել է։</p> }
-                @if (Error is not null) { <p role="alert" class="notice error">Դերի փոփոխությունը մերժվեց։ Թարմացրու էջը և ստուգիր տվյալները։</p> }
-                @if (accounts.Length == 0) { <p>Գրանցված հաշիվներ դեռ չկան։</p> }
+                <h2>@T("Հաշիվների հաստատում և դերեր")</h2>
+                @if (Saved == true) { <p role="status" class="notice success">@T("Դերը պահպանվել է։")</p> }
+                @if (Error is not null) { <p role="alert" class="notice error">@T("Դերի փոփոխությունը մերժվեց։ Թարմացրու էջը և ստուգիր տվյալները։")</p> }
+                @if (accounts.Length == 0) { <p>@T("Գրանցված հաշիվներ դեռ չկան։")</p> }
                 @foreach (var user in accounts)
                 {
                     <form class="role-row" action="/account/role" method="post">
@@ -121,17 +125,17 @@ else if (Page == "accounts")
                         <input type="hidden" name="id" value="@user.Id" />
                         <label for="@user.Id">@user.Email</label>
                         <select id="@user.Id" name="role">
-                            <option selected="@(user.Role is null)" value="">Առանց հասանելիության</option>
-                            <option selected="@(user.Role == "Cashier")" value="Cashier">Գանձապահ</option>
-                            <option selected="@(user.Role == "Manager")" value="Manager">Մենեջեր</option>
-                            <option selected="@(user.Role == "Admin")" value="Admin">Ադմինիստրատոր</option>
+                            <option selected="@(user.Role is null)" value="">@T("Առանց հասանելիության")</option>
+                            <option selected="@(user.Role == "Cashier")" value="Cashier">@T("Գանձապահ")</option>
+                            <option selected="@(user.Role == "Manager")" value="Manager">@T("Մենեջեր")</option>
+                            <option selected="@(user.Role == "Admin")" value="Admin">@T("Ադմինիստրատոր")</option>
                         </select>
-                        <button type="submit">Պահպանել</button>
+                        <button type="submit">@T("Պահպանել")</button>
                     </form>
                 }
             </section>
         }
-        else { <p class="notice error" role="alert">Հաշիվները կառավարելու համար անհրաժեշտ է ադմինիստրատորի դեր։</p> }
+        else { <p class="notice error" role="alert">@T("Հաշիվները կառավարելու համար անհրաժեշտ է ադմինիստրատորի դեր։")</p> }
     </main>
 }
 else if (Page == "sales")
@@ -148,7 +152,7 @@ else if (Page == "pos")
 }
 else
 {
-    <Home SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
+    <Home Section="@(Page is "new" or "warehouse" or "returns" ? Page : "products")" SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
 }
 
 @code {
@@ -162,13 +166,15 @@ else
 
     private string Page => Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
-        "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", _ => "catalog"
+        "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
+        "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", _ => "products"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + (Page == "editor" && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
     private string Title => Page switch {
-        "sales" => "Վաճառքներ", "accounts" => "Օգտատերեր", "pos" => "Վաճառքի դրամարկղ", "editor" => "Մոդելների և ձևերի խմբագրիչ",
-        "register" => "Գրանցում", "login" => "Մուտք", _ => "Ապրանքներ և պահեստ"
+        "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
+        "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),
+        "register" => T("Գրանցում"), "login" => T("Մուտք"), _ => T("Ապրանքներ")
     };
     private RetailAccount? account;
     private string? sessionId;

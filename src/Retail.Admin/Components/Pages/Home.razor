@@ -2,16 +2,7 @@
 @inject EditorSessions Sessions
 
 
-<main id="main-content" tabindex="-1" class="wrap">
-    <nav class="section-nav" aria-label="Պահեստի բաժիններ">
-        <a href="#catalog">Ապրանքացանկ</a>
-        @if (CanManageStock)
-        {
-        <a href="#new-product">Նոր ապրանք</a>
-        <a href="#receipts">Ապրանքի մուտք</a>
-        }
-        <a href="#returns">Վերադարձ</a>
-    </nav>
+<main id="main-content" tabindex="-1" class="wrap editor">
     @if (error is not null)
     {
         <p class="notice error" role="alert">@error</p>
@@ -21,301 +12,166 @@
         <p class="notice success" role="status">@message</p>
     }
 
-    <section class="card" id="catalog" tabindex="-1">
-        <div class="heading">
-            <h2>Ապրանքացանկ</h2>
-            <button class="secondary" type="button" @onclick="RefreshAsync" disabled="@busy">Թարմացնել</button>
-        </div>
-        @if (products is null)
-        {
-            <p role="status">@(busy ? "Բեռնվում է…" : "Ապրանքացանկը հասանելի չէ։")</p>
-        }
-        else if (products.Length == 0)
-        {
-            <p>Ապրանքացանկը դատարկ է։ Ավելացրու առաջին ապրանքը ներքևի ձևով։</p>
-        }
-        else
-        {
-            <div class="table-scroll">
-                <table>
-                    <thead><tr><th scope="col">Կոդ</th><th scope="col">Ապրանք</th><th scope="col">Գին, ֏</th><th scope="col">Մնացորդ</th></tr></thead>
-                    <tbody>
-                        @foreach (var product in products)
-                        {
-                            <tr><td>@product.Sku</td><td><a href="@($"model-editor?productId={product.Id}")">@product.Name</a></td><td>@product.UnitPriceAmd</td><td>@product.Stock.ToString("0.###")</td></tr>
-                        }
-                    </tbody>
-                </table>
+    @if (Section is "products" or "warehouse")
+    {
+        <section class="card" id="catalog">
+            <div class="heading">
+                <h2>@(Section == "warehouse" ? T("Պահեստի մնացորդներ") : T("Ապրանքացանկ"))</h2>
+                <button type="button" class="secondary" disabled="@busy" @onclick="RefreshAsync">@T("Թարմացնել")</button>
             </div>
-        }
-    </section>
-
-    <div class="forms">
-        @if (CanManageStock)
-        {
+            @if (products is null)
+            {
+                <p role="status">@(busy ? T("Բեռնվում է…") : T("Ապրանքացանկը հասանելի չէ։"))</p>
+            }
+            else if (products.Length == 0)
+            {
+                <p>@T("Ապրանքացանկը դատարկ է։")</p>
+                @if (CanManageStock) { <a href="/products/new">@T("Ստեղծել ապրանք")</a> }
+            }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
+                        @if (Section == "products") { <th scope="col">@T("Միավորի գին, ֏")</th> }
+                        @if (Section == "products" && CanManageStock) { <th scope="col">@T("Դասակարգում")</th> }
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var product in products)
+                    {
+                        <tr>
+                            <td>@product.Sku</td><td><a href="@($"/model-editor?productId={product.Id}")">@product.Name</a></td>
+                            <td>@(product.CategoryName ?? T("Առանց կատեգորիայի"))</td>
+                            <td>@UnitLabel(product.UnitCode, product.UnitName)</td><td>@product.Stock.ToString("0.###")</td>
+                            @if (Section == "products") { <td>@product.UnitPriceAmd</td> }
+                            @if (Section == "products" && CanManageStock)
+                            {
+                                <td><button type="button" class="secondary" disabled="@(busy || options is null)" @onclick="() => EditClassification(product)">@T("Խմբագրել")</button></td>
+                            }
+                        </tr>
+                        @if (editing == product.Id)
+                        {
+                            <tr><td colspan="7"><form @onsubmit="SaveClassificationAsync" @onsubmit:preventDefault>
+                                <strong>@product.Name</strong>
+                                @ClassificationFields()
+                                <div class="editor-actions">
+                                    <button type="submit" disabled="@busy">@T("Պահպանել")</button>
+                                    <button type="button" class="secondary" disabled="@busy" @onclick="() => editing = null">@T("Չեղարկել")</button>
+                                </div>
+                            </form></td></tr>
+                        }
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+    }
+    @if (Section == "new" && CanManageStock)
+    {
         <section class="card" id="new-product" tabindex="-1">
-            <h2>Նոր ապրանք</h2>
+            <h2>@T("Նոր ապրանք")</h2>
             <form @onsubmit="CreateProductAsync" @onsubmit:preventDefault>
-                <label for="sku">Ապրանքի կոդ</label>
+                <label for="sku">@T("Ապրանքի կոդ")</label>
                 <input id="sku" @bind="sku" required />
-                <label for="product-name">Անվանում</label>
+                <label for="product-name">@T("Անվանում")</label>
                 <input id="product-name" @bind="productName" required />
-                <label for="price">Միավորի գին, ֏</label>
+                <label for="price">@T("Միավորի գին, ֏")</label>
                 <input id="price" type="number" min="1" step="1" @bind="price" required />
-                <button disabled="@busy">Ավելացնել</button>
+                @ClassificationFields()
+                <button disabled="@(busy || options is null)">@T("Ավելացնել")</button>
             </form>
         </section>
+        @if (options is not null)
+        {
+            <details class="card">
+                <summary>@T("Ավելացնել կատեգորիա կամ չափման միավոր")</summary>
+                <div class="forms">
+                    <form @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
+                        <label for="category-name">@T("Նոր կատեգորիայի անուն")</label>
+                        <input id="category-name" @bind="categoryName" maxlength="100" required />
+                        <button disabled="@busy">@T("Ավելացնել կատեգորիա")</button>
+                    </form>
+                    <form @onsubmit="AddUnitAsync" @onsubmit:preventDefault>
+                        <label for="unit-name">@T("Նոր չափման միավորի անուն")</label>
+                        <input id="unit-name" @bind="unitName" maxlength="100" required />
+                        <label for="unit-code">@T("Միավորի կոդ")</label>
+                        <input id="unit-code" @bind="unitCode" maxlength="16" pattern="[a-zA-Z0-9_\-]{1,16}" required />
+                        <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
+                    </form>
+                </div>
+            </details>
+        }
+        else if (!busy)
+        {
+            <button class="secondary" type="button" @onclick="RefreshAsync">@T("Թարմացնել")</button>
+        }
+    }
+    else if (Section == "new")
+    {
+        <p role="alert">@T("Ապրանք ստեղծելու համար անհրաժեշտ է մենեջերի կամ ադմինիստրատորի դեր։")</p>
+    }
+    @if (Section == "warehouse" && CanManageStock)
+    {
         <section class="card" id="receipts" tabindex="-1">
-            <h2>Ապրանքի մուտք</h2>
+            <h2>@T("Ապրանքի մուտք")</h2>
             <form @onsubmit="FindBarcodeAsync" @onsubmit:preventDefault>
-                <label for="scan-barcode">Ապրանքի շտրիխկոդ</label>
+                <label for="scan-barcode">@T("Ապրանքի շտրիխկոդ")</label>
                 <input id="scan-barcode" @bind="scanBarcode" required autocomplete="off" disabled="@busy" />
-                <button id="lookup-barcode" class="secondary" disabled="@busy">Գտնել ապրանքը</button>
+                <button id="lookup-barcode" class="secondary" disabled="@busy">@T("Գտնել ապրանքը")</button>
             </form>
             <form @onsubmit="PostMovementAsync" @onsubmit:preventDefault>
-                <label for="product">Ապրանք</label>
+                <label for="product">@T("Ապրանք")</label>
                 <select id="product" @bind="selectedProduct" @bind:after="ProductChangedAsync" required disabled="@busy">
-                    <option value="">Ընտրիր ապրանքը</option>
+                    <option value="">@T("Ընտրիր ապրանքը")</option>
                     @foreach (var product in products ?? [])
                     {
                         <option value="@product.Id">@product.Name (@product.Sku)</option>
                     }
                 </select>
-                <label for="quantity">Քանակ</label>
+                <label for="quantity">@T("Քանակ") @UnitOfSelectedProduct</label>
                 <input id="quantity" type="number" step="0.001" min="0.001" @bind="quantity" required />
                 @if (requiresMarking)
                 {
-                    <label for="movement-codes">Միավորների Data Matrix կոդեր</label>
-                    <small>Սկանավորիր կամ տեղադրիր յուրաքանչյուր միավորի կոդը առանձին տողում։</small>
+                    <label for="movement-codes">@T("Միավորների Data Matrix կոդեր")</label>
+                    <small>@T("Սկանավորիր կամ տեղադրիր յուրաքանչյուր միավորի կոդը առանձին տողում։")</small>
                     <textarea id="movement-codes" class="marking-scans" rows="4" @bind="movementCodes" required spellcheck="false" disabled="@busy"></textarea>
                 }
-                <button disabled="@(busy || products is not { Length: > 0 })">Գրանցել</button>
+                <button disabled="@(busy || products is not { Length: > 0 })">@T("Գրանցել")</button>
             </form>
         </section>
-        }
+    }
+    @if (Section == "returns")
+    {
         <section class="card" id="returns" tabindex="-1">
-            <h2>Վերադարձ</h2>
+            <h2>@T("Վերադարձ")</h2>
+            <a href="/sales">@T("Գտնել վաճառքի տողի ID-ն")</a>
             <form @onsubmit="PostReturnAsync" @onsubmit:preventDefault>
-                <label for="sale-id">Վաճառքի տողի ID</label>
+                <label for="sale-id">@T("Վաճառքի տողի ID")</label>
                 <input id="sale-id" @bind="saleId" @bind:after="ClearReturnScans" required />
-                <label for="return-quantity">Վերադարձի քանակ</label>
+                <label for="return-quantity">@T("Վերադարձի քանակ")</label>
                 <input id="return-quantity" type="number" step="0.001" min="0.001" @bind="returnQuantity" required />
-                <label for="return-codes">Վերադարձվող միավորների Data Matrix կոդեր</label>
-                <small>Դրոշմավորված ապրանքի համար սկանավորիր կոդերը՝ յուրաքանչյուրն առանձին տողում։</small>
+                <label for="return-codes">@T("Վերադարձվող միավորների Data Matrix կոդեր")</label>
+                <small>@T("Դրոշմավորված ապրանքի համար սկանավորիր կոդերը՝ յուրաքանչյուրն առանձին տողում։")</small>
                 <textarea id="return-codes" class="marking-scans" rows="3" @bind="returnCodes" spellcheck="false" disabled="@busy"></textarea>
-                <button disabled="@busy">Գրանցել վերադարձը</button>
+                <button disabled="@busy">@T("Գրանցել վերադարձը")</button>
             </form>
         </section>
-    </div>
+    }
 </main>
 
 @code {
-    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
-    [Parameter] public bool CanManageStock { get; set; }
-    private Product[]? products;
-    private bool busy;
-    private string? message;
-    private string? error;
-    private string sku = "";
-    private string productName = "";
-    private long price = 1;
-    private string selectedProduct = "";
-    private decimal quantity = 1;
-    private string saleId = "";
-    private decimal returnQuantity = 1;
-    private string scanBarcode = "";
-    private bool requiresMarking;
-    private string movementCodes = "";
-    private string returnCodes = "";
-    private readonly Dictionary<object, Guid> pendingRequests = new();
+    private string UnitOfSelectedProduct => products?.FirstOrDefault(p => p.Id.ToString() == selectedProduct) is { } p
+        ? UnitLabel(p.UnitCode, p.UnitName) : "";
 
-    protected override Task OnInitializedAsync() => RefreshAsync();
-
-    private Task RefreshAsync() => RunAsync(LoadProductsAsync);
-
-    private async Task LoadProductsAsync()
-    {
-        using var client = await Sessions.CreateClientAsync(SessionId);
-        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
-    }
-
-    private Task CreateProductAsync() => RunAsync(async () =>
-    {
-        var payload = new { sku = sku.Trim(), name = productName.Trim(), unitPriceAmd = price };
-        await PostAsync<Product>("/api/products", payload, requestId =>
-            new { requestId, payload.sku, payload.name, payload.unitPriceAmd });
-        sku = "";
-        productName = "";
-        price = 1;
-        message = "Ապրանքն ավելացվել է։";
-        await RefreshAfterPostingAsync();
-    });
-
-    private Task ProductChangedAsync() => RunAsync(LoadMarkingSettingAsync);
-
-    private async Task LoadMarkingSettingAsync()
-    {
-        requiresMarking = false;
-        ClearMovementScans();
-        if (!Guid.TryParse(selectedProduct, out var id))
-            return;
-        try
-        {
-            using var client = await Sessions.CreateClientAsync(SessionId);
-            var profile = await client.GetFromJsonAsync<MarkingSetting>($"/api/products/{id}/identifiers");
-            requiresMarking = profile?.RequiresMarking ?? throw new System.Text.Json.JsonException();
-        }
-        catch
-        {
-            selectedProduct = "";
-            throw;
-        }
-    }
-
-    private Task FindBarcodeAsync() => RunAsync(async () =>
-    {
-        selectedProduct = "";
-        ClearMovementScans();
-        requiresMarking = false;
-        using var client = await Sessions.CreateClientAsync(SessionId);
-        var code = Uri.EscapeDataString(scanBarcode.Trim());
-        var product = await client.GetFromJsonAsync<Product>($"/api/products/by-barcode/{code}");
-        if (product is null)
-            throw new System.Text.Json.JsonException();
-        if (products?.Any(item => item.Id == product.Id) != true)
-            await LoadProductsAsync();
-        selectedProduct = product.Id.ToString();
-        await LoadMarkingSettingAsync();
-        scanBarcode = "";
-        message = $"Ընտրվել է «{product.Name}» ապրանքը։";
-    });
-
-    private void ClearMovementScans() => movementCodes = "";
-    private void ClearReturnScans() => returnCodes = "";
-
-    private static string[] ParseScans(string input) =>
-        input.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-
-    private Task PostMovementAsync() => RunAsync(async () =>
-    {
-        if (!Guid.TryParse(selectedProduct, out var productId))
-        {
-            error = "Ընտրիր ապրանքը։";
-            return;
-        }
-
-        var markingCodes = ParseScans(movementCodes);
-        var payload = new { productId, quantity, movementCodes };
-        var result = await PostAsync<Operation>("/api/receipts", payload, requestId =>
-            new { requestId, productId, payload.quantity, markingCodes });
-        ClearMovementScans();
-        message = $"Մուտքը գրանցվել է։ Մնացորդը՝ {result.Stock:0.###}։";
-        await RefreshAfterPostingAsync();
-    });
-
-    private Task PostReturnAsync() => RunAsync(async () =>
-    {
-        if (!Guid.TryParse(saleId, out var id))
-        {
-            error = "Մուտքագրիր վաճառքի վավեր ID։";
-            return;
-        }
-
-        var markingCodes = ParseScans(returnCodes);
-        var payload = new { saleId = id, quantity = returnQuantity, returnCodes };
-        var result = await PostAsync<Operation>($"/api/sales/{id}/returns", payload, requestId =>
-            new { requestId, payload.quantity, markingCodes });
-        ClearReturnScans();
-        message = $"Վերադարձը գրանցվել է։ Գումարը՝ {result.TotalAmd} ֏։";
-        await RefreshAfterPostingAsync();
-    });
-
-    private async Task RefreshAfterPostingAsync()
-    {
-        try
-        {
-            await LoadProductsAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-        {
-            error = "Գործողությունը գրանցվել է։ Ապրանքացանկը չթարմացվեց։ Սեղմիր «Թարմացնել»՝ նոր մնացորդը տեսնելու համար։";
-        }
-    }
-
-    private async Task<T> PostAsync<T>(string path, object payload, Func<Guid, object> createBody)
-    {
-        if (!pendingRequests.TryGetValue(payload, out var requestId))
-        {
-            requestId = Guid.NewGuid();
-            pendingRequests.Add(payload, requestId);
-        }
-
-        using var client = await Sessions.CreateClientAsync(SessionId);
-        using var response = await client.PostAsJsonAsync(path, createBody(requestId));
-        if (!response.IsSuccessStatusCode)
-        {
-            if ((int)response.StatusCode is >= 400 and < 500)
-            {
-                pendingRequests.Remove(payload);
-            }
-            var detail = await RetailApiErrors.DetailAsync(response);
-            if (detail is not null)
-                throw new RetailValidationException(detail);
-            throw new HttpRequestException(null, null, response.StatusCode);
-        }
-        var result = await response.Content.ReadFromJsonAsync<T>();
-        if (result is null)
-        {
-            throw new HttpRequestException("The API returned an empty response.");
-        }
-
-        pendingRequests.Remove(payload);
-        return result;
-    }
-
-    private async Task RunAsync(Func<Task> action)
-    {
-        if (busy)
-        {
-            return;
-        }
-        busy = true;
-        error = null;
-        message = null;
-        try
-        {
-            await action();
-        }
-        catch (RetailValidationException ex)
-        {
-            error = ex.Message;
-        }
-        catch (HttpRequestException ex)
-        {
-            error = ex.StatusCode switch
-            {
-                System.Net.HttpStatusCode.BadRequest => "Ստուգիր մուտքագրված տվյալները։",
-                System.Net.HttpStatusCode.NotFound => "Ապրանքը կամ վաճառքը չի գտնվել։",
-                System.Net.HttpStatusCode.Conflict => "Գործողությունը չի կատարվել։ Ստուգիր մնացորդը կամ վերադարձի քանակը։",
-                _ => "Սերվերից հաստատում չի ստացվել։ Ստուգիր կապը և կրկին փորձիր։"
-            };
-        }
-        catch (TaskCanceledException)
-        {
-            error = "Սերվերը ժամանակին չպատասխանեց։ Կրկին փորձիր։";
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            error = "Սերվերից ստացվել է անսպասելի պատասխան։";
-        }
-        finally
-        {
-            busy = false;
-        }
-    }
-
-    private sealed record MarkingSetting(bool RequiresMarking);
-    private sealed class RetailValidationException(string message) : Exception(message);
-    private sealed record Product(Guid Id, string Sku, string Name, decimal UnitPriceAmd, decimal Stock);
-    private sealed record Operation(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, decimal? TotalAmd);
+    private RenderFragment ClassificationFields() => @<div>
+        <label for="product-category">@T("Կատեգորիա")</label>
+        <select id="product-category" @bind="categoryId" disabled="@busy">
+            <option value="">@T("Առանց կատեգորիայի")</option>
+            @foreach (var category in options?.Categories ?? []) { <option value="@category.Id">@category.Name</option> }
+        </select>
+        <label for="product-unit">@T("Չափման միավոր")</label>
+        <select id="product-unit" @bind="unitId" disabled="@busy">
+            <option value="">@T("Հատ")</option>
+            @foreach (var unit in options?.Units.Where(u => u.Code != "UNIT") ?? []) { <option value="@unit.Id">@UnitLabel(unit.Code, unit.Name) (@unit.Code)</option> }
+        </select>
+    </div>;
 }

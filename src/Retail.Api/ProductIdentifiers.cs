@@ -40,14 +40,11 @@ internal sealed class ProductIdentifiers(string connectionString)
         var lookup = LookupKey(ValidateBarcode(barcode) ?? throw RetailException.Invalid("Barcode is required."));
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        using var cmd = new SqlCommand("""
-            SELECT Id,Sku,Name,UnitPriceAmd,Stock FROM dbo.Products
-            WHERE BarcodeLookup=@lookup OR Gtin=@lookup
-            """, connection);
+        using var cmd = new SqlCommand(RetailStore.ProductProjection + " WHERE p.BarcodeLookup=@lookup OR p.Gtin=@lookup;", connection);
         cmd.Parameters.Add("@lookup", SqlDbType.VarChar, 64).Value = lookup;
         using var reader = await cmd.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) throw RetailException.Missing("Barcode not found.");
-        return new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetDecimal(4));
+        return RetailStore.ReadProduct(reader);
     }
 
     private async Task SaveAsync(Guid id, IdentifierProfile input, CancellationToken token)

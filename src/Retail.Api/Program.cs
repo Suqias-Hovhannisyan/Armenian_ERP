@@ -57,5 +57,6 @@ app.MapSalesHistory(connectionString);
 app.MapModelEditor();
 CatalogModels.MapEndpoints(app, connectionString);
 ProductIdentifiers.MapEndpoints(app, connectionString);
+ProductClassifications.MapEndpoints(app, connectionString);
 
 app.Run();

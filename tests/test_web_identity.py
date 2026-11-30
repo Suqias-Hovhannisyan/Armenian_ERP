@@ -1,4 +1,5 @@
 """Check registration and approval from the Admin forms in separate browser sessions."""
+from html import unescape
 import os
 import sys
 from http.cookiejar import CookieJar
@@ -43,6 +44,13 @@ def verify(base, api):
     assert api_request(api, "GET", "/api/auth/me", token=token)["role"] is None
 
     approver.submit("/model-editor", "/editor-session/login", {"accessKey": os.environ["RetailAccess__AdminToken"]})
+    for lang, title in (("en", "Warehouse"), ("ru", "Склад"), ("hy", "Պահեստ")):
+        approver.submit("/warehouse", "/language", {"culture": lang, "returnUrl": "/warehouse"})
+        html = unescape(approver.page("/warehouse"))
+        assert f'lang="{lang}"' in html and f"<h1>{title}</h1>" in html, lang
+        for path in ("/products", "/products/new", "/warehouse", "/returns"):
+            assert f'href="{path}"' in html, path
+
     accounts = approver.page("/accounts")
     assert credentials["email"] in accounts
     account_id = next(x["id"] for x in api_request(api, "GET", "/api/auth/accounts", role="Admin")

@@ -104,7 +104,7 @@ internal sealed class EditorSessions(IMemoryCache cache, IHttpClientFactory clie
 
     internal static string Destination(string? path)
     {
-        if (path is "/" or "/pos" or "/sales" or "/accounts" or "/model-editor") return path;
+        if (path is "/" or "/products" or "/products/new" or "/warehouse" or "/returns" or "/pos" or "/sales" or "/accounts" or "/model-editor") return path;
         const string prefix = "/model-editor?productId=";
         return path?.StartsWith(prefix, StringComparison.Ordinal) == true &&
             Guid.TryParse(path[prefix.Length..], out var productId) ? prefix + productId.ToString("D") : "/";
