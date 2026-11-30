@@ -67,14 +67,27 @@ def verify(base):
     sell(request_body(lines=[plain_line, dict(marked_line, quantity=1, markingCodes=[first])]), 409)
     assert stocks() == (3.5, 1)
 
+    def order_status():
+        page = call("GET", "/api/sales?page=1")
+        order, = [item for item in page["orders"] if item["id"] == receipt["id"]]
+        assert order["totalAmd"] == 1127
+        assert [line["saleId"] for line in order["lines"]] == [ordinary_sale["id"], marked_sale["id"]]
+        return order["status"]
+
+    assert order_status() == "Completed"
+
     def refund(line, body, status):
         return call("POST", f"/api/sales/{line['id']}/returns", body, (status,))
 
     refund(marked_sale, request_body(quantity=1, markingCodes=[third]), 409)
     refund(marked_sale, request_body(quantity=1, markingCodes=[first]), 201)
     assert stocks() == (3.5, 2)
+    assert order_status() == "PartiallyReturned"
     refund(ordinary_sale, request_body(quantity=1), 201)
     assert stocks() == (4.5, 2)
+    refund(ordinary_sale, request_body(quantity=0.5), 201)
+    refund(marked_sale, request_body(quantity=1, markingCodes=[second]), 201)
+    assert order_status() == "Returned"
     print("PASS: mixed receipt (1,127 AMD), independent stock and returns, atomic rejection, concurrent retry.")
 
 

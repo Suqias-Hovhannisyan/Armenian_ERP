@@ -7,6 +7,10 @@
         <nav class="primary-nav" aria-label="Հիմնական նավիգացիա">
             <a href="/" aria-current="@PageState("catalog")">Ապրանքներ և պահեստ</a>
             <a href="/pos" aria-current="@PageState("pos")">Դրամարկղ</a>
+            @if (Role is not null)
+            {
+                <a href="/sales" aria-current="@PageState("sales")">Վաճառքներ</a>
+            }
             <a href="/model-editor" aria-current="@PageState("editor")">Մոդելների խմբագրիչ</a>
             @if (Role == "Admin")
             {

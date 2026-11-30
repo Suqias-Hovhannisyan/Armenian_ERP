@@ -53,6 +53,7 @@ app.MapPost("/api/sales/cart", async (CartRequest request, RetailStore store, Ca
 app.MapPost("/api/sales/{id:guid}/returns", async (Guid id, ReturnRequest request, RetailStore store, CancellationToken cancellationToken) =>
     Results.Content(await store.ReturnAsync(id, request, cancellationToken), "application/json", statusCode: 201));
 
+app.MapSalesHistory(connectionString);
 app.MapModelEditor();
 CatalogModels.MapEndpoints(app, connectionString);
 ProductIdentifiers.MapEndpoints(app, connectionString);

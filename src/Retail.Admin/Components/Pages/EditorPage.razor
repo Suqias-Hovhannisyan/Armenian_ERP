@@ -1,5 +1,6 @@
 @page "/"
 @page "/pos"
+@page "/sales"
 @page "/accounts"
 @page "/model-editor"
 @page "/login"
@@ -133,6 +134,10 @@ else if (Page == "accounts")
         else { <p class="notice error" role="alert">Հաշիվները կառավարելու համար անհրաժեշտ է ադմինիստրատորի դեր։</p> }
     </main>
 }
+else if (Page == "sales")
+{
+    <SalesHistory SessionId="@(sessionId!)" />
+}
 else if (Page == "editor")
 {
     <main id="main-content" tabindex="-1" class="wrap editor"><ModelEditor SessionId="@(sessionId!)" ProductId="@ProductId" /></main>
@@ -157,12 +162,12 @@ else
 
     private string Page => Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
-        "/pos" => "pos", "/model-editor" => "editor", _ => "catalog"
+        "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", _ => "catalog"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + (Page == "editor" && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
     private string Title => Page switch {
-        "accounts" => "Օգտատերեր", "pos" => "Վաճառքի դրամարկղ", "editor" => "Մոդելների և ձևերի խմբագրիչ",
+        "sales" => "Վաճառքներ", "accounts" => "Օգտատերեր", "pos" => "Վաճառքի դրամարկղ", "editor" => "Մոդելների և ձևերի խմբագրիչ",
         "register" => "Գրանցում", "login" => "Մուտք", _ => "Ապրանքներ և պահեստ"
     };
     private RetailAccount? account;

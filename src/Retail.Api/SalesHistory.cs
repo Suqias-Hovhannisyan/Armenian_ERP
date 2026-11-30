@@ -1,0 +1,71 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+
+namespace Retail.Api;
+
+internal sealed record HistoryLine(Guid SaleId, string Sku, string Name, decimal Quantity,
+    decimal ReturnedQuantity, long UnitPriceAmd, long TotalAmd);
+
+internal sealed record HistoryOrder(Guid Id, DateTime CreatedAtUtc, List<HistoryLine> Lines)
+{
+    public long TotalAmd => Lines.Sum(line => line.TotalAmd);
+    public string Status => Lines.All(line => line.ReturnedQuantity == 0) ? "Completed"
+        : Lines.All(line => line.ReturnedQuantity == line.Quantity) ? "Returned" : "PartiallyReturned";
+}
+
+internal static class SalesHistory
+{
+    public static void MapSalesHistory(this WebApplication app, string connectionString)
+    {
+        app.MapGet("/api/sales", async (int? page, CancellationToken token) =>
+        {
+            const int pageSize = 25;
+            var number = page ?? 1;
+            if (number < 1) throw RetailException.Invalid("Page must be positive.");
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            await using var command = new SqlCommand("""
+                WITH saleLines AS (
+                    SELECT COALESCE(r.Id, s.Id) AS OrderId,
+                           COALESCE(r.CreatedAtUtc, m.OccurredAtUtc) AS CreatedAtUtc,
+                           l.LineNumber, s.Id AS SaleId, s.ProductId, s.Quantity,
+                           s.ReturnedQuantity, s.UnitPriceAmd, m.TotalAmd
+                    FROM dbo.Sales s
+                    JOIN dbo.StockMovements m ON m.SaleId = s.Id AND m.Kind = 'sale'
+                    LEFT JOIN dbo.PosReceiptLines l ON l.SaleId = s.Id
+                    LEFT JOIN dbo.PosReceipts r ON r.Id = l.ReceiptId
+                ), orders AS (
+                    SELECT OrderId, CreatedAtUtc, COUNT_BIG(*) OVER () AS TotalOrders
+                    FROM saleLines
+                    GROUP BY OrderId, CreatedAtUtc
+                    ORDER BY CreatedAtUtc DESC, OrderId DESC
+                    OFFSET @offset ROWS FETCH NEXT 25 ROWS ONLY
+                )
+                SELECT o.OrderId, o.CreatedAtUtc, o.TotalOrders, l.SaleId, p.Sku, p.Name,
+                       l.Quantity, l.ReturnedQuantity, l.UnitPriceAmd, l.TotalAmd
+                FROM orders o
+                JOIN saleLines l ON l.OrderId = o.OrderId
+                JOIN dbo.Products p ON p.Id = l.ProductId
+                ORDER BY o.CreatedAtUtc DESC, o.OrderId DESC, l.LineNumber;
+                """, connection);
+            long offset = ((long)number - 1) * pageSize;
+            command.Parameters.Add("@offset", SqlDbType.BigInt).Value = offset;
+            await using var rows = await command.ExecuteReaderAsync(token);
+            var orders = new List<HistoryOrder>();
+            long total = 0;
+            while (await rows.ReadAsync(token))
+            {
+                var orderId = rows.GetGuid(0);
+                if (orders.Count == 0 || orders[^1].Id != orderId)
+                {
+                    var utc = DateTime.SpecifyKind(rows.GetDateTime(1), DateTimeKind.Utc);
+                    orders.Add(new HistoryOrder(orderId, utc, []));
+                }
+                total = rows.GetInt64(2);
+                orders[^1].Lines.Add(new HistoryLine(rows.GetGuid(3), rows.GetString(4), rows.GetString(5),
+                    rows.GetDecimal(6), rows.GetDecimal(7), rows.GetInt64(8), rows.GetInt64(9)));
+            }
+            return Results.Ok(new { Orders = orders, HasMore = offset + pageSize < total });
+        });
+    }
+}
