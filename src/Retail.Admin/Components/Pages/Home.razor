@@ -30,13 +30,23 @@
             }
             else
             {
+                var query = searchText.Trim();
+                var matches = query.Length == 0 ? products : products.Where(p =>
+                    p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    p.Sku.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+                <label for="catalog-search">@T("Որոնել ըստ անվանման կամ կոդի")</label>
+                <input id="catalog-search" type="search" @bind="searchText" @bind:event="oninput" />
                 <div class="table-scroll"><table>
                     <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
                         @if (Section == "products") { <th scope="col">@T("Միավորի գին, ֏")</th> }
                         @if (Section == "products" && CanManageStock) { <th scope="col">@T("Դասակարգում")</th> }
                     </tr></thead>
                     <tbody>
-                    @foreach (var product in products)
+                    @if (matches.Length == 0)
+                    {
+                        <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 7 : 6)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
+                    }
+                    @foreach (var product in matches)
                     {
                         <tr>
                             <td>@product.Sku</td><td><a href="@($"/model-editor?productId={product.Id}")">@product.Name</a></td>
@@ -159,6 +169,8 @@
 </main>
 
 @code {
+    private string searchText = "";
+
     private string UnitOfSelectedProduct => products?.FirstOrDefault(p => p.Id.ToString() == selectedProduct) is { } p
         ? UnitLabel(p.UnitCode, p.UnitName) : "";
 
