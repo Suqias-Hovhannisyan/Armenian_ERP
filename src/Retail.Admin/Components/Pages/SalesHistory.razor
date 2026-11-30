@@ -25,6 +25,7 @@
                                     {
                                         <li><strong>@line.Name</strong> (@line.Sku) · @line.Quantity.ToString("0.###") × @line.UnitPriceAmd ֏ = @line.TotalAmd ֏
                                             @if (line.ReturnedQuantity > 0) { <span> · Վերադարձված՝ @line.ReturnedQuantity.ToString("0.###")</span> }
+                                            <div>Վաճառքի տողի ID՝ <code>@line.SaleId</code></div>
                                         </li>
                                     }
                                 </ul>
@@ -52,7 +53,7 @@
     private HistoryPage? result;
     private sealed record HistoryPage(Order[] Orders, bool HasMore);
     private sealed record Order(Guid Id, DateTimeOffset CreatedAtUtc, string Status, string? CashierEmail, long TotalAmd, Line[] Lines);
-    private sealed record Line(string Sku, string Name, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd, long TotalAmd);
+    private sealed record Line(Guid SaleId, string Sku, string Name, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd, long TotalAmd);
     private static string StatusText(string status) => status switch {
         "Completed" => "Ավարտված", "PartiallyReturned" => "Մասնակի վերադարձված",
         "Returned" => "Ամբողջությամբ վերադարձված", _ => "Անհայտ"
