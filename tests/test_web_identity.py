@@ -57,6 +57,15 @@ def verify(base, api):
     assert api_request(api, "GET", "/api/auth/me", token=token)["role"] is None
     approver.submit("/accounts", "/account/role", role_change)
     assert api_request(api, "GET", "/api/auth/me", token=token)["role"] == "Cashier"
+    history = customer.page("/sales")
+    assert 'href="/sales"' in history and 'aria-current="page"' in history
+    orders = api_request(api, "GET", "/api/sales", token=token)["orders"]
+    if orders:
+        assert orders[0]["id"] in history
+    second = customer.page("/sales?page=2")
+    assert 'href="/sales?page=1"' in second
+    if orders:
+        assert orders[0]["id"] not in second
     pos = customer.page("/pos")
     assert '/account/login' not in PageForms(pos).forms
     print("PASS: web registration, login, protected role assignment, administrator approval and POS access.")

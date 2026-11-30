@@ -1,0 +1,71 @@
+@inject EditorSessions Sessions
+
+<main id="main-content" class="wrap editor" tabindex="-1">
+    @if (result is null)
+    {
+        <p role="alert">Վաճառքները չհաջողվեց բեռնել։ Թարմացրու էջը։</p>
+    }
+    else if (result.Orders.Length == 0)
+    {
+        <p>@(PageNumber == 1 ? "Վաճառքներ դեռ չկան։" : "Այս էջում վաճառքներ չկան։")</p>
+    }
+    else
+    {
+        <div class="card table-scroll">
+            <table>
+                <thead><tr><th>Կտրոն և ապրանքներ</th><th>Ամսաթիվ և ժամ (ՀՀ)</th><th>Կարգավիճակ</th><th>Վաճառքի գումար</th></tr></thead>
+                <tbody>
+                    @foreach (var order in result.Orders)
+                    {
+                        <tr>
+                            <td><details>
+                                <summary>@order.Id</summary>
+                                <ul>
+                                    @foreach (var line in order.Lines)
+                                    {
+                                        <li><strong>@line.Name</strong> (@line.Sku) · @line.Quantity.ToString("0.###") × @line.UnitPriceAmd ֏ = @line.TotalAmd ֏
+                                            @if (line.ReturnedQuantity > 0) { <span> · Վերադարձված՝ @line.ReturnedQuantity.ToString("0.###")</span> }
+                                        </li>
+                                    }
+                                </ul>
+                            </details></td>
+                            <td>@order.CreatedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>@StatusText(order.Status)</td>
+                            <td>@order.TotalAmd ֏</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <nav aria-label="Վաճառքների էջեր">
+        @if (PageNumber > 1) { <a href="@($"/sales?page={PageNumber - 1}")">Նախորդ էջ</a> }
+        @if (result?.HasMore == true) { <a href="@($"/sales?page={PageNumber + 1}")">Հաջորդ էջ</a> }
+    </nav>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "page")] public string? Page { get; set; }
+    private int PageNumber => int.TryParse(Page, out var value) && value > 0 ? value : 1;
+    private HistoryPage? result;
+    private sealed record HistoryPage(Order[] Orders, bool HasMore);
+    private sealed record Order(Guid Id, DateTimeOffset CreatedAtUtc, string Status, long TotalAmd, Line[] Lines);
+    private sealed record Line(string Sku, string Name, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd, long TotalAmd);
+    private static string StatusText(string status) => status switch {
+        "Completed" => "Ավարտված", "PartiallyReturned" => "Մասնակի վերադարձված",
+        "Returned" => "Ամբողջությամբ վերադարձված", _ => "Անհայտ"
+    };
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            using var api = await Sessions.CreateClientAsync(SessionId);
+            result = await api.GetFromJsonAsync<HistoryPage>($"/api/sales?page={PageNumber}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            result = null;
+        }
+    }
+}
