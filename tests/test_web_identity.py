@@ -54,6 +54,7 @@ def verify(base, api):
     token_field = next(fields["__RequestVerificationToken"] for fields in forms.values()
                        if "__RequestVerificationToken" in fields)
     customer.page("/account/role", {**role_change, "__RequestVerificationToken": token_field}, status=403)
+    assert api_request(api, "GET", "/api/auth/me", token=token)["role"] is None
     approver.submit("/accounts", "/account/role", role_change)
     assert api_request(api, "GET", "/api/auth/me", token=token)["role"] == "Cashier"
     pos = customer.page("/pos")

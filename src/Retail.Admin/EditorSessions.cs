@@ -165,6 +165,8 @@ internal sealed class EditorSessions(IMemoryCache cache, IHttpClientFactory clie
             using var api = await CreateClientAsync(sessionId);
             using var response = await api.PutAsJsonAsync($"/api/auth/accounts/{userId:D}/role",
                 new { role = string.IsNullOrEmpty(role) ? null : role }, context.RequestAborted);
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
             return Results.LocalRedirect(response.IsSuccessStatusCode ? "/accounts?saved=true" : "/accounts?error=role");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
