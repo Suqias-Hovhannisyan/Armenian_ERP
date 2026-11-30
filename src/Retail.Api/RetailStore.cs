@@ -92,17 +92,17 @@ internal sealed class RetailStore(string connectionString)
             }, token);
     }
 
-    public Task<string> SellAsync(StockRequest request, CancellationToken token)
+    public Task<string> SellAsync(StockRequest request, AccountInfo cashier, CancellationToken token)
     {
         ValidateQuantity(request.Quantity);
         var codes = MarkingLedger.Parse(request.MarkingCodes);
         return ExecuteWriteAsync(request.RequestId,
             MarkingLedger.Fingerprint(new { Operation = "sale", request.ProductId, Quantity = FormatQuantity(request.Quantity) }, codes),
-            (connection, transaction) => SellLineAsync(connection, transaction, request.ProductId, request.Quantity, codes, token),
+            (connection, transaction) => SellLineAsync(connection, transaction, request.ProductId, request.Quantity, codes, cashier, token),
             token);
     }
 
-    public Task<string> CheckoutAsync(CartRequest request, CancellationToken token)
+    public Task<string> CheckoutAsync(CartRequest request, AccountInfo cashier, CancellationToken token)
     {
         if (request.Lines is not { Length: > 0 and <= 500 })
             throw RetailException.Invalid("Provide between 1 and 500 cart lines.");
@@ -149,7 +149,7 @@ internal sealed class RetailStore(string connectionString)
             var saleId = link.Parameters.Add("@saleId", SqlDbType.UniqueIdentifier);
             foreach (var line in lines)
             {
-                var movement = await SellLineAsync(connection, transaction, line.ProductId, line.Quantity, line.Codes, token);
+                var movement = await SellLineAsync(connection, transaction, line.ProductId, line.Quantity, line.Codes, cashier, token);
                 number.Value = movements.Count + 1;
                 saleId.Value = movement.Id;
                 await link.ExecuteNonQueryAsync(token);
@@ -160,7 +160,7 @@ internal sealed class RetailStore(string connectionString)
     }
 
     private static async Task<SaleMovement> SellLineAsync(SqlConnection connection, SqlTransaction transaction,
-        Guid productId, decimal quantity, ScannedUnit[] codes, CancellationToken token)
+        Guid productId, decimal quantity, ScannedUnit[] codes, AccountInfo cashier, CancellationToken token)
     {
         var product = await GetProductAsync(connection, transaction, productId, token);
         if (product.Stock < quantity)
@@ -172,13 +172,15 @@ internal sealed class RetailStore(string connectionString)
         var movement = new SaleMovement(id, product.Id, quantity, product.Stock - quantity,
             product.UnitPriceAmd, CalculateTotal(quantity, product.UnitPriceAmd));
         await using var command = new SqlCommand("""
-            INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd)
-            VALUES (@id, @productId, @quantity, 0, @price);
+            INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail)
+            VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail);
             """, connection, transaction);
         AddId(command, "@id", id);
         AddId(command, "@productId", product.Id);
         AddQuantity(command, "@quantity", quantity);
         command.Parameters.Add("@price", SqlDbType.BigInt).Value = product.UnitPriceAmd;
+        command.Parameters.Add("@cashierId", SqlDbType.NVarChar, 450).Value = (object?)cashier.UserId ?? DBNull.Value;
+        command.Parameters.Add("@cashierEmail", SqlDbType.NVarChar, 256).Value = (object?)cashier.Email ?? DBNull.Value;
         await command.ExecuteNonQueryAsync(token);
 
         await SetStockAsync(connection, transaction, product.Id, movement.Stock, token);

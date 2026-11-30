@@ -70,6 +70,7 @@ def verify(base):
     def order_status():
         page = call("GET", "/api/sales?page=1")
         order, = [item for item in page["orders"] if item["id"] == receipt["id"]]
+        assert order["cashierEmail"] is None  # Shared role key has no employee identity.
         assert order["totalAmd"] == 1127
         assert [line["saleId"] for line in order["lines"]] == [ordinary_sale["id"], marked_sale["id"]]
         return order["status"]

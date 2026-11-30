@@ -13,7 +13,7 @@
     {
         <div class="card table-scroll">
             <table>
-                <thead><tr><th>Կտրոն և ապրանքներ</th><th>Ամսաթիվ և ժամ (ՀՀ)</th><th>Կարգավիճակ</th><th>Վաճառքի գումար</th></tr></thead>
+                <thead><tr><th>Կտրոն և ապրանքներ</th><th>Ամսաթիվ և ժամ (ՀՀ)</th><th>Վաճառող աշխատակից</th><th>Կարգավիճակ</th><th>Վաճառքի գումար</th></tr></thead>
                 <tbody>
                     @foreach (var order in result.Orders)
                     {
@@ -30,6 +30,7 @@
                                 </ul>
                             </details></td>
                             <td>@order.CreatedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>@(order.CashierEmail ?? "Չի գրանցվել")</td>
                             <td>@StatusText(order.Status)</td>
                             <td>@order.TotalAmd ֏</td>
                         </tr>
@@ -50,7 +51,7 @@
     private int PageNumber => int.TryParse(Page, out var value) && value > 0 ? value : 1;
     private HistoryPage? result;
     private sealed record HistoryPage(Order[] Orders, bool HasMore);
-    private sealed record Order(Guid Id, DateTimeOffset CreatedAtUtc, string Status, long TotalAmd, Line[] Lines);
+    private sealed record Order(Guid Id, DateTimeOffset CreatedAtUtc, string Status, string? CashierEmail, long TotalAmd, Line[] Lines);
     private sealed record Line(string Sku, string Name, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd, long TotalAmd);
     private static string StatusText(string status) => status switch {
         "Completed" => "Ավարտված", "PartiallyReturned" => "Մասնակի վերադարձված",

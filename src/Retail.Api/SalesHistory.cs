@@ -6,7 +6,7 @@ namespace Retail.Api;
 internal sealed record HistoryLine(Guid SaleId, string Sku, string Name, decimal Quantity,
     decimal ReturnedQuantity, long UnitPriceAmd, long TotalAmd);
 
-internal sealed record HistoryOrder(Guid Id, DateTime CreatedAtUtc, List<HistoryLine> Lines)
+internal sealed record HistoryOrder(Guid Id, DateTime CreatedAtUtc, string? CashierEmail, List<HistoryLine> Lines)
 {
     public long TotalAmd => Lines.Sum(line => line.TotalAmd);
     public string Status => Lines.All(line => line.ReturnedQuantity == 0) ? "Completed"
@@ -29,7 +29,7 @@ internal static class SalesHistory
                     SELECT COALESCE(r.Id, s.Id) AS OrderId,
                            COALESCE(r.CreatedAtUtc, m.OccurredAtUtc) AS CreatedAtUtc,
                            l.LineNumber, s.Id AS SaleId, s.ProductId, s.Quantity,
-                           s.ReturnedQuantity, s.UnitPriceAmd, m.TotalAmd
+                           s.ReturnedQuantity, s.UnitPriceAmd, m.TotalAmd, s.CashierEmail
                     FROM dbo.Sales s
                     JOIN dbo.StockMovements m ON m.SaleId = s.Id AND m.Kind = 'sale'
                     LEFT JOIN dbo.PosReceiptLines l ON l.SaleId = s.Id
@@ -42,7 +42,7 @@ internal static class SalesHistory
                     OFFSET @offset ROWS FETCH NEXT 25 ROWS ONLY
                 )
                 SELECT o.OrderId, o.CreatedAtUtc, o.TotalOrders, l.SaleId, p.Sku, p.Name,
-                       l.Quantity, l.ReturnedQuantity, l.UnitPriceAmd, l.TotalAmd
+                       l.Quantity, l.ReturnedQuantity, l.UnitPriceAmd, l.TotalAmd, l.CashierEmail
                 FROM orders o
                 JOIN saleLines l ON l.OrderId = o.OrderId
                 JOIN dbo.Products p ON p.Id = l.ProductId
@@ -59,7 +59,7 @@ internal static class SalesHistory
                 if (orders.Count == 0 || orders[^1].Id != orderId)
                 {
                     var utc = DateTime.SpecifyKind(rows.GetDateTime(1), DateTimeKind.Utc);
-                    orders.Add(new HistoryOrder(orderId, utc, []));
+                    orders.Add(new HistoryOrder(orderId, utc, rows.IsDBNull(10) ? null : rows.GetString(10), []));
                 }
                 total = rows.GetInt64(2);
                 orders[^1].Lines.Add(new HistoryLine(rows.GetGuid(3), rows.GetString(4), rows.GetString(5),
