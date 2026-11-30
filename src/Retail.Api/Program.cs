@@ -4,6 +4,7 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Retail")
     ?? throw new InvalidOperationException("Configure ConnectionStrings__Retail before starting the API.");
 
+builder.Services.AddRetailAccounts(connectionString);
 builder.Services.AddSingleton(new RetailStore(connectionString));
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(new ModelEditorAccess(builder.Configuration));
@@ -24,7 +25,10 @@ app.Use(async (context, next) =>
     }
 });
 
-app.Use(ModelEditorEndpoints.AuthorizeModelEditorRequest);
+app.UseAuthentication();
+app.UseAuthorization();
+app.Use(RetailAccounts.AuthorizeOperationalRequest);
+app.MapRetailAccounts();
 
 app.MapGet("/api/products", async (RetailStore store, CancellationToken cancellationToken) =>
     Results.Ok(await store.ListProductsAsync(cancellationToken)));
@@ -33,10 +37,12 @@ app.MapGet("/api/products/{id:guid}/stock", async (Guid id, RetailStore store, C
     Results.Ok(await store.GetStockAsync(id, cancellationToken)));
 
 app.MapPost("/api/products", async (CreateProductRequest request, RetailStore store, CancellationToken cancellationToken) =>
-    Results.Content(await store.CreateProductAsync(request, cancellationToken), "application/json", statusCode: 201));
+    Results.Content(await store.CreateProductAsync(request, cancellationToken), "application/json", statusCode: 201))
+    .WithMetadata(new InventoryManagement());
 
 app.MapPost("/api/receipts", async (StockRequest request, RetailStore store, CancellationToken cancellationToken) =>
-    Results.Content(await store.ReceiveAsync(request, cancellationToken), "application/json", statusCode: 201));
+    Results.Content(await store.ReceiveAsync(request, cancellationToken), "application/json", statusCode: 201))
+    .WithMetadata(new InventoryManagement());
 
 app.MapPost("/api/sales", async (StockRequest request, RetailStore store, CancellationToken cancellationToken) =>
     Results.Content(await store.SellAsync(request, cancellationToken), "application/json", statusCode: 201));

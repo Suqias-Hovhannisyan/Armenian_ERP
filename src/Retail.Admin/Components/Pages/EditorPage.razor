@@ -1,50 +1,197 @@
+@page "/"
+@page "/pos"
+@page "/accounts"
 @page "/model-editor"
+@page "/login"
+@page "/register"
+@using System.Net
 @using Microsoft.AspNetCore.Components.Forms
 @inject EditorSessions Sessions
+@inject NavigationManager Navigation
 
-<PageTitle>Մոդելների և ձևերի խմբագրիչ</PageTitle>
-<RetailHeader Title="Մոդելների և ձևերի խմբագրիչ" CurrentPage="editor" />
-
-<main id="main-content" tabindex="-1" class="wrap editor">
-    @if (Sessions.Current(Context) is { } sessionId)
-    {
+<PageTitle>@Title</PageTitle>
+<RetailHeader Title="@Title" CurrentPage="@Page" Role="@account?.Role" />
+@if (sessionId is not null)
+{
+    <div class="wrap session-bar">
+        <span>@(account?.Email ?? account?.Role)</span>
         <form action="/editor-session/logout" method="post">
             <AntiforgeryToken />
-            <button type="submit" class="secondary">Դուրս գալ</button>
+            <button class="secondary" type="submit">Դուրս գալ</button>
         </form>
-        <ModelEditor SessionId="@sessionId" ProductId="@ProductId" />
-    }
-    else
-    {
-        <section class="card">
-            <h2>Մուտք խմբագրիչ</h2>
-            @if (LoginError == "key")
-            {
-                <p class="notice error" role="alert">Մուտքի բանալին սխալ է։</p>
-            }
-            else if (LoginError == "api")
-            {
-                <p class="notice error" role="alert">Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։</p>
-            }
-            <form action="/editor-session/login" method="post">
-                <AntiforgeryToken />
-                @if (ProductId.HasValue)
+    </div>
+}
+@if (unavailable)
+{
+    <main id="main-content" class="wrap"><p class="notice error" role="alert">Հաշվի տվյալները չբեռնվեցին։ Ստուգիր կապը և թարմացրու էջը։</p></main>
+}
+else if (account is null)
+{
+    <main id="main-content" class="wrap editor">
+        @if (Page == "register")
+        {
+            <section class="card account-card">
+                <h2>Ստեղծել հաշիվ</h2>
+                @if (Error is not null)
                 {
-                    <input type="hidden" name="productId" value="@ProductId" />
+                    <p class="notice error" role="alert">@(Error == "invalid" ? "Ստուգիր էլ․ հասցեն և գաղտնաբառի պահանջները։ Եթե հաշիվն արդեն կա, փորձիր մուտք գործել։" : "Գրանցումը չհաջողվեց։ Կրկին փորձիր։")</p>
                 }
-                <label for="access-token">Մուտքի բանալի</label>
-                <input id="access-token" name="accessKey" type="password" autocomplete="current-password" maxlength="512" required />
-                <small>Այս դիտարկիչում մուտքը պահպանվում է մինչև 7 օր։ Ընդհանուր սարքում ավարտելուց հետո սեղմիր «Դուրս գալ»։</small>
-                <button type="submit">Միանալ</button>
-            </form>
+                <form action="/account/register" method="post">
+                    <AntiforgeryToken />
+                    <label for="email">Էլ․ հասցե</label>
+                    <input id="email" name="email" type="email" autocomplete="email" required />
+                    <label for="password">Գաղտնաբառ</label>
+                    <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required aria-describedby="password-policy" />
+                    <small id="password-policy">Առնվազն 8 նիշ՝ մեծատառ, փոքրատառ, թիվ և հատուկ նիշ։</small>
+                    <button type="submit">Գրանցվել</button>
+                </form>
+                <p><a href="/login">Արդեն ունեմ հաշիվ</a></p>
+            </section>
+        }
+        else
+        {
+            <section class="card account-card">
+                <h2>Մուտք գործել</h2>
+                @if (Registered == true)
+                {
+                    <p class="notice success" role="status">Հաշիվը ստեղծվել է։ Աշխատանքը սկսելու համար ադմինիստրատորը պետք է քեզ դեր տրամադրի։</p>
+                }
+                @if (Error is not null)
+                {
+                    <p class="notice error" role="alert">@(Error == "invalid" ? "Ստուգիր էլ․ հասցեն և գաղտնաբառը։" : "Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p>
+                }
+                <form action="/account/login" method="post">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="returnTo" value="@Destination" />
+                    <label for="email">Էլ․ հասցե</label>
+                    <input id="email" name="email" type="email" autocomplete="username" required />
+                    <label for="password">Գաղտնաբառ</label>
+                    <input id="password" name="password" type="password" autocomplete="current-password" required />
+                    <button type="submit">Մուտք գործել</button>
+                </form>
+                <p><a href="/register">Գրանցել նոր հաշիվ</a></p>
+            </section>
+            @if (Page == "editor")
+            {
+                <details class="card account-card" open="@(LoginError is not null)">
+                    <summary>Դերային բանալիով մուտք</summary>
+                    @if (LoginError is not null)
+                    {
+                        <p class="notice error" role="alert">@(LoginError == "key" ? "Մուտքի բանալին սխալ է։" : "Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p>
+                    }
+                    <form action="/editor-session/login" method="post">
+                        <AntiforgeryToken />
+                        @if (ProductId.HasValue)
+                        {
+                            <input type="hidden" name="productId" value="@ProductId" />
+                        }
+                        <label for="access-token">Մուտքի բանալի</label>
+                        <input id="access-token" name="accessKey" type="password" autocomplete="off" maxlength="512" required />
+                        <button type="submit">Միանալ</button>
+                    </form>
+                </details>
+            }
+        }
+    </main>
+}
+else if (account.Role is null)
+{
+    <main id="main-content" class="wrap editor">
+        <section class="card"><h2>Հաշիվը սպասում է հաստատման</h2>
+            <p>Դեռ դեր չունես։ Դիմիր ադմինիստրատորին և հաստատումից հետո թարմացրու էջը։</p>
+            <a href="/" data-enhance-nav="false">Ստուգել հասանելիությունը</a>
         </section>
-    }
-</main>
+    </main>
+}
+else if (Page == "accounts")
+{
+    <main id="main-content" class="wrap editor">
+        @if (account.Role == "Admin")
+        {
+            <section class="card">
+                <h2>Հաշիվների հաստատում և դերեր</h2>
+                @if (Saved == true) { <p role="status" class="notice success">Դերը պահպանվել է։</p> }
+                @if (Error is not null) { <p role="alert" class="notice error">Դերի փոփոխությունը մերժվեց։ Թարմացրու էջը և ստուգիր տվյալները։</p> }
+                @if (accounts.Length == 0) { <p>Գրանցված հաշիվներ դեռ չկան։</p> }
+                @foreach (var user in accounts)
+                {
+                    <form class="role-row" action="/account/role" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="id" value="@user.Id" />
+                        <label for="@user.Id">@user.Email</label>
+                        <select id="@user.Id" name="role">
+                            <option selected="@(user.Role is null)" value="">Առանց հասանելիության</option>
+                            <option selected="@(user.Role == "Cashier")" value="Cashier">Գանձապահ</option>
+                            <option selected="@(user.Role == "Manager")" value="Manager">Մենեջեր</option>
+                            <option selected="@(user.Role == "Admin")" value="Admin">Ադմինիստրատոր</option>
+                        </select>
+                        <button type="submit">Պահպանել</button>
+                    </form>
+                }
+            </section>
+        }
+        else { <p class="notice error" role="alert">Հաշիվները կառավարելու համար անհրաժեշտ է ադմինիստրատորի դեր։</p> }
+    </main>
+}
+else if (Page == "editor")
+{
+    <main id="main-content" tabindex="-1" class="wrap editor"><ModelEditor SessionId="@(sessionId!)" ProductId="@ProductId" /></main>
+}
+else if (Page == "pos")
+{
+    <Pos SessionId="@(sessionId!)" />
+}
+else
+{
+    <Home SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
+}
 
 @code {
     [CascadingParameter] private HttpContext Context { get; set; } = default!;
     [SupplyParameterFromQuery] public Guid? ProductId { get; set; }
     [SupplyParameterFromQuery] public string? LoginError { get; set; }
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery] public string? ReturnTo { get; set; }
+    [SupplyParameterFromQuery] public bool? Registered { get; set; }
+    [SupplyParameterFromQuery] public bool? Saved { get; set; }
 
-    protected override void OnInitialized() => Context.Response.Headers.CacheControl = "no-store";
+    private string Page => Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
+        "/login" => "login", "/register" => "register", "/accounts" => "accounts",
+        "/pos" => "pos", "/model-editor" => "editor", _ => "catalog"
+    };
+    private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
+        : EditorSessions.Destination(Context.Request.Path + (Page == "editor" && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
+    private string Title => Page switch {
+        "accounts" => "Օգտատերեր", "pos" => "Վաճառքի դրամարկղ", "editor" => "Մոդելների և ձևերի խմբագրիչ",
+        "register" => "Գրանցում", "login" => "Մուտք", _ => "Ապրանքներ և պահեստ"
+    };
+    private RetailAccount? account;
+    private string? sessionId;
+    private bool unavailable;
+    private AccountRow[] accounts = [];
+    private sealed record AccountRow(string Id, string Email, string? Role);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Context.Response.Headers.CacheControl = "no-store";
+        sessionId = Sessions.Current(Context);
+        if (sessionId is null) return;
+        try
+        {
+            using var api = await Sessions.CreateClientAsync(sessionId);
+            account = await api.GetFromJsonAsync<RetailAccount>("/api/auth/me") ?? throw new System.Text.Json.JsonException();
+            if (Page == "accounts" && account.Role == "Admin")
+                accounts = await api.GetFromJsonAsync<AccountRow[]>("/api/auth/accounts") ?? [];
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Sessions.Revoke(sessionId);
+            account = null;
+            sessionId = null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            unavailable = true;
+        }
+    }
 }

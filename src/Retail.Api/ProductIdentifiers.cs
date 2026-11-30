@@ -21,7 +21,7 @@ internal sealed class ProductIdentifiers(string connectionString)
                 throw new RetailException(403, "Administrator access is required to update product identifiers.");
             await service.SaveAsync(id, profile, token);
             return Results.NoContent();
-        }).WithMetadata(new RequireModelEditorToken());
+        });
     }
 
     private async Task<IdentifierProfile> GetAsync(Guid id, CancellationToken token)

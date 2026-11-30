@@ -37,7 +37,7 @@ internal sealed class ModelEditorAccess
         }
     }
 
-    public RetailRole RequireRole(HttpContext context)
+    public RetailRole? LegacyRole(HttpContext context)
     {
         var values = context.Request.Headers.Authorization;
         if (values.Count == 1 && AuthenticationHeaderValue.TryParse(values[0], out var header) &&
@@ -54,8 +54,7 @@ internal sealed class ModelEditorAccess
             }
         }
 
-        context.Response.Headers.WWWAuthenticate = "Bearer";
-        throw new RetailException(401, "A valid bearer token is required.");
+        return null;
     }
 
     private static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));

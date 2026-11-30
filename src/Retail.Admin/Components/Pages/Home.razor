@@ -1,15 +1,15 @@
-@page "/"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@inject IHttpClientFactory ClientFactory
+@inject EditorSessions Sessions
 
-<PageTitle>Մանրածախ առևտրի կառավարում</PageTitle>
 
-<RetailHeader Title="Ապրանքներ և պահեստ" CurrentPage="catalog" />
 <main id="main-content" tabindex="-1" class="wrap">
     <nav class="section-nav" aria-label="Պահեստի բաժիններ">
         <a href="#catalog">Ապրանքացանկ</a>
+        @if (CanManageStock)
+        {
         <a href="#new-product">Նոր ապրանք</a>
         <a href="#receipts">Ապրանքի մուտք</a>
+        }
         <a href="#returns">Վերադարձ</a>
     </nav>
     @if (error is not null)
@@ -51,6 +51,8 @@
     </section>
 
     <div class="forms">
+        @if (CanManageStock)
+        {
         <section class="card" id="new-product" tabindex="-1">
             <h2>Նոր ապրանք</h2>
             <form @onsubmit="CreateProductAsync" @onsubmit:preventDefault>
@@ -90,6 +92,7 @@
                 <button disabled="@(busy || products is not { Length: > 0 })">Գրանցել</button>
             </form>
         </section>
+        }
         <section class="card" id="returns" tabindex="-1">
             <h2>Վերադարձ</h2>
             <form @onsubmit="PostReturnAsync" @onsubmit:preventDefault>
@@ -107,6 +110,8 @@
 </main>
 
 @code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public bool CanManageStock { get; set; }
     private Product[]? products;
     private bool busy;
     private string? message;
@@ -130,7 +135,7 @@
 
     private async Task LoadProductsAsync()
     {
-        using var client = ClientFactory.CreateClient("RetailApi");
+        using var client = await Sessions.CreateClientAsync(SessionId);
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
     }
 
@@ -156,7 +161,7 @@
             return;
         try
         {
-            using var client = ClientFactory.CreateClient("RetailApi");
+            using var client = await Sessions.CreateClientAsync(SessionId);
             var profile = await client.GetFromJsonAsync<MarkingSetting>($"/api/products/{id}/identifiers");
             requiresMarking = profile?.RequiresMarking ?? throw new System.Text.Json.JsonException();
         }
@@ -172,7 +177,7 @@
         selectedProduct = "";
         ClearMovementScans();
         requiresMarking = false;
-        using var client = ClientFactory.CreateClient("RetailApi");
+        using var client = await Sessions.CreateClientAsync(SessionId);
         var code = Uri.EscapeDataString(scanBarcode.Trim());
         var product = await client.GetFromJsonAsync<Product>($"/api/products/by-barcode/{code}");
         if (product is null)
@@ -245,7 +250,7 @@
             pendingRequests.Add(payload, requestId);
         }
 
-        using var client = ClientFactory.CreateClient("RetailApi");
+        using var client = await Sessions.CreateClientAsync(SessionId);
         using var response = await client.PostAsJsonAsync(path, createBody(requestId));
         if (!response.IsSuccessStatusCode)
         {

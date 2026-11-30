@@ -1,0 +1,16 @@
+namespace Retail.Pos.Windows;
+
+internal sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd)
+{
+    public string Label => $"{Name} · {Sku}";
+}
+internal sealed record Identifiers(string? Gtin, bool RequiresMarking);
+internal sealed record CartItem(Product Product, decimal Quantity, string[] Codes)
+{
+    public decimal Total => decimal.Round(Product.UnitPriceAmd * Quantity, 0, MidpointRounding.AwayFromZero);
+}
+internal sealed record Checkout(Guid RequestId, CartItem[] Items);
+internal sealed record SaleReceipt(Guid Id, long TotalAmd, ReceiptLine[] Lines);
+internal sealed record ReceiptLine(Guid Id, Guid ProductId, decimal Quantity, long TotalAmd);
+internal sealed record UserAccount(string Email, string? Role);
+internal sealed record IdentityTokens(string AccessToken, string RefreshToken);

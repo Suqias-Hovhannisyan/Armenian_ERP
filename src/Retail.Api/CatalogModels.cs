@@ -14,7 +14,7 @@ internal sealed class CatalogModels(string connectionString)
     public static void MapEndpoints(WebApplication app, string connectionString)
     {
         var catalog = new CatalogModels(connectionString);
-        var models = app.MapGroup("/api/model-editor/models").WithMetadata(new RequireModelEditorToken());
+        var models = app.MapGroup("/api/model-editor/models");
         models.AddEndpointFilter(async (context, next) =>
         {
             if (context.HttpContext.Items[typeof(RetailRole)] is not RetailRole.Admin)

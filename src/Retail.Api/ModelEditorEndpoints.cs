@@ -9,15 +9,12 @@ internal sealed record ManagerEditorRequest(bool? CanEdit);
 internal sealed record ManagerFieldRequest(bool? CanUse);
 internal sealed record SetFieldValueRequest(JsonElement Value);
 
-internal sealed class RequireModelEditorToken;
-
 internal static class ModelEditorEndpoints
 {
     public static void MapModelEditor(this WebApplication app)
     {
-        var tokenRequirement = new RequireModelEditorToken();
-        var editor = app.MapGroup("/api/model-editor/products").WithMetadata(tokenRequirement);
-        var products = app.MapGroup("/api/products").WithMetadata(tokenRequirement);
+        var editor = app.MapGroup("/api/model-editor/products");
+        var products = app.MapGroup("/api/products");
 
         editor.MapGet("/", async (HttpContext context, ProductModelEditor editor, CancellationToken token) =>
             Results.Ok(await editor.GetEditorAsync(Role(context), token)));
@@ -57,18 +54,6 @@ internal static class ModelEditorEndpoints
             await editor.SetValueAsync(Role(context), id, key, request.Value, token);
             return Results.NoContent();
         });
-    }
-
-    public static async Task AuthorizeModelEditorRequest(HttpContext context, RequestDelegate next)
-    {
-        if (context.GetEndpoint()?.Metadata.GetMetadata<RequireModelEditorToken>() is not null)
-        {
-            context.Response.Headers.CacheControl = "no-store";
-            var access = context.RequestServices.GetRequiredService<ModelEditorAccess>();
-            context.Items[typeof(RetailRole)] = access.RequireRole(context);
-        }
-
-        await next(context);
     }
 
     private static RetailRole Role(HttpContext context) => (RetailRole)context.Items[typeof(RetailRole)]!;
