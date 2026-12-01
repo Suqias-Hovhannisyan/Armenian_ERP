@@ -98,3 +98,16 @@ textarea.marking-scans { width: 100%; padding: .5rem; border: 1px solid #9dacc0;
 .language-picker button { min-height: 2.75rem; margin: 0; background: transparent; color: inherit; border-color: transparent; }
 .language-picker button[aria-pressed="true"] { border-color: currentColor; }
 .language-picker button:hover { text-decoration: underline; }
+
+.retail-layout { display: grid; grid-template-columns: clamp(11rem, 20vw, 15rem) minmax(0, 1fr); min-height: 100vh; }
+.retail-workspace { min-width: 0; }
+.retail-sidebar { background: #10243a; color: white; padding: 1rem .65rem; }
+.retail-sidebar .primary-nav { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; display: grid; align-content: start; }
+.warehouse-menu summary { cursor: pointer; padding: .75rem .85rem; font-weight: 650; }
+.warehouse-links { display: grid; margin-left: .75rem; border-left: 1px solid #566a7c; padding-left: .3rem; }
+.create-product { display: inline-flex; align-items: center; padding: .55rem .9rem; background: #155468; color: white; border-radius: .4rem; font-weight: 600; text-decoration: none; }
+@media (max-width: 42rem) {
+    .retail-layout { grid-template-columns: minmax(0, 1fr); }
+    .retail-sidebar { padding: .5rem; }
+    .retail-sidebar .primary-nav { position: static; max-height: none; }
+}

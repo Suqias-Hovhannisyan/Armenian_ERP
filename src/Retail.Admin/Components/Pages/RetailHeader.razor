@@ -1,43 +1,11 @@
-@inject NavigationManager Navigation
-
-<a class="skip-link" href="@(Navigation.Uri.Split('#')[0] + "#main-content")">@T("Անցնել հիմնական բովանդակությանը")</a>
 <header class="retail-header">
     <div class="wrap retail-masthead">
         <a class="retail-brand" href="/">ArmeniaRetailERP</a>
         <LanguagePicker />
-    </div>
-    <div class="wrap">
-        <nav class="primary-nav" aria-label="@T("Հիմնական նավիգացիա")">
-            <a href="/products" aria-current="@PageState("products")">@T("Ապրանքներ")</a>
-            @if (Role is "Manager" or "Admin")
-            {
-                <a href="/products/new" aria-current="@PageState("new")">@T("Ստեղծել ապրանք")</a>
-            }
-            @if (Role is not null)
-            {
-                <a href="/warehouse" aria-current="@PageState("warehouse")">@T("Պահեստ")</a>
-                <a href="/returns" aria-current="@PageState("returns")">@T("Վերադարձներ")</a>
-            }
-            <a href="/pos" aria-current="@PageState("pos")">@T("Դրամարկղ")</a>
-            @if (Role is not null)
-            {
-                <a href="/sales" aria-current="@PageState("sales")">@T("Վաճառքներ")</a>
-            }
-            <a href="/model-editor" aria-current="@PageState("editor")">@T("Մոդելների խմբագրիչ")</a>
-            @if (Role == "Admin")
-            {
-                <a href="/accounts" aria-current="@PageState("accounts")">@T("Օգտատերեր")</a>
-            }
-        </nav>
     </div>
     <div class="wrap retail-page-title"><h1>@Title</h1></div>
 </header>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = "";
-    [Parameter, EditorRequired] public string CurrentPage { get; set; } = "";
-
-    [Parameter] public string? Role { get; set; }
-
-    private string? PageState(string page) => CurrentPage == page ? "page" : null;
 }

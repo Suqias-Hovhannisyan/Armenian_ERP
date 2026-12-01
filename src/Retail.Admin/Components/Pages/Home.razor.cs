@@ -32,13 +32,13 @@ public partial class Home
     private string returnCodes = "";
     private readonly Dictionary<object, Guid> pendingRequests = new();
 
-    protected override Task OnInitializedAsync() => Section == "returns" || (Section == "new" && !CanManageStock)
+    protected override Task OnInitializedAsync() => Section == "returns" || (!CanManageStock && Section is ("new" or "categories" or "units"))
         ? Task.CompletedTask : RefreshAsync();
 
     private Task RefreshAsync() => RunAsync(async () =>
     {
-        if (Section != "new") await LoadProductsAsync();
-        if (CanManageStock && Section is "new" or "products")
+        if (Section is "products" or "warehouse") await LoadProductsAsync();
+        if (CanManageStock && Section is ("new" or "products" or "categories" or "units"))
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
             options = await client.GetFromJsonAsync<CatalogOptions>("/api/catalog/classifications");
