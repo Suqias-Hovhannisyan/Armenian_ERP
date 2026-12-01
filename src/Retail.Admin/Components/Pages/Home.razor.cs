@@ -283,6 +283,7 @@ public partial class Home
     private sealed record Unit(Guid Id, string Name, string Code);
     private sealed record CatalogOptions(Category[] Categories, Unit[] Units);
     private sealed record Product(Guid Id, string Sku, string Name, decimal UnitPriceAmd, decimal Stock,
-        Guid? CategoryId, string? CategoryName, Guid? UnitId, string? UnitName, string? UnitCode);
+        Guid? CategoryId, string? CategoryName, Guid? UnitId, string? UnitName, string? UnitCode,
+        string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking);
     private sealed record Operation(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, decimal? TotalAmd);
 }

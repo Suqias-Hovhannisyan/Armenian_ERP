@@ -49,14 +49,6 @@ internal sealed class ProductIdentifiers(string connectionString)
 
     private async Task SaveAsync(Guid id, IdentifierProfile input, CancellationToken token)
     {
-        var barcode = ValidateBarcode(input.Barcode);
-        var gtin = ValidateGtin(input.Gtin);
-        var atg = Optional(input.AtgCode);
-        if (atg is not null && (atg.Length != 10 || !atg.All(char.IsAsciiDigit)))
-            throw RetailException.Invalid("Enter the ten digits of the commodity code.");
-        if (input.RequiresMarking && gtin is null)
-            throw RetailException.Invalid("A valid GTIN is required for marked products.");
-
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
         await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(token);
@@ -69,6 +61,23 @@ internal sealed class ProductIdentifiers(string connectionString)
         if (await cmd.ExecuteScalarAsync(token) is not int status || status < 0)
             throw new RetailException(503, "Inventory is busy. Retry the profile update.");
 
+        await WriteAsync(id, input, connection, tx, token);
+        await tx.CommitAsync(token);
+    }
+
+    internal static async Task WriteAsync(Guid id, IdentifierProfile input, SqlConnection connection,
+        SqlTransaction tx, CancellationToken token)
+    {
+        var barcode = ValidateBarcode(input.Barcode);
+        var gtin = ValidateGtin(input.Gtin);
+        var atg = Optional(input.AtgCode);
+        if (atg is not null && (atg.Length != 10 || !atg.All(char.IsAsciiDigit)))
+            throw RetailException.Invalid("Enter the ten digits of the commodity code.");
+        if (input.RequiresMarking && gtin is null)
+            throw RetailException.Invalid("A valid GTIN is required for marked products.");
+
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = id;
         cmd.CommandText = """
             SELECT Stock,RequiresMarking,Gtin,
@@ -99,10 +108,10 @@ internal sealed class ProductIdentifiers(string connectionString)
         if (await cmd.ExecuteScalarAsync(token) is not null)
             throw RetailException.Conflict("Another product already uses this barcode or GTIN.");
         cmd.CommandText = """
-            UPDATE dbo.Products SET Barcode=@barcode,Gtin=@gtin,AtgCode=@atg,RequiresMarking=@marked WHERE Id=@id;
+            UPDATE dbo.Products SET Barcode=@barcode,Gtin=@gtin,AtgCode=@atg,RequiresMarking=@marked,
+                CatalogDataMatrix=CASE WHEN Gtin=@gtin THEN CatalogDataMatrix END WHERE Id=@id;
             """;
         await cmd.ExecuteNonQueryAsync(token);
-        await tx.CommitAsync(token);
     }
 
     private static string? ReadOptional(SqlDataReader row, int ordinal) =>
