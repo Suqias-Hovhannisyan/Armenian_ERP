@@ -48,6 +48,46 @@ internal sealed class RetailStore(string connectionString)
 
     public Task<string> CreateProductAsync(CreateProductRequest request, CancellationToken token)
     {
+        var (sku, name) = ValidateProduct(request);
+        var unitId = request.UnitId ?? ProductClassifications.DefaultUnit;
+        var productInput = new { Operation = "product", sku, name, request.UnitPriceAmd };
+        // Existing request IDs used this fingerprint before classifications were added.
+        object input = request.CategoryId is null && unitId == ProductClassifications.DefaultUnit
+            ? productInput : new { Product = productInput, request.CategoryId, UnitId = unitId };
+        return ExecuteWriteAsync(request.RequestId, input,
+            async (connection, transaction) =>
+            {
+                var id = await InsertProductAsync(connection, transaction, request, token);
+                if (id is null) throw RetailException.Conflict("The SKU is already in use.");
+                return await GetProductAsync(connection, transaction, id.Value, token);
+            }, token);
+    }
+
+    internal sealed record ProductImport(Guid RequestId, CreateProductRequest?[]? Rows);
+
+    internal Task<string> ImportProductsAsync(ProductImport request, CancellationToken token)
+    {
+        if (request.Rows is not { Length: > 0 and <= 1000 } rows)
+            throw RetailException.Invalid("Provide between 1 and 1000 products.");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (row is null) throw RetailException.Invalid("Empty product row.");
+            var (sku, _) = ValidateProduct(row);
+            if (!seen.Add(sku)) throw RetailException.Invalid($"Repeated SKU: {sku}");
+        }
+        return ExecuteWriteAsync(request.RequestId, new { Operation = "product-import", rows },
+            async (connection, transaction) =>
+            {
+                var created = 0;
+                foreach (var row in rows)
+                    if (await InsertProductAsync(connection, transaction, row!, token) is not null) created++;
+                return new { Created = created, Skipped = rows.Length - created };
+            }, token);
+    }
+
+    private static (string Sku, string Name) ValidateProduct(CreateProductRequest request)
+    {
         var sku = request.Sku?.Trim();
         var name = request.Name?.Trim();
         if (string.IsNullOrEmpty(sku) || sku.Length > 64 || string.IsNullOrEmpty(name) || name.Length > 200)
@@ -60,32 +100,24 @@ internal sealed class RetailStore(string connectionString)
             throw RetailException.Invalid("Unit price must be a positive whole AMD amount up to 1,000,000,000.");
         }
 
-        var unitId = request.UnitId ?? ProductClassifications.DefaultUnit;
-        var productInput = new { Operation = "product", sku, name, request.UnitPriceAmd };
-        // Existing request IDs used this fingerprint before classifications were added.
-        object input = request.CategoryId is null && unitId == ProductClassifications.DefaultUnit
-            ? productInput : new { Product = productInput, request.CategoryId, UnitId = unitId };
-        return ExecuteWriteAsync(request.RequestId, input,
-            async (connection, transaction) =>
-            {
-                var id = Guid.NewGuid();
-                await using var command = new SqlCommand("""
-                    INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock, CategoryId, UnitId)
-                    SELECT @id, @sku, @name, @price, 0, @categoryId, @unitId
-                    WHERE NOT EXISTS (SELECT 1 FROM dbo.Products WHERE Sku = @sku);
-                    """, connection, transaction);
-                AddId(command, "@id", id);
-                command.Parameters.Add("@sku", SqlDbType.NVarChar, 64).Value = sku;
-                command.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = name;
-                command.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
-                ProductClassifications.Bind(command, request.CategoryId, unitId);
-                if (await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0)
-                {
-                    throw RetailException.Conflict("The SKU is already in use.");
-                }
+        return (sku, name);
+    }
 
-                return await GetProductAsync(connection, transaction, id, token);
-            }, token);
+    private static async Task<Guid?> InsertProductAsync(SqlConnection connection, SqlTransaction transaction,
+        CreateProductRequest request, CancellationToken token)
+    {
+        var id = Guid.NewGuid();
+        await using var command = new SqlCommand("""
+            INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock, CategoryId, UnitId)
+            SELECT @id, @sku, @name, @price, 0, @categoryId, @unitId
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.Products WHERE Sku = @sku);
+            """, connection, transaction);
+        AddId(command, "@id", id);
+        command.Parameters.Add("@sku", SqlDbType.NVarChar, 64).Value = request.Sku!.Trim();
+        command.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = request.Name!.Trim();
+        command.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
+        ProductClassifications.Bind(command, request.CategoryId, request.UnitId ?? ProductClassifications.DefaultUnit);
+        return await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0 ? null : id;
     }
 
     public Task<string> ReceiveAsync(StockRequest request, CancellationToken token)

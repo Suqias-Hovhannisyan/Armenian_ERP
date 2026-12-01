@@ -1,4 +1,5 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Components.Forms
 @inject EditorSessions Sessions
 
 
@@ -19,6 +20,16 @@
                 <h2>@(Section == "warehouse" ? T("Պահեստի մնացորդներ") : T("Ապրանքացանկ"))</h2>
                 <button type="button" class="secondary" disabled="@busy" @onclick="RefreshAsync">@T("Թարմացնել")</button>
             </div>
+            @if (Section == "products" && products is not null)
+            {
+                <button type="button" class="secondary" disabled="@busy" @onclick="ExportCsvAsync">@T("Արտահանել CSV")</button>
+                @if (CanManageStock)
+                {
+                    <label for="product-import">@T("Ներմուծել CSV")</label>
+                    <small>@T("Նոր ապրանքները կավելացվեն, իսկ առկա SKU-ները բաց կթողնվեն։ Նմուշի համար արտահանիր CSV։")</small>
+                    <InputFile id="product-import" accept=".csv,text/csv" OnChange="ImportCsvAsync" disabled="@busy" />
+                }
+            }
             @if (products is null)
             {
                 <p role="status">@(busy ? T("Բեռնվում է…") : T("Ապրանքացանկը հասանելի չէ։"))</p>
