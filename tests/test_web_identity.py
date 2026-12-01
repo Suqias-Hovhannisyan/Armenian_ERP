@@ -48,8 +48,9 @@ def verify(base, api):
         approver.submit("/warehouse", "/language", {"culture": lang, "returnUrl": "/warehouse"})
         html = unescape(approver.page("/warehouse"))
         assert f'lang="{lang}"' in html and f"<h1>{title}</h1>" in html, lang
-        for path in ("/products", "/products/new", "/warehouse", "/returns"):
+        for path in ("/products", "/warehouse/categories", "/warehouse/units", "/warehouse", "/returns"):
             assert f'href="{path}"' in html, path
+        assert 'href="/products/new"' not in html
 
     accounts = approver.page("/accounts")
     assert credentials["email"] in accounts

@@ -18,6 +18,10 @@
         <section class="card" id="catalog">
             <div class="heading">
                 <h2>@(Section == "warehouse" ? T("Պահեստի մնացորդներ") : T("Ապրանքացանկ"))</h2>
+                @if (Section == "products" && CanManageStock)
+                {
+                    <a class="create-product" href="/products/new">@T("Ստեղծել ապրանք")</a>
+                }
                 <button type="button" class="secondary" disabled="@busy" @onclick="RefreshAsync">@T("Թարմացնել")</button>
             </div>
             @if (Section == "products" && products is not null)
@@ -37,7 +41,6 @@
             else if (products.Length == 0)
             {
                 <p>@T("Ապրանքացանկը դատարկ է։")</p>
-                @if (CanManageStock) { <a href="/products/new">@T("Ստեղծել ապրանք")</a> }
             }
             else
             {
@@ -102,25 +105,29 @@
                 <button disabled="@(busy || options is null)">@T("Ավելացնել")</button>
             </form>
         </section>
-        @if (options is not null)
+        @if (options is null && !busy)
         {
-            <details class="card">
-                <summary>@T("Կատեգորիաներ և չափման միավորներ")</summary>
-                <div class="forms">
-                    <form @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
+            <button type="button" class="secondary" @onclick="RefreshAsync">@T("Թարմացնել")</button>
+        }
+    }
+    @if (Section is "categories" or "units")
+    {
+        if (!CanManageStock)
+        {
+            <p role="alert">@T("Անհրաժեշտ է մենեջերի կամ ադմինիստրատորի դեր։")</p>
+        }
+        else if (options is null)
+        {
+            <button type="button" class="secondary" disabled="@busy" @onclick="RefreshAsync">@T("Թարմացնել")</button>
+        }
+        else if (Section == "categories")
+        {
+            <section class="card">
+                <form @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
                         <label for="category-name">@T("Նոր կատեգորիայի անուն")</label>
                         <input id="category-name" @bind="categoryName" maxlength="100" required />
                         <button disabled="@busy">@T("Ավելացնել կատեգորիա")</button>
                     </form>
-                    <form @onsubmit="AddUnitAsync" @onsubmit:preventDefault>
-                        <label for="unit-name">@T("Նոր չափման միավորի անուն")</label>
-                        <input id="unit-name" @bind="unitName" maxlength="100" required />
-                        <label for="unit-code">@T("Միավորի կոդ")</label>
-                        <input id="unit-code" @bind="unitCode" maxlength="16" pattern="[a-zA-Z0-9_\-]{1,16}" required />
-                        <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
-                    </form>
-                </div>
-                <h3>@T("Կատեգորիա")</h3>
                 <ul>
                     @foreach (var category in options.Categories)
                     {
@@ -129,7 +136,18 @@
                         </li>
                     }
                 </ul>
-                <h3>@T("Չափման միավոր")</h3>
+            </section>
+        }
+        else
+        {
+            <section class="card">
+                <form @onsubmit="AddUnitAsync" @onsubmit:preventDefault>
+                        <label for="unit-name">@T("Նոր չափման միավորի անուն")</label>
+                        <input id="unit-name" @bind="unitName" maxlength="100" required />
+                        <label for="unit-code">@T("Միավորի կոդ")</label>
+                        <input id="unit-code" @bind="unitCode" maxlength="16" pattern="[a-zA-Z0-9_\-]{1,16}" required />
+                        <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
+                    </form>
                 <ul>
                     @foreach (var unit in options.Units)
                     {
@@ -141,14 +159,10 @@
                         </li>
                     }
                 </ul>
-            </details>
-        }
-        else if (!busy)
-        {
-            <button class="secondary" type="button" @onclick="RefreshAsync">@T("Թարմացնել")</button>
+            </section>
         }
     }
-    else if (Section == "new")
+    else if (Section == "new" && !CanManageStock)
     {
         <p role="alert">@T("Ապրանք ստեղծելու համար անհրաժեշտ է մենեջերի կամ ադմինիստրատորի դեր։")</p>
     }

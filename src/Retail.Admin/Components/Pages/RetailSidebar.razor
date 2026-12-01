@@ -1,0 +1,41 @@
+<aside class="retail-sidebar">
+    <nav class="primary-nav" aria-label="@T("Հիմնական նավիգացիա")">
+        <details class="warehouse-menu" open="@(CurrentPage is "products" or "new" or "categories" or "units" or "warehouse")">
+            <summary>@T("Պահեստ")</summary>
+            <div class="warehouse-links">
+                @if (Role is not null)
+                {
+                    <a href="/warehouse" aria-current="@PageState("warehouse")">@T("Պահեստի մնացորդներ")</a>
+                }
+                <a href="/products" aria-current="@PageState("products")">@T("Ապրանքներ")</a>
+                @if (Role is "Manager" or "Admin")
+                {
+                    <a href="/warehouse/categories" aria-current="@PageState("categories")">@T("Կատեգորիաներ")</a>
+                    <a href="/warehouse/units" aria-current="@PageState("units")">@T("Չափման միավորներ")</a>
+                }
+            </div>
+        </details>
+        @if (Role is not null)
+        {
+            <a href="/returns" aria-current="@PageState("returns")">@T("Վերադարձներ")</a>
+        }
+        <a href="/pos" aria-current="@PageState("pos")">@T("Դրամարկղ")</a>
+        @if (Role is not null)
+        {
+            <a href="/sales" aria-current="@PageState("sales")">@T("Վաճառքներ")</a>
+        }
+        <a href="/model-editor" aria-current="@PageState("editor")">@T("Մոդելների խմբագրիչ")</a>
+        @if (Role == "Admin")
+        {
+            <a href="/accounts" aria-current="@PageState("accounts")">@T("Օգտատերեր")</a>
+        }
+    </nav>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public string CurrentPage { get; set; } = "";
+
+    [Parameter] public string? Role { get; set; }
+
+    private string? PageState(string page) => CurrentPage == page ? "page" : null;
+}
