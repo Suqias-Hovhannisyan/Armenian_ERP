@@ -30,6 +30,24 @@ def verify(base):
     plain = call("POST", "/api/products", body, (201,))
     assert call("POST", "/api/products", body, (201,)) == plain
 
+    stem = str(uuid.uuid4().int)[:13]
+    check = -sum(int(ch) * (3 if i % 2 == 0 else 1) for i, ch in enumerate(stem)) % 10
+    gtin = stem + str(check)
+    raw = "]d201" + gtin + "21QA" + suffix + "\x1d91TEST"
+    marked = dict(sku="CSV-" + suffix, name="CSV test", unitPriceAmd=120,
+                  barcode="00" + suffix, dataMatrix=raw, atgCode="0123456789", requiresMarking=True)
+    plain_row = dict(sku="BASIC-" + suffix, name="CSV basic", unitPriceAmd=110)
+    batch = dict(requestId=str(uuid.uuid4()), rows=[plain_row, marked])
+    call("POST", "/api/products/import", batch, (403,), "Manager")
+    invalid = dict(batch, rows=[plain_row, dict(marked, atgCode="123")])
+    call("POST", "/api/products/import", invalid, (400,), "Admin")
+    assert call("POST", "/api/products/import", batch, (200,), "Admin") == {"created": 2, "skipped": 0}
+    exported = {p["sku"]: p for p in call("GET", "/api/products")}
+    stored = exported[marked["sku"]]
+    assert (stored["barcode"], stored["dataMatrix"], stored["atgCode"], stored["gtin"], stored["stock"]) == (
+        marked["barcode"], raw, "0123456789", gtin, 0)
+    assert exported[plain_row["sku"]]["dataMatrix"] is None
+
     def product(id):
         return next(p for p in call("GET", "/api/products", role="Cashier") if p["id"] == id)
 

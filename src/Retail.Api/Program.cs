@@ -40,8 +40,8 @@ app.MapPost("/api/products", async (CreateProductRequest request, RetailStore st
     Results.Content(await store.CreateProductAsync(request, cancellationToken), "application/json", statusCode: 201))
     .WithMetadata(new InventoryManagement());
 
-app.MapPost("/api/products/import", async (RetailStore.ProductImport request, RetailStore store, CancellationToken token) =>
-    Results.Content(await store.ImportProductsAsync(request, token), "application/json"))
+app.MapPost("/api/products/import", async (RetailStore.ProductImport request, RetailStore store, HttpContext context, CancellationToken token) =>
+    Results.Content(await store.ImportProductsAsync(request, context.Items[typeof(RetailRole)] is RetailRole.Admin, token), "application/json"))
     .WithMetadata(new InventoryManagement());
 
 app.MapPost("/api/receipts", async (StockRequest request, RetailStore store, CancellationToken cancellationToken) =>

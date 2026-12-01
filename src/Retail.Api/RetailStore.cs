@@ -15,7 +15,7 @@ internal sealed class RetailStore(string connectionString)
 
     internal const string ProductProjection = """
         SELECT p.Id, p.Sku, p.Name, p.UnitPriceAmd, p.Stock,
-               p.CategoryId, c.Name, p.UnitId, u.Name, u.Code
+               p.CategoryId, c.Name, p.UnitId, u.Name, u.Code, p.Barcode, p.CatalogDataMatrix, p.AtgCode, p.Gtin, p.RequiresMarking
         FROM dbo.Products p
         JOIN dbo.ProductUnits u ON u.Id = p.UnitId
         LEFT JOIN dbo.ProductCategories c ON c.Id = p.CategoryId
@@ -63,9 +63,17 @@ internal sealed class RetailStore(string connectionString)
             }, token);
     }
 
-    internal sealed record ProductImport(Guid RequestId, CreateProductRequest?[]? Rows);
+    internal sealed record ImportRow(Guid RequestId, string? Sku, string? Name, long UnitPriceAmd,
+        Guid? CategoryId = null, Guid? UnitId = null, string? Barcode = null, string? DataMatrix = null,
+        string? AtgCode = null, string? Gtin = null, bool RequiresMarking = false)
+    {
+        internal CreateProductRequest Product => new(RequestId, Sku, Name, UnitPriceAmd, CategoryId, UnitId);
+        internal bool HasIdentifiers => RequiresMarking || new[] { Barcode, DataMatrix, AtgCode, Gtin }.Any(v => !string.IsNullOrWhiteSpace(v));
+    }
 
-    internal Task<string> ImportProductsAsync(ProductImport request, CancellationToken token)
+    internal sealed record ProductImport(Guid RequestId, ImportRow?[]? Rows);
+
+    internal Task<string> ImportProductsAsync(ProductImport request, bool isAdmin, CancellationToken token)
     {
         if (request.Rows is not { Length: > 0 and <= 1000 } rows)
             throw RetailException.Invalid("Provide between 1 and 1000 products.");
@@ -73,15 +81,42 @@ internal sealed class RetailStore(string connectionString)
         foreach (var row in rows)
         {
             if (row is null) throw RetailException.Invalid("Empty product row.");
-            var (sku, _) = ValidateProduct(row);
+            if (row.HasIdentifiers && !isAdmin) throw new RetailException(403, "Administrator access is required to import product identifiers.");
+            var (sku, _) = ValidateProduct(row.Product);
             if (!seen.Add(sku)) throw RetailException.Invalid($"Repeated SKU: {sku}");
         }
-        return ExecuteWriteAsync(request.RequestId, new { Operation = "product-import", rows },
+        object fingerprint = rows.Any(row => row!.HasIdentifiers) ? (object)rows : rows.Select(row => row!.Product).ToArray();
+        return ExecuteWriteAsync(request.RequestId, new { Operation = "product-import", rows = fingerprint },
             async (connection, transaction) =>
             {
                 var created = 0;
                 foreach (var row in rows)
-                    if (await InsertProductAsync(connection, transaction, row!, token) is not null) created++;
+                {
+                    var item = row!;
+                    var id = await InsertProductAsync(connection, transaction, item.Product, token);
+                    if (id is null) continue;
+                    if (item.HasIdentifiers)
+                    {
+                        var gtin = item.Gtin;
+                        if (!string.IsNullOrWhiteSpace(item.DataMatrix))
+                        {
+                            var unit = MarkingLedger.Parse([item.DataMatrix]).Single();
+                            if (!string.IsNullOrWhiteSpace(gtin) && gtin.Trim().PadLeft(14, '0') != unit.Gtin)
+                                throw RetailException.Invalid($"GTIN and Data Matrix differ for {item.Sku}.");
+                            gtin = unit.Gtin;
+                        }
+                        await ProductIdentifiers.WriteAsync(id.Value, new(item.Barcode, gtin, item.AtgCode, item.RequiresMarking),
+                            connection, transaction, token);
+                        if (!string.IsNullOrWhiteSpace(item.DataMatrix))
+                        {
+                            using var cmd = new SqlCommand("UPDATE dbo.Products SET CatalogDataMatrix=@code WHERE Id=@id", connection, transaction);
+                            cmd.Parameters.Add("@code", SqlDbType.VarChar, 515).Value = item.DataMatrix;
+                            AddId(cmd, "@id", id.Value);
+                            await cmd.ExecuteNonQueryAsync(token);
+                        }
+                    }
+                    created++;
+                }
                 return new { Created = created, Skipped = rows.Length - created };
             }, token);
     }
@@ -358,7 +393,9 @@ internal sealed class RetailStore(string connectionString)
     internal static Product ReadProduct(SqlDataReader reader) =>
         new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetDecimal(4),
             reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetString(6),
-            reader.GetGuid(7), reader.GetString(8), reader.GetString(9));
+            reader.GetGuid(7), reader.GetString(8), reader.GetString(9),
+            reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11),
+            reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14));
 
     private static async Task<(Guid ProductId, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd)> GetSaleAsync(
         SqlConnection connection, SqlTransaction transaction, Guid id, CancellationToken token)
