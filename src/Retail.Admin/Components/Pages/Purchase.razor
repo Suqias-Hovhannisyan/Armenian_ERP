@@ -1,0 +1,142 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject EditorSessions Sessions
+
+<main class="wrap editor" id="main-content">
+    @if (error is not null) { <p class="notice error" role="alert">@error</p> }
+    @if (message is not null) { <p class="notice success" role="status">@message</p> }
+    <button type="button" class="secondary" disabled="@busy" @onclick="Reload">@T("Թարմացնել")</button>
+    @if (SuppliersOnly)
+    {
+        <section class="card">
+            <form @onsubmit="AddSupplier" @onsubmit:preventDefault>
+                <label for="supplier-name">@T("Մատակարարի անուն")</label>
+                <input id="supplier-name" maxlength="160" @bind="name" required />
+                <button disabled="@busy">@T("Ավելացնել մատակարար")</button>
+            </form>
+            <ul>@foreach (var s in suppliers) { <li>@s.Name</li> }</ul>
+        </section>
+    }
+    else
+    {
+        <section class="card">
+            <h2>@T("Նոր գնման պատվեր")</h2>
+            <form @onsubmit="AddOrder" @onsubmit:preventDefault>
+                <label for="supplier">@T("Մատակարար")</label>
+                <select id="supplier" @bind="supplier" required>
+                    <option value=""></option>
+                    @foreach (var s in suppliers) { <option value="@s.Id">@s.Name</option> }
+                </select>
+                @foreach (var row in draft)
+                {
+                    <fieldset @key="row">
+                        <label>@T("Ապրանք")
+                            <select @bind="row.ProductId" @bind:after="() => DefaultPrice(row)" required>
+                                <option value=""></option>
+                                @foreach (var p in products) { <option value="@p.Id">@p.Name (@p.Sku)</option> }
+                            </select>
+                        </label>
+                        <label>@T("Քանակ") <input type="number" min=".001" step=".001" @bind="row.Quantity" required /></label>
+                        <label>@T("Գնման գին, ֏") <input type="number" min="0" max="1000000000" step="1" @bind="row.UnitPriceAmd" required /></label>
+                        @if (draft.Count > 1) { <button type="button" class="secondary" disabled="@busy" @onclick="() => draft.Remove(row)">@T("Ջնջել")</button> }
+                    </fieldset>
+                }
+                <button type="button" class="secondary" disabled="@busy" @onclick="() => draft.Add(new())">@T("Ավելացնել տող")</button>
+                <button disabled="@(busy || suppliers.Length == 0 || products.Length == 0)">@T("Հաստատել պատվերը")</button>
+            </form>
+        </section>
+        @foreach (var group in lines.GroupBy(l => l.Number))
+        {
+            <section class="card" @key="group.Key">
+                <h2>PO-@group.Key · @group.First().Supplier</h2>
+                @foreach (var line in group)
+                {
+                    <div @key="line.LineId">
+                        <strong>@line.Product</strong> · @line.UnitPriceAmd ֏ · @T("Ստացված քանակ") @line.Received / @line.Quantity
+                        @if (line.Quantity > line.Received)
+                        {
+                            <button type="button" class="secondary" disabled="@busy" @onclick="() => SelectLine(line)">@T("Ապրանքի մուտք")</button>
+                        }
+                        @if (active == line.LineId)
+                        {
+                            <form @onsubmit="() => Receive(line)" @onsubmit:preventDefault>
+                                <label>@T("Քանակ") <input type="number" min=".001" step=".001" @bind="receiveQty" required /></label>
+                                @if (line.Marked)
+                                {
+                                    <label>@T("Միավորների Data Matrix կոդեր") <textarea @bind="codes" required></textarea></label>
+                                }
+                                <button disabled="@busy">@T("Գրանցել")</button>
+                            </form>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    }
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public bool SuppliersOnly { get; set; }
+    private sealed record Supplier(Guid Id, string Name);
+    private sealed record Product(Guid Id, string Name, string Sku, long? CostPriceAmd);
+    private sealed record Line(long Number, Guid LineId, string Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd);
+    private sealed class DraftLine
+    {
+        public Guid? ProductId { get; set; }
+        public decimal Quantity { get; set; } = 1;
+        public long UnitPriceAmd { get; set; }
+    }
+
+    private Supplier[] suppliers = [];
+    private Product[] products = [];
+    private Line[] lines = [];
+    private List<DraftLine> draft = [new()];
+    private Guid? supplier, active;
+    private decimal receiveQty;
+    private string name = "", codes = "";
+    private string? error, message;
+    private bool busy;
+    private readonly Dictionary<string,Guid> pending = new();
+    protected override Task OnInitializedAsync() => Reload();
+    private Task Reload() => Run(Load);
+    private async Task Load(HttpClient client)
+    {
+        suppliers = await client.GetFromJsonAsync<Supplier[]>("/api/purchase/suppliers") ?? [];
+        if (SuppliersOnly) return;
+        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        lines = await client.GetFromJsonAsync<Line[]>("/api/purchase/orders") ?? [];
+    }
+    private void DefaultPrice(DraftLine row) => row.UnitPriceAmd = products.FirstOrDefault(p => p.Id == row.ProductId)?.CostPriceAmd ?? 0;
+    private void SelectLine(Line line) { active = line.LineId; receiveQty = line.Quantity - line.Received; codes = ""; }
+    private Task AddSupplier() => Write("/api/purchase/suppliers", new { name }, () => name = "");
+    private Task AddOrder() => Write("/api/purchase/orders", new { supplierId = supplier, lines = draft }, () => draft = [new()]);
+    private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = receiveQty,
+        markingCodes = codes.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) }, () => active = null);
+    private Task Write(string path, object values, Action onSaved) => Run(async client =>
+    {
+        var body = System.Text.Json.JsonSerializer.SerializeToNode(values)!.AsObject();
+        var key = path + body.ToJsonString();
+        if (!pending.TryGetValue(key, out var id)) pending[key] = id = Guid.NewGuid();
+        body["requestId"] = id.ToString();
+        using var response = await client.PostAsJsonAsync(path, body);
+        if (!response.IsSuccessStatusCode)
+        {
+            error = await RetailApiErrors.DetailAsync(response) ?? T("Ստուգիր մուտքագրված տվյալները։");
+            return;
+        }
+        pending.Remove(key);
+        onSaved();
+        message = T("Պահպանվել է։");
+        await Load(client);
+    });
+    private async Task Run(Func<HttpClient,Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        error = message = null;
+        try { using var client = await Sessions.CreateClientAsync(SessionId); await action(client); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        { error = T("Սերվերից հաստատում չի ստացվել։ Ստուգիր կապը և կրկին փորձիր։"); }
+        finally { busy = false; }
+    }
+}

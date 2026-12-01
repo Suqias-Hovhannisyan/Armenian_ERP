@@ -111,3 +111,5 @@ textarea.marking-scans { width: 100%; padding: .5rem; border: 1px solid #9dacc0;
     .retail-sidebar { padding: .5rem; }
     .retail-sidebar .primary-nav { position: static; max-height: none; }
 }
+
+.nav-caption { color: #c2d1dc; font-size: .82rem; font-weight: 650; margin: .65rem .85rem .15rem; }
