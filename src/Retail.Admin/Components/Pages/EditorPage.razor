@@ -7,6 +7,9 @@
 @page "/returns"
 @page "/pos"
 @page "/sales"
+@page "/purchase/orders"
+@page "/purchase/suppliers"
+@page "/settings/purchase"
 @page "/accounts"
 @page "/model-editor"
 @page "/login"
@@ -144,6 +147,21 @@ else if (Page == "accounts")
         else { <p class="notice error" role="alert">@T("Հաշիվները կառավարելու համար անհրաժեշտ է ադմինիստրատորի դեր։")</p> }
     </main>
 }
+else if (Page is "purchase" or "suppliers" or "settings")
+{
+    if (Page == "settings" && account.Role == "Admin")
+    {
+        <PurchaseSettings SessionId="@(sessionId!)" />
+    }
+    else if (Page != "settings" && account.Role is ("Admin" or "Manager"))
+    {
+        <Purchase SessionId="@(sessionId!)" SuppliersOnly="@(Page == "suppliers")" />
+    }
+    else
+    {
+        <main id="main-content" class="wrap"><p role="alert">@T("Այս գործողության իրավունքը չունես։")</p></main>
+    }
+}
 else if (Page == "sales")
 {
     <SalesHistory SessionId="@(sessionId!)" />
@@ -177,6 +195,7 @@ else
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
         "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
+        "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/settings/purchase" => "settings",
         "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", _ => "products"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
@@ -184,6 +203,7 @@ else
     private string Title => Page switch {
         "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
+        "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),
         "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),
         "register" => T("Գրանցում"), "login" => T("Մուտք"), _ => T("Ապրանքներ")
     };

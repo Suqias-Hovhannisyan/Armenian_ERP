@@ -1,0 +1,50 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject EditorSessions Sessions
+<main id="main-content" class="wrap editor">
+    <section class="card">
+        @if (error is not null) { <p class="notice error" role="alert">@error</p> }
+        @if (saved) { <p class="notice success" role="status">@T("Պահպանվել է։")</p> }
+        @if (loaded)
+        {
+            <form @onsubmit="Save" @onsubmit:preventDefault>
+                <label><input type="checkbox" @bind="allowPartialReceipts" /> @T("Թույլատրել գնման պատվերի տողի մասնակի ստացում")</label>
+                <button disabled="@busy">@T("Պահպանել")</button>
+            </form>
+        }
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private sealed record Settings(bool AllowPartialReceipts);
+    private bool loaded, busy, saved, allowPartialReceipts;
+    private string? error;
+    protected override Task OnInitializedAsync() => Apply(false);
+    private Task Save() => Apply(true);
+    private async Task Apply(bool write)
+    {
+        if (busy) return;
+        busy = true;
+        saved = false;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            if (write)
+            {
+                using var response = await client.PutAsJsonAsync("/api/purchase/settings", new Settings(allowPartialReceipts));
+                response.EnsureSuccessStatusCode();
+                saved = true;
+            }
+            else
+            {
+                var result = await client.GetFromJsonAsync<Settings>("/api/purchase/settings") ?? throw new System.Text.Json.JsonException();
+                allowPartialReceipts = result.AllowPartialReceipts;
+                loaded = true;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        { error = T("Սերվերից հաստատում չի ստացվել։ Ստուգիր կապը և կրկին փորձիր։"); }
+        finally { busy = false; }
+    }
+}

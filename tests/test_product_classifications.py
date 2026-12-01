@@ -105,6 +105,8 @@ def verify(base):
         call("DELETE", path, expected=(404,))
     post("/api/sales/cart", lines=[{"productId": item["id"], "quantity": 1.75}])
     call("DELETE", f"/api/products/{item['id']}", expected=(409,))
+    from test_purchase import verify as verify_purchase
+    verify_purchase(base)
     print("PASS: catalog units/categories, role checks, legacy create, replay, classification updates, fractional stock and returns.")
 
 

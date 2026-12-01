@@ -3,6 +3,7 @@
         <details class="warehouse-menu" open="@(CurrentPage is "products" or "new" or "categories" or "units" or "warehouse")">
             <summary>@T("Պահեստ")</summary>
             <div class="warehouse-links">
+                <span class="nav-caption">@T("Գործառնություններ")</span>
                 @if (Role is not null)
                 {
                     <a href="/warehouse" aria-current="@PageState("warehouse")">@T("Պահեստի մնացորդներ")</a>
@@ -10,25 +11,44 @@
                 <a href="/products" aria-current="@PageState("products")">@T("Ապրանքներ")</a>
                 @if (Role is "Manager" or "Admin")
                 {
+                    <span class="nav-caption">@T("Կազմաձևում")</span>
                     <a href="/warehouse/categories" aria-current="@PageState("categories")">@T("Կատեգորիաներ")</a>
                     <a href="/warehouse/units" aria-current="@PageState("units")">@T("Չափման միավորներ")</a>
                 }
             </div>
         </details>
-        @if (Role is not null)
+        @if (Role is "Admin" or "Manager")
         {
-            <a href="/returns" aria-current="@PageState("returns")">@T("Վերադարձներ")</a>
+            <details class="warehouse-menu" open="@(CurrentPage is "purchase" or "suppliers")">
+                <summary>@T("Գնումներ")</summary>
+                <div class="warehouse-links">
+                    <a href="/purchase/orders" aria-current="@PageState("purchase")">@T("Գնման պատվերներ")</a>
+                    <a href="/purchase/suppliers" aria-current="@PageState("suppliers")">@T("Մատակարարներ")</a>
+                </div>
+            </details>
         }
-        <a href="/pos" aria-current="@PageState("pos")">@T("Դրամարկղ")</a>
-        @if (Role is not null)
-        {
-            <a href="/sales" aria-current="@PageState("sales")">@T("Վաճառքներ")</a>
-        }
-        <a href="/model-editor" aria-current="@PageState("editor")">@T("Մոդելների խմբագրիչ")</a>
-        @if (Role == "Admin")
-        {
-            <a href="/accounts" aria-current="@PageState("accounts")">@T("Օգտատերեր")</a>
-        }
+        <details class="warehouse-menu" open="@(CurrentPage is "pos" or "sales" or "returns")">
+            <summary>@T("Վաճառքներ")</summary>
+            <div class="warehouse-links">
+                <a href="/pos" aria-current="@PageState("pos")">@T("Դրամարկղ")</a>
+                @if (Role is not null)
+                {
+                    <a href="/sales" aria-current="@PageState("sales")">@T("Վաճառքների պատմություն")</a>
+                    <a href="/returns" aria-current="@PageState("returns")">@T("Վերադարձներ")</a>
+                }
+            </div>
+        </details>
+        <details class="warehouse-menu" open="@(CurrentPage is "editor" or "accounts" or "settings")">
+            <summary>@T("Կարգավորումներ")</summary>
+            <div class="warehouse-links">
+                <a href="/model-editor" aria-current="@PageState("editor")">@T("Մոդելների խմբագրիչ")</a>
+                @if (Role == "Admin")
+                {
+                    <a href="/settings/purchase" aria-current="@PageState("settings")">@T("Գնումների կարգավորումներ")</a>
+                    <a href="/accounts" aria-current="@PageState("accounts")">@T("Օգտատերեր")</a>
+                }
+            </div>
+        </details>
     </nav>
 </aside>
 

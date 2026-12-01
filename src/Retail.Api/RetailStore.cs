@@ -6,7 +6,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Retail.Api;
 
-internal sealed class RetailStore(string connectionString)
+internal sealed partial class RetailStore(string connectionString)
 {
     private const decimal MaximumQuantity = 1_000_000m;
     private const decimal MaximumStock = 1_000_000_000_000m;
@@ -170,12 +170,13 @@ internal sealed class RetailStore(string connectionString)
         return await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0 ? null : id;
     }
 
-    public Task<string> ReceiveAsync(StockRequest request, CancellationToken token)
+    public Task<string> ReceiveAsync(StockRequest request, CancellationToken token, Guid? purchaseLineId = null)
     {
         ValidateQuantity(request.Quantity);
         var codes = MarkingLedger.Parse(request.MarkingCodes);
-        return ExecuteWriteAsync(request.RequestId,
-            MarkingLedger.Fingerprint(new { Operation = "receipt", request.ProductId, Quantity = FormatQuantity(request.Quantity) }, codes),
+        object receipt = new { Operation = "receipt", request.ProductId, Quantity = FormatQuantity(request.Quantity) };
+        if (purchaseLineId.HasValue) receipt = new { Receipt = receipt, purchaseLineId };
+        return ExecuteWriteAsync(request.RequestId, MarkingLedger.Fingerprint(receipt, codes),
             async (connection, transaction) =>
             {
                 var product = await GetProductAsync(connection, transaction, request.ProductId, token);
@@ -184,6 +185,8 @@ internal sealed class RetailStore(string connectionString)
                 await AddMovementAsync(connection, transaction, movement.Id, product.Id, null, "receipt",
                     request.Quantity, null, null, token);
                 await MarkingLedger.ApplyAsync(connection, transaction, product.Id, movement.Id, null, "receipt", request.Quantity, codes, token);
+                if (purchaseLineId is Guid lineId)
+                    await LinkReceiptAsync(connection, transaction, lineId, movement, token);
                 return movement;
             }, token);
     }
