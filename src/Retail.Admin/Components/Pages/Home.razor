@@ -52,21 +52,21 @@
                 <input id="catalog-search" type="search" @bind="searchText" @bind:event="oninput" />
                 <div class="table-scroll"><table>
                     <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
-                        @if (Section == "products") { <th scope="col">@T("Միավորի գին, ֏")</th> }
+                        @if (Section == "products") { <th scope="col">@T("Վաճառքի գին, ֏")</th><th scope="col">@T("Ինքնարժեք, ֏")</th> }
                         @if (Section == "products" && CanManageStock) { <th scope="col">@T("Դասակարգում")</th> }
                     </tr></thead>
                     <tbody>
                     @if (matches.Length == 0)
                     {
-                        <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 7 : 6)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
+                        <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 8 : 7)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
                     }
                     @foreach (var product in matches)
                     {
                         <tr>
-                            <td>@product.Sku</td><td><a href="@($"/model-editor?productId={product.Id}")">@product.Name</a></td>
+                            <td>@product.Sku</td><td><a href="@($"/products/new?productId={product.Id}")">@product.Name</a></td>
                             <td>@(product.CategoryName ?? T("Առանց կատեգորիայի"))</td>
                             <td>@UnitLabel(product.UnitCode, product.UnitName)</td><td>@product.Stock.ToString("0.###")</td>
-                            @if (Section == "products") { <td>@product.UnitPriceAmd</td> }
+                            @if (Section == "products") { <td>@product.UnitPriceAmd</td><td>@(product.CostPriceAmd?.ToString() ?? "—")</td> }
                             @if (Section == "products" && CanManageStock)
                             {
                                 <td><button type="button" class="secondary" disabled="@(busy || options is null)" @onclick="() => EditClassification(product)">@T("Խմբագրել")</button>
@@ -75,7 +75,7 @@
                         </tr>
                         @if (editing == product.Id)
                         {
-                            <tr><td colspan="7"><form @onsubmit="SaveClassificationAsync" @onsubmit:preventDefault>
+                            <tr><td colspan="8"><form @onsubmit="SaveClassificationAsync" @onsubmit:preventDefault>
                                 <strong>@product.Name</strong>
                                 @ClassificationFields()
                                 <div class="editor-actions">
@@ -99,9 +99,23 @@
                 <input id="sku" @bind="sku" required />
                 <label for="product-name">@T("Անվանում")</label>
                 <input id="product-name" @bind="productName" required />
-                <label for="price">@T("Միավորի գին, ֏")</label>
+                <label for="price">@T("Վաճառքի գին, ֏")</label>
                 <input id="price" type="number" min="1" step="1" @bind="price" required />
+                <label for="cost-price">@T("Ինքնարժեք, ֏")</label>
+                <input id="cost-price" type="number" min="0" max="1000000000" step="1" @bind="costPrice" />
                 @ClassificationFields()
+                @if (CanSetIdentifiers)
+                {
+                    <label for="new-barcode">@T("Վաճառքի շտրիխկոդ")</label>
+                    <input id="new-barcode" maxlength="64" @bind="newBarcode" />
+                    <label for="new-atg">@T("ԱՏԳ ԱԱ ծածկագիր (10 նիշ)")</label>
+                    <input id="new-atg" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" @bind="newAtg" />
+                    <label for="new-gtin">GTIN</label>
+                    <input id="new-gtin" inputmode="numeric" maxlength="14" @bind="newGtin" />
+                    <label for="new-matrix">@T("Data Matrix նմուշ")</label>
+                    <input id="new-matrix" maxlength="515" @bind="newMatrix" />
+                    <label><input type="checkbox" @bind="newMarked" /> @T("Պահանջել յուրաքանչյուր միավորի Data Matrix")</label>
+                }
                 <button disabled="@(busy || options is null)">@T("Ավելացնել")</button>
             </form>
         </section>
@@ -109,6 +123,10 @@
         {
             <button type="button" class="secondary" @onclick="RefreshAsync">@T("Թարմացնել")</button>
         }
+    }
+    @if (Section == "new")
+    {
+        <ProductForm @key="FormProductId" ProductId="@FormProductId" SessionId="@SessionId" CanSetIdentifiers="@CanSetIdentifiers" />
     }
     @if (Section is "categories" or "units")
     {
@@ -162,7 +180,7 @@
             </section>
         }
     }
-    else if (Section == "new" && !CanManageStock)
+    else if (Section == "new" && !CanManageStock && ProductId is null)
     {
         <p role="alert">@T("Ապրանք ստեղծելու համար անհրաժեշտ է մենեջերի կամ ադմինիստրատորի դեր։")</p>
     }

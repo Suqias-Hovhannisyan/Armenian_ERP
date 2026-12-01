@@ -181,83 +181,18 @@
             }
         </section>
 
-        <section class="card">
-            <h2>@T("Ապրանքի ձև")</h2>
-            <form>
-                <label for="editor-product">@T("Ապրանք")</label>
-                <select id="editor-product" value="@selectedProduct" @onchange="SelectProductAsync" disabled="@busy">
-                    <option value="">@T("Ընտրիր ապրանքը")</option>
-                    @foreach (var option in products)
-                    {
-                        <option value="@option.Id.ToString()">@option.Name (@option.Sku)</option>
-                    }
-                </select>
-            </form>
-            @if (loadedProduct is { } product)
-            {
-                <dl class="product-details">
-                    <div><dt>@T("Կոդ")</dt><dd>@product.Sku</dd></div>
-                    <div><dt>@T("Անվանում")</dt><dd>@product.Name</dd></div>
-                    <div><dt>@T("Միավորի գին")</dt><dd>@product.UnitPriceAmd ֏</dd></div>
-                    <div><dt>@T("Մնացորդ")</dt><dd>@product.Stock.ToString("0.###")</dd></div>
-                </dl>
-                @if (editor.CanGrant)
-                {
-                    <ProductIdentifiersForm @key="product.Id" ProductId="product.Id" SessionId="@SessionId" />
-                }
-                @if (formFields.Length == 0)
-                {
-                    <p>@T("Այս ձևում հասանելի լրացուցիչ դաշտեր չկան։")</p>
-                }
-                @foreach (var field in formFields)
-                {
-                    <form class="field-value-form" @key="(product.Id, field.Key)" @onsubmit="() => SaveValueAsync(product.Id, field)" @onsubmit:preventDefault>
-                        <label for="@($"value-{field.Key}")">@field.Label</label>
-                        @if (field.Type == "reference")
-                        {
-                            <select id="@($"value-{field.Key}")" @bind="values[field.Key]" disabled="@busy">
-                                <option value="">@T("Չսահմանված")</option>
-                                @foreach (var option in referenceOptions[field.Key])
-                                {
-                                    <option value="@option.Id">@option.Name</option>
-                                }
-                            </select>
-                        }
-                        else if (field.Type == "boolean")
-                        {
-                            <select id="@($"value-{field.Key}")" @bind="values[field.Key]" disabled="@busy">
-                                <option value="">@T("Չսահմանված")</option>
-                                <option value="true">@T("Այո")</option>
-                                <option value="false">@T("Ոչ")</option>
-                            </select>
-                        }
-                        else
-                        {
-                            <input id="@($"value-{field.Key}")" inputmode="@(field.Type == "integer" ? "numeric" : "text")" maxlength="@(field.Type == "integer" ? 20 : 2000)" @bind="values[field.Key]" disabled="@busy" />
-                        }
-                        <button disabled="@busy">@T("Պահպանել")</button>
-                    </form>
-                }
-            }
-        </section>
+
     }
 
 
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
-    [Parameter]
-    public Guid? ProductId { get; set; }
 
     private EditorState? editor;
-    private Field[] formFields = [];
-    private Product[] products = [];
     private readonly Dictionary<string, int> positions = new();
-    private readonly Dictionary<string, string> values = new();
     private string fieldKey = "";
     private string fieldLabel = "";
     private string fieldType = "text";
-    private string selectedProduct = "";
-    private Product? loadedProduct;
     private bool busy;
     private string? error;
     private string? message;
@@ -267,23 +202,16 @@
         using var client = await Sessions.CreateClientAsync(SessionId);
         var state = await client.GetFromJsonAsync<EditorState>("/api/model-editor/products")
             ?? throw new System.Text.Json.JsonException("Editor state was empty.");
-        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
         if (state.CanGrant)
         {
             await ReloadCatalogAsync(client);
         }
         ApplyEditorState(state);
-        if (ProductId is Guid id && products.Any(product => product.Id == id))
-        {
-            selectedProduct = id.ToString();
-            await LoadProductAsync(id);
-        }
     });
 
     private Task RefreshAsync() => RunAsync(async () =>
     {
         using var client = await Sessions.CreateClientAsync(SessionId);
-        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
         if (editor?.CanGrant == true)
         {
             await ReloadCatalogAsync(client);
@@ -297,11 +225,6 @@
         var state = await client.GetFromJsonAsync<EditorState>("/api/model-editor/products")
             ?? throw new System.Text.Json.JsonException("Editor state was empty.");
         ApplyEditorState(state);
-
-        if (Guid.TryParse(selectedProduct, out var id))
-        {
-            await LoadProductAsync(id);
-        }
     }
 
     private void ApplyEditorState(EditorState state)
@@ -351,84 +274,6 @@
         await ReloadEditorAsync();
     });
 
-    private Task SelectProductAsync(ChangeEventArgs args) => RunAsync(async () =>
-    {
-        selectedProduct = args.Value?.ToString() ?? "";
-        if (Guid.TryParse(selectedProduct, out var id))
-        {
-            await LoadProductAsync(id);
-        }
-        else
-        {
-            ResetProduct();
-        }
-    });
-
-    private async Task LoadProductAsync(Guid id)
-    {
-        ResetProduct();
-        var product = products.SingleOrDefault(item => item.Id == id);
-        if (product is null)
-        {
-            selectedProduct = "";
-            return;
-        }
-
-        using var client = await Sessions.CreateClientAsync(SessionId);
-        var fields = await client.GetFromJsonAsync<Field[]>("/api/products/form") ?? [];
-        var storedValues = await client.GetFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(
-            $"/api/products/{id}/custom-fields") ?? [];
-        foreach (var field in fields)
-        {
-            if (field.Type == "reference")
-            {
-                referenceOptions[field.Key] = await client.GetFromJsonAsync<CatalogRecord[]>(
-                    $"/api/products/form/{field.Key}/options") ?? [];
-            }
-            values.Add(field.Key, FormatValue(storedValues.GetValueOrDefault(field.Key)));
-        }
-
-        formFields = fields;
-        loadedProduct = product;
-    }
-
-    private void ResetProduct()
-    {
-        loadedProduct = null;
-        formFields = [];
-        values.Clear();
-        referenceOptions.Clear();
-    }
-
-    private Task SaveValueAsync(Guid id, Field field) => RunAsync(async () =>
-    {
-        var input = values[field.Key];
-        object? value = null;
-        if (input.Length > 0)
-        {
-            if (field.Type == "integer")
-            {
-                if (!long.TryParse(input, System.Globalization.NumberStyles.Integer,
-                    System.Globalization.CultureInfo.InvariantCulture, out var number))
-                {
-                    error = T("Մուտքագրիր վավեր ամբողջ թիվ։");
-                    return;
-                }
-                value = number;
-            }
-            else
-            {
-                value = field.Type == "boolean" ? input == "true" : input;
-            }
-        }
-
-        using var client = await Sessions.CreateClientAsync(SessionId);
-        using var response = await client.PutAsJsonAsync($"/api/products/{id}/custom-fields/{field.Key}", new { value });
-        response.EnsureSuccessStatusCode();
-        values[field.Key] = value is null ? "" : FormatValue(System.Text.Json.JsonSerializer.SerializeToElement(value));
-        message = T("«{0}» դաշտի արժեքը պահպանվել է։", field.Label);
-    });
-
     private async Task RunAsync(Func<Task> action)
     {
         if (busy)
@@ -452,10 +297,6 @@
                 return;
             }
 
-            if (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
-            {
-                ResetProduct();
-            }
 
             error = ex.StatusCode switch
             {
@@ -481,14 +322,6 @@
         }
     }
 
-    private static string FormatValue(System.Text.Json.JsonElement value) => value.ValueKind switch
-    {
-        System.Text.Json.JsonValueKind.String => value.GetString() ?? "",
-        System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False or System.Text.Json.JsonValueKind.Number
-            => value.GetRawText(),
-        _ => ""
-    };
-
     private static string TypeLabel(string type) => type switch
     {
         "text" => T("Տեքստ"),
@@ -498,7 +331,6 @@
         _ => type
     };
 
-    private sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock);
     private sealed record Field(string Key, string Label, string Type, int? Position, bool Placed, bool ManagerCanUse);
     private sealed record EditorState(bool CanEdit, bool CanGrant, bool ManagerCanEdit, Field[] Fields);
 }

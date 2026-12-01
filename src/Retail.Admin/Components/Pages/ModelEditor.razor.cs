@@ -7,7 +7,6 @@ public partial class ModelEditor
     private const string CatalogPath = "/api/model-editor/models";
     private CatalogModel[] catalogModels = [];
     private CatalogRecord[] catalogRecords = [];
-    private readonly Dictionary<string, CatalogRecord[]> referenceOptions = new();
     private string catalogModelKey = "";
     private string targetModelKey = "";
     private string modelKey = "";
@@ -57,10 +56,6 @@ public partial class ModelEditor
         response.EnsureSuccessStatusCode();
         recordName = "";
         await LoadRecordsAsync(client);
-        if (loadedProduct is { } product)
-        {
-            await LoadProductAsync(product.Id);
-        }
         message = T("Գրառումն ավելացվել է։");
     });
 

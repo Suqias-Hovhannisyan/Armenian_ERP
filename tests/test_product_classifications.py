@@ -27,13 +27,24 @@ def verify(base):
     assert category in refs["categories"] and unit in refs["units"]
     defaults = next(u for u in refs["units"] if u["code"] == "UNIT")
     body = {"requestId": str(uuid.uuid4()), "sku": "SKU-" + suffix, "name": "Test", "unitPriceAmd": 100}
+    call("POST", "/api/products", dict(body, costPriceAmd=-1), (400,))
+    body["costPriceAmd"] = 63
     plain = call("POST", "/api/products", body, (201,))
+    assert plain["costPriceAmd"] == 63 and plain["unitPriceAmd"] == 100
+    call("POST", "/api/products", dict(body, costPriceAmd=62), (409,))
     assert call("POST", "/api/products", body, (201,)) == plain
 
     stem = str(uuid.uuid4().int)[:13]
     check = -sum(int(ch) * (3 if i % 2 == 0 else 1) for i, ch in enumerate(stem)) % 10
     gtin = stem + str(check)
     raw = "]d201" + gtin + "21QA" + suffix + "\x1d91TEST"
+    create_marked = dict(body, requestId=str(uuid.uuid4()), sku="FORM-" + suffix,
+                         identifiers=dict(atgCode="0123456789", dataMatrix=raw, requiresMarking=True))
+    call("POST", "/api/products", create_marked, (403,), "Manager")
+    call("POST", "/api/products", dict(create_marked, identifiers={"atgCode": "123"}), (400,), "Admin")
+    new_item = call("POST", "/api/products", create_marked, (201,), "Admin")
+    assert (new_item["dataMatrix"], new_item["atgCode"], new_item["gtin"]) == (raw, "0123456789", gtin)
+    call("DELETE", "/api/products/" + new_item["id"], expected=(204,))
     marked = dict(sku="CSV-" + suffix, name="CSV test", unitPriceAmd=120,
                   barcode="00" + suffix, dataMatrix=raw, atgCode="0123456789", requiresMarking=True)
     plain_row = dict(sku="BASIC-" + suffix, name="CSV basic", unitPriceAmd=110)
