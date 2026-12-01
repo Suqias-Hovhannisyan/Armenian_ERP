@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components;
 
 namespace Retail.Admin.Components.Pages;
@@ -42,6 +43,36 @@ public partial class Home
             using var client = await Sessions.CreateClientAsync(SessionId);
             options = await client.GetFromJsonAsync<CatalogOptions>("/api/catalog/classifications");
         }
+    });
+
+    private const string ProductPath = "/api/products";
+    private const string CategoryPath = "/api/catalog/categories";
+    private const string UnitPath = "/api/catalog/units";
+
+    private Task DeleteItemAsync(string path, Guid id, string name) => RunAsync(async () =>
+    {
+        if (!await Js.InvokeAsync<bool>("confirm", T("Ջնջե՞լ «{0}»-ը։", name))) return;
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.DeleteAsync($"{path}/{id}");
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+            throw new RetailValidationException(T("Ջնջել հնարավոր չէ․ գրառումն օգտագործվում է։"));
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound) await EnsureSuccessAsync(response);
+        if (path == ProductPath)
+        {
+            products = products?.Where(p => p.Id != id).ToArray();
+            if (editing == id) editing = null;
+        }
+        else if (path == CategoryPath && options is not null)
+        {
+            options = options with { Categories = options.Categories.Where(c => c.Id != id).ToArray() };
+            if (categoryId == id) categoryId = null;
+        }
+        else if (path == UnitPath && options is not null)
+        {
+            options = options with { Units = options.Units.Where(u => u.Id != id).ToArray() };
+            if (unitId == id) unitId = null;
+        }
+        message = T("«{0}»-ը ջնջված է։", name);
     });
 
     private void EditClassification(Product product)

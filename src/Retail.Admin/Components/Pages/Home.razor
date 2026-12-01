@@ -66,7 +66,8 @@
                             @if (Section == "products") { <td>@product.UnitPriceAmd</td> }
                             @if (Section == "products" && CanManageStock)
                             {
-                                <td><button type="button" class="secondary" disabled="@(busy || options is null)" @onclick="() => EditClassification(product)">@T("Խմբագրել")</button></td>
+                                <td><button type="button" class="secondary" disabled="@(busy || options is null)" @onclick="() => EditClassification(product)">@T("Խմբագրել")</button>
+                                    <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(ProductPath, product.Id, product.Name)">@T("Ջնջել")</button></td>
                             }
                         </tr>
                         @if (editing == product.Id)
@@ -104,7 +105,7 @@
         @if (options is not null)
         {
             <details class="card">
-                <summary>@T("Ավելացնել կատեգորիա կամ չափման միավոր")</summary>
+                <summary>@T("Կատեգորիաներ և չափման միավորներ")</summary>
                 <div class="forms">
                     <form @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
                         <label for="category-name">@T("Նոր կատեգորիայի անուն")</label>
@@ -119,6 +120,27 @@
                         <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
                     </form>
                 </div>
+                <h3>@T("Կատեգորիա")</h3>
+                <ul>
+                    @foreach (var category in options.Categories)
+                    {
+                        <li @key="category.Id">@category.Name
+                            <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(CategoryPath, category.Id, category.Name)">@T("Ջնջել")</button>
+                        </li>
+                    }
+                </ul>
+                <h3>@T("Չափման միավոր")</h3>
+                <ul>
+                    @foreach (var unit in options.Units)
+                    {
+                        <li @key="unit.Id">@UnitLabel(unit.Code, unit.Name) (@unit.Code)
+                            @if (unit.Code != "UNIT")
+                            {
+                                <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(UnitPath, unit.Id, unit.Name)">@T("Ջնջել")</button>
+                            }
+                        </li>
+                    }
+                </ul>
             </details>
         }
         else if (!busy)

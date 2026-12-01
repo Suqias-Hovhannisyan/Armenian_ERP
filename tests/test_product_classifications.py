@@ -81,6 +81,19 @@ def verify(base):
     sale = post("/api/sales/cart", lines=[{"productId": item["id"], "quantity": 1.25}])
     post(f"/api/sales/{sale['lines'][0]['id']}/returns", quantity=0.5)
     assert call("GET", f"/api/products/{item['id']}/stock")["quantity"] == 1.75
+    for path in (f"/api/products/{item['id']}", catalog + "/categories/" + category["id"],
+                 catalog + "/units/" + unit["id"], catalog + "/units/" + defaults["id"]):
+        call("DELETE", path, expected=(403,), role="Cashier")
+        call("DELETE", path, expected=(409,))
+
+    plain_path = f"/api/products/{plain['id']}"
+    removable_category = call("POST", catalog + "/categories", {"name": "Remove " + suffix}, (201,))
+    removable_unit = call("POST", catalog + "/units", {"name": "Remove " + suffix, "code": "D" + suffix}, (201,))
+    for path in (plain_path, catalog + "/categories/" + removable_category["id"], catalog + "/units/" + removable_unit["id"]):
+        call("DELETE", path, expected=(204,))
+        call("DELETE", path, expected=(404,))
+    post("/api/sales/cart", lines=[{"productId": item["id"], "quantity": 1.75}])
+    call("DELETE", f"/api/products/{item['id']}", expected=(409,))
     print("PASS: catalog units/categories, role checks, legacy create, replay, classification updates, fractional stock and returns.")
 
 

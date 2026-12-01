@@ -20,7 +20,36 @@ internal sealed class ProductClassifications(string connectionString)
         app.MapGet("/api/catalog/classifications", service.ListAsync);
         app.MapPost("/api/catalog/categories", service.CreateCategoryAsync).WithMetadata(new InventoryManagement());
         app.MapPost("/api/catalog/units", service.CreateUnitAsync).WithMetadata(new InventoryManagement());
+        app.MapDelete("/api/products/{id:guid}", (Guid id, CancellationToken token) =>
+            service.DeleteAsync(id, """
+                DELETE FROM dbo.Products WHERE Id=@id AND Stock=0;
+                IF @@ROWCOUNT=0 AND EXISTS (SELECT 1 FROM dbo.Products WHERE Id=@id)
+                    THROW 51000, 'Product has stock.', 1;
+                """, token)).WithMetadata(new InventoryManagement());
+        app.MapDelete("/api/catalog/categories/{id:guid}", (Guid id, CancellationToken token) =>
+            service.DeleteAsync(id, "DELETE FROM dbo.ProductCategories WHERE Id=@id;", token)).WithMetadata(new InventoryManagement());
+        app.MapDelete("/api/catalog/units/{id:guid}", (Guid id, CancellationToken token) =>
+            id == DefaultUnit ? throw RetailException.Conflict("The default unit is required.") :
+            service.DeleteAsync(id, "DELETE FROM dbo.ProductUnits WHERE Id=@id;", token)).WithMetadata(new InventoryManagement());
         app.MapPut("/api/products/{id:guid}/classification", service.UpdateProductAsync).WithMetadata(new InventoryManagement());
+    }
+
+    private async Task<IResult> DeleteAsync(Guid id, string sql, CancellationToken token)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(token);
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = id;
+        try
+        {
+            if (await command.ExecuteNonQueryAsync(token) == 0)
+                throw RetailException.Missing("Catalog item not found.");
+        }
+        catch (SqlException ex) when (ex.Number is 547 or 51000)
+        {
+            throw RetailException.Conflict("This item is in use.");
+        }
+        return Results.NoContent();
     }
 
     private async Task<IResult> ListAsync(CancellationToken token)
