@@ -21,6 +21,13 @@ public partial class Home
     private string? error;
     private string sku = "";
     private string productName = "";
+    [Parameter] public Guid? ProductId { get; set; }
+    [Parameter] public bool CanSetIdentifiers { get; set; }
+    private Guid? createdProductId;
+    private Guid? FormProductId => createdProductId ?? ProductId;
+    private long? costPrice;
+    private string newBarcode = "", newAtg = "", newGtin = "", newMatrix = "";
+    private bool newMarked;
     private long price = 1;
     private string selectedProduct = "";
     private decimal quantity = 1;
@@ -137,9 +144,15 @@ public partial class Home
 
     private Task CreateProductAsync() => RunAsync(async () =>
     {
-        var payload = new { sku = sku.Trim(), name = productName.Trim(), unitPriceAmd = price, categoryId, unitId };
-        await PostAsync<Product>("/api/products", payload, requestId =>
-            new { requestId, payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId });
+        var identifiers = CanSetIdentifiers && (newMarked || new[] { newBarcode, newAtg, newGtin, newMatrix }.Any(v => !string.IsNullOrWhiteSpace(v)))
+            ? new { barcode = newBarcode, gtin = newGtin, atgCode = newAtg, dataMatrix = newMatrix, requiresMarking = newMarked } : null;
+        var payload = new { identifiers, costPriceAmd = costPrice, sku = sku.Trim(), name = productName.Trim(), unitPriceAmd = price, categoryId, unitId };
+        var created = await PostAsync<Product>("/api/products", payload, requestId =>
+            new { requestId, payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId, payload.costPriceAmd, payload.identifiers });
+        createdProductId = created.Id;
+        newBarcode = newGtin = newAtg = newMatrix = "";
+        newMarked = false;
+        costPrice = null;
         sku = "";
         productName = "";
         price = 1;
@@ -315,6 +328,6 @@ public partial class Home
     private sealed record CatalogOptions(Category[] Categories, Unit[] Units);
     private sealed record Product(Guid Id, string Sku, string Name, decimal UnitPriceAmd, decimal Stock,
         Guid? CategoryId, string? CategoryName, Guid? UnitId, string? UnitName, string? UnitCode,
-        string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking);
+        string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking, long? CostPriceAmd);
     private sealed record Operation(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, decimal? TotalAmd);
 }

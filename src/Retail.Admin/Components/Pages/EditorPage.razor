@@ -148,9 +148,9 @@ else if (Page == "sales")
 {
     <SalesHistory SessionId="@(sessionId!)" />
 }
-else if (Page == "editor")
+else if (Page == "editor" && ProductId is null)
 {
-    <main id="main-content" tabindex="-1" class="wrap editor"><ModelEditor SessionId="@(sessionId!)" ProductId="@ProductId" /></main>
+    <main id="main-content" tabindex="-1" class="wrap editor"><ModelEditor SessionId="@(sessionId!)" /></main>
 }
 else if (Page == "pos")
 {
@@ -158,7 +158,7 @@ else if (Page == "pos")
 }
 else
 {
-    <Home Section="@(Page is "new" or "warehouse" or "returns" or "categories" or "units" ? Page : "products")" SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
+    <Home ProductId="@ProductId" CanSetIdentifiers="@(account.Role == "Admin")" Section="@(Page == "editor" ? "new" : Page is "new" or "warehouse" or "returns" or "categories" or "units" ? Page : "products")" SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
 }
 
 </div>
@@ -180,7 +180,7 @@ else
         "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", _ => "products"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
-        : EditorSessions.Destination(Context.Request.Path + (Page == "editor" && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
+        : EditorSessions.Destination(Context.Request.Path + ((Page is "editor" or "new") && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
     private string Title => Page switch {
         "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),

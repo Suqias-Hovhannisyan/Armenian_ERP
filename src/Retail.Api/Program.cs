@@ -36,8 +36,12 @@ app.MapGet("/api/products", async (RetailStore store, CancellationToken cancella
 app.MapGet("/api/products/{id:guid}/stock", async (Guid id, RetailStore store, CancellationToken cancellationToken) =>
     Results.Ok(await store.GetStockAsync(id, cancellationToken)));
 
-app.MapPost("/api/products", async (CreateProductRequest request, RetailStore store, CancellationToken cancellationToken) =>
-    Results.Content(await store.CreateProductAsync(request, cancellationToken), "application/json", statusCode: 201))
+app.MapPost("/api/products", async (CreateProductRequest request, RetailStore store, HttpContext context, CancellationToken cancellationToken) =>
+{
+    if (request.Identifiers is not null && context.Items[typeof(RetailRole)] is not RetailRole.Admin)
+        throw new RetailException(403, "Administrator access is required to set product identifiers.");
+    return Results.Content(await store.CreateProductAsync(request, cancellationToken), "application/json", statusCode: 201);
+})
     .WithMetadata(new InventoryManagement());
 
 app.MapPost("/api/products/import", async (RetailStore.ProductImport request, RetailStore store, HttpContext context, CancellationToken token) =>

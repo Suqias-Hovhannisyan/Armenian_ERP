@@ -15,7 +15,7 @@ internal sealed class RetailStore(string connectionString)
 
     internal const string ProductProjection = """
         SELECT p.Id, p.Sku, p.Name, p.UnitPriceAmd, p.Stock,
-               p.CategoryId, c.Name, p.UnitId, u.Name, u.Code, p.Barcode, p.CatalogDataMatrix, p.AtgCode, p.Gtin, p.RequiresMarking
+               p.CategoryId, c.Name, p.UnitId, u.Name, u.Code, p.Barcode, p.CatalogDataMatrix, p.AtgCode, p.Gtin, p.RequiresMarking, p.CostPriceAmd
         FROM dbo.Products p
         JOIN dbo.ProductUnits u ON u.Id = p.UnitId
         LEFT JOIN dbo.ProductCategories c ON c.Id = p.CategoryId
@@ -54,20 +54,25 @@ internal sealed class RetailStore(string connectionString)
         // Existing request IDs used this fingerprint before classifications were added.
         object input = request.CategoryId is null && unitId == ProductClassifications.DefaultUnit
             ? productInput : new { Product = productInput, request.CategoryId, UnitId = unitId };
+        if (request.CostPriceAmd.HasValue || request.Identifiers is not null)
+            input = new { Product = input, request.CostPriceAmd, request.Identifiers };
         return ExecuteWriteAsync(request.RequestId, input,
             async (connection, transaction) =>
             {
                 var id = await InsertProductAsync(connection, transaction, request, token);
                 if (id is null) throw RetailException.Conflict("The SKU is already in use.");
+                if (request.Identifiers is { } codes)
+                    await SaveCodesAsync(connection, transaction, id.Value, sku, codes, token);
                 return await GetProductAsync(connection, transaction, id.Value, token);
             }, token);
     }
 
     internal sealed record ImportRow(Guid RequestId, string? Sku, string? Name, long UnitPriceAmd,
         Guid? CategoryId = null, Guid? UnitId = null, string? Barcode = null, string? DataMatrix = null,
-        string? AtgCode = null, string? Gtin = null, bool RequiresMarking = false)
+        string? AtgCode = null, string? Gtin = null, bool RequiresMarking = false,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? CostPriceAmd = null)
     {
-        internal CreateProductRequest Product => new(RequestId, Sku, Name, UnitPriceAmd, CategoryId, UnitId);
+        internal CreateProductRequest Product => new(RequestId, Sku, Name, UnitPriceAmd, CategoryId, UnitId, CostPriceAmd);
         internal bool HasIdentifiers => RequiresMarking || new[] { Barcode, DataMatrix, AtgCode, Gtin }.Any(v => !string.IsNullOrWhiteSpace(v));
     }
 
@@ -97,28 +102,35 @@ internal sealed class RetailStore(string connectionString)
                     if (id is null) continue;
                     if (item.HasIdentifiers)
                     {
-                        var gtin = item.Gtin;
-                        if (!string.IsNullOrWhiteSpace(item.DataMatrix))
-                        {
-                            var unit = MarkingLedger.Parse([item.DataMatrix]).Single();
-                            if (!string.IsNullOrWhiteSpace(gtin) && gtin.Trim().PadLeft(14, '0') != unit.Gtin)
-                                throw RetailException.Invalid($"GTIN and Data Matrix differ for {item.Sku}.");
-                            gtin = unit.Gtin;
-                        }
-                        await ProductIdentifiers.WriteAsync(id.Value, new(item.Barcode, gtin, item.AtgCode, item.RequiresMarking),
-                            connection, transaction, token);
-                        if (!string.IsNullOrWhiteSpace(item.DataMatrix))
-                        {
-                            using var cmd = new SqlCommand("UPDATE dbo.Products SET CatalogDataMatrix=@code WHERE Id=@id", connection, transaction);
-                            cmd.Parameters.Add("@code", SqlDbType.VarChar, 515).Value = item.DataMatrix;
-                            AddId(cmd, "@id", id.Value);
-                            await cmd.ExecuteNonQueryAsync(token);
-                        }
+                        await SaveCodesAsync(connection, transaction, id.Value, item.Sku,
+                            new(item.Barcode, item.Gtin, item.AtgCode, item.DataMatrix, item.RequiresMarking), token);
                     }
                     created++;
                 }
                 return new { Created = created, Skipped = rows.Length - created };
             }, token);
+    }
+
+    private static async Task SaveCodesAsync(SqlConnection connection, SqlTransaction transaction, Guid id,
+        string? sku, ProductCodes item, CancellationToken token)
+    {
+        var gtin = item.Gtin;
+        if (!string.IsNullOrWhiteSpace(item.DataMatrix))
+        {
+            var unit = MarkingLedger.Parse([item.DataMatrix]).Single();
+            if (!string.IsNullOrWhiteSpace(gtin) && gtin.Trim().PadLeft(14, '0') != unit.Gtin)
+                throw RetailException.Invalid($"GTIN and Data Matrix differ for {sku}.");
+            gtin = unit.Gtin;
+        }
+        await ProductIdentifiers.WriteAsync(id, new(item.Barcode, gtin, item.AtgCode, item.RequiresMarking),
+            connection, transaction, token);
+        if (!string.IsNullOrWhiteSpace(item.DataMatrix))
+        {
+            using var cmd = new SqlCommand("UPDATE dbo.Products SET CatalogDataMatrix=@code WHERE Id=@id", connection, transaction);
+            cmd.Parameters.Add("@code", SqlDbType.VarChar, 515).Value = item.DataMatrix;
+            AddId(cmd, "@id", id);
+            await cmd.ExecuteNonQueryAsync(token);
+        }
     }
 
     private static (string Sku, string Name) ValidateProduct(CreateProductRequest request)
@@ -135,6 +147,8 @@ internal sealed class RetailStore(string connectionString)
             throw RetailException.Invalid("Unit price must be a positive whole AMD amount up to 1,000,000,000.");
         }
 
+        if (request.CostPriceAmd is < 0 or > MaximumPrice)
+            throw RetailException.Invalid("Cost must be between 0 and 1,000,000,000 AMD.");
         return (sku, name);
     }
 
@@ -143,14 +157,15 @@ internal sealed class RetailStore(string connectionString)
     {
         var id = Guid.NewGuid();
         await using var command = new SqlCommand("""
-            INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock, CategoryId, UnitId)
-            SELECT @id, @sku, @name, @price, 0, @categoryId, @unitId
+            INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock, CategoryId, UnitId, CostPriceAmd)
+            SELECT @id, @sku, @name, @price, 0, @categoryId, @unitId, @cost
             WHERE NOT EXISTS (SELECT 1 FROM dbo.Products WHERE Sku = @sku);
             """, connection, transaction);
         AddId(command, "@id", id);
         command.Parameters.Add("@sku", SqlDbType.NVarChar, 64).Value = request.Sku!.Trim();
         command.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = request.Name!.Trim();
         command.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
+        command.Parameters.Add("@cost", SqlDbType.BigInt).Value = (object?)request.CostPriceAmd ?? DBNull.Value;
         ProductClassifications.Bind(command, request.CategoryId, request.UnitId ?? ProductClassifications.DefaultUnit);
         return await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0 ? null : id;
     }
@@ -395,7 +410,7 @@ internal sealed class RetailStore(string connectionString)
             reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetString(6),
             reader.GetGuid(7), reader.GetString(8), reader.GetString(9),
             reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11),
-            reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14));
+            reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14), reader.IsDBNull(15) ? null : reader.GetInt64(15));
 
     private static async Task<(Guid ProductId, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd)> GetSaleAsync(
         SqlConnection connection, SqlTransaction transaction, Guid id, CancellationToken token)

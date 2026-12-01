@@ -11,9 +11,9 @@ namespace Retail.Admin.Components.Pages;
 public partial class Home
 {
     [Inject] private IJSRuntime Js { get; set; } = default!;
-    private const string CsvHeader = "Sku,Name,UnitPriceAmd,CategoryId,UnitId,Barcode,DataMatrix,AtgCode,Gtin,RequiresMarking";
+    private const string CsvHeader = "Sku,Name,UnitPriceAmd,CategoryId,UnitId,Barcode,DataMatrix,AtgCode,Gtin,RequiresMarking,CostPriceAmd";
     private sealed record ImportRow(string Sku, string Name, long UnitPriceAmd, Guid? CategoryId, Guid? UnitId,
-        string Barcode, string DataMatrix, string AtgCode, string Gtin, bool RequiresMarking);
+        string Barcode, string DataMatrix, string AtgCode, string Gtin, bool RequiresMarking, long? CostPriceAmd);
     private sealed record ImportResult(int Created, int Skipped);
 
     private Task ExportCsvAsync() => RunAsync(async () =>
@@ -22,7 +22,8 @@ public partial class Home
         foreach (var p in products ?? [])
             csv.AppendJoin(',', QuoteCell(p.Sku), QuoteCell(p.Name), p.UnitPriceAmd.ToString("0", CultureInfo.InvariantCulture),
                 p.CategoryId?.ToString() ?? "", p.UnitId?.ToString() ?? "", QuoteCell(p.Barcode ?? ""),
-                QuoteCell(p.DataMatrix ?? ""), QuoteCell(p.AtgCode ?? ""), QuoteCell(p.Gtin ?? ""), p.RequiresMarking ? "true" : "").Append("\r\n");
+                QuoteCell(p.DataMatrix ?? ""), QuoteCell(p.AtgCode ?? ""), QuoteCell(p.Gtin ?? ""), p.RequiresMarking ? "true" : "",
+                p.CostPriceAmd?.ToString(CultureInfo.InvariantCulture) ?? "").Append("\r\n");
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("\uFEFF" + csv.ToString()));
         using var reference = new DotNetStreamReference(stream);
         try
@@ -75,12 +76,14 @@ public partial class Home
                 var fields = parser.ReadFields()!;
                 string Cell(string name) => columns.TryGetValue(name, out var i) ? ReadCell(fields[i]) : "";
                 bool marked = false;
+                long cost = 0;
                 if (fields.Length != header.Length || !long.TryParse(Cell("UnitPriceAmd"), NumberStyles.None, CultureInfo.InvariantCulture, out var price)
+                    || (Cell("CostPriceAmd").Length > 0 && !long.TryParse(Cell("CostPriceAmd"), NumberStyles.None, CultureInfo.InvariantCulture, out cost))
                     || !ReadId(Cell("CategoryId"), out var category) || !ReadId(Cell("UnitId"), out var unit)
                     || (!string.IsNullOrWhiteSpace(Cell("RequiresMarking")) && !bool.TryParse(Cell("RequiresMarking"), out marked)))
                     throw new RetailValidationException(T("Ստուգիր CSV ֆայլի {0} տողը։", line));
                 rows.Add(new(Cell("Sku"), Cell("Name"), price, category, unit, Cell("Barcode"),
-                    Cell("DataMatrix"), Cell("AtgCode"), Cell("Gtin"), marked));
+                    Cell("DataMatrix"), Cell("AtgCode"), Cell("Gtin"), marked, Cell("CostPriceAmd").Length == 0 ? null : cost));
                 if (rows.Count > 1000) throw new RetailValidationException(T("Ընտրիր 1–1000 ապրանք պարունակող CSV ֆայլ։"));
             }
         }
