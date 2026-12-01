@@ -28,7 +28,11 @@
         {
             <dl class="product-details"><div><dt>@T("Data Matrix նմուշ")</dt><dd>@product.DataMatrix</dd></div></dl>
         }
-        @if (CanSetIdentifiers)
+        @if (!string.IsNullOrEmpty(product.DataMatrix))
+    {
+        <dl class="product-details"><div><dt>@T("Data Matrix նմուշ")</dt><dd>@product.DataMatrix</dd></div></dl>
+    }
+    @if (CanSetIdentifiers)
         {
             <ProductIdentifiersForm @key="product.Id" ProductId="product.Id" SessionId="@SessionId" />
         }
