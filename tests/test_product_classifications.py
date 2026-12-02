@@ -14,6 +14,17 @@ def verify(base):
     assert {"UNIT", "KG", "L"} <= {unit["code"] for unit in refs["units"]}
     call("GET", catalog + "/classifications", expected=(401,), role=None)
 
+    fields_path = "/api/catalog/view-fields"
+    fields = call("GET", fields_path, role="Cashier")
+    original = next(field for field in fields if field["key"] == "stock")
+    changed = dict(original, canGroup=not original["canGroup"])
+    call("PUT", fields_path, [changed], (403,), "Manager")
+    try:
+        call("PUT", fields_path, [changed], (204,), "Admin")
+        assert changed in call("GET", fields_path, role="Cashier")
+    finally:
+        call("PUT", fields_path, [original], (204,), "Admin")
+
     category_data = {"name": "QA goods " + suffix}
     unit_data = {"name": "QA pack " + suffix, "code": "P" + suffix.upper()}
     call("POST", catalog + "/categories", category_data, (403,), "Cashier")
@@ -98,7 +109,14 @@ def verify(base):
 
     post("/api/receipts", productId=item["id"], quantity=2.5)
     sale = post("/api/sales/cart", lines=[{"productId": item["id"], "quantity": 1.25}])
-    post(f"/api/sales/{sale['lines'][0]['id']}/returns", quantity=0.5)
+    line_id = sale["lines"][0]["id"]
+    scoped = f"/api/sales/orders/{sale['id']}/lines/{line_id}/returns"
+    body_return = {"requestId": str(uuid.uuid4()), "quantity": 0.5}
+    call("POST", scoped.replace(sale["id"], str(uuid.uuid4()), 1), body_return, (404,))
+    returned = call("POST", scoped, body_return, (201,))
+    assert call("POST", scoped, body_return, (201,)) == returned
+    history_entry = next(row for row in call("GET", "/api/returns")["items"] if row["id"] == returned["id"])
+    assert (history_entry["orderId"], history_entry["saleId"], history_entry["quantity"]) == (sale["id"], line_id, 0.5)
     assert call("GET", f"/api/products/{item['id']}/stock")["quantity"] == 1.75
     for path in (f"/api/products/{item['id']}", catalog + "/categories/" + category["id"],
                  catalog + "/units/" + unit["id"], catalog + "/units/" + defaults["id"]):

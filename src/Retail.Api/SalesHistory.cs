@@ -17,6 +17,29 @@ internal static class SalesHistory
 {
     public static void MapSalesHistory(this WebApplication app, string connectionString)
     {
+        app.MapGet("/api/returns", async (int? page, CancellationToken token) =>
+        {
+            var number = page ?? 1;
+            if (number < 1) throw RetailException.Invalid("Page must be positive.");
+            using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            using var command = new SqlCommand("""
+                SELECT m.Id, COALESCE(l.ReceiptId,m.SaleId), m.SaleId, m.OccurredAtUtc, p.Sku, p.Name, m.QuantityDelta, m.TotalAmd
+                FROM dbo.StockMovements m
+                JOIN dbo.Products p ON p.Id=m.ProductId
+                LEFT JOIN dbo.PosReceiptLines l ON l.SaleId=m.SaleId
+                WHERE m.Kind='return'
+                ORDER BY m.OccurredAtUtc DESC,m.Id DESC OFFSET @offset ROWS FETCH NEXT 26 ROWS ONLY
+                """, connection);
+            command.Parameters.Add("@offset", SqlDbType.BigInt).Value = ((long)number - 1) * 25;
+            using var reader = await command.ExecuteReaderAsync(token);
+            var items = new List<object>();
+            while (await reader.ReadAsync(token))
+                items.Add(new { Id = reader.GetGuid(0), OrderId = reader.GetGuid(1), SaleId = reader.GetGuid(2),
+                    CreatedAtUtc = DateTime.SpecifyKind(reader.GetDateTime(3), DateTimeKind.Utc), Sku = reader.GetString(4),
+                    Name = reader.GetString(5), Quantity = reader.GetDecimal(6), TotalAmd = reader.GetInt64(7) });
+            return Results.Ok(new { Items = items.Take(25), HasMore = items.Count > 25 });
+        });
         app.MapGet("/api/sales", async (int? page, CancellationToken token) =>
         {
             const int pageSize = 25;
