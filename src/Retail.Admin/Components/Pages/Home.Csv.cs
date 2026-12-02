@@ -16,10 +16,10 @@ public partial class Home
         string Barcode, string DataMatrix, string AtgCode, string Gtin, bool RequiresMarking, decimal? CostPriceAmd);
     private sealed record ImportResult(int Created, int Skipped);
 
-    private Task ExportCsvAsync() => RunAsync(async () =>
+    private Task ExportCsvAsync(bool selectedOnly) => RunAsync(async () =>
     {
         var csv = new StringBuilder(CsvHeader).Append("\r\n");
-        foreach (var p in products ?? [])
+        foreach (var p in (products ?? []).Where(p => !selectedOnly || selectedIds.Contains(p.Id)))
             csv.AppendJoin(',', QuoteCell(p.Sku), QuoteCell(p.Name), p.UnitPriceAmd.ToString("0", CultureInfo.InvariantCulture),
                 p.CategoryId?.ToString() ?? "", p.UnitId?.ToString() ?? "", QuoteCell(p.Barcode ?? ""),
                 QuoteCell(p.DataMatrix ?? ""), QuoteCell(p.AtgCode ?? ""), QuoteCell(p.Gtin ?? ""), p.RequiresMarking ? "true" : "",

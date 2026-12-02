@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Retail.Api;
 
+internal sealed record BulkDiscountInput(Guid[]? ProductIds, Guid DiscountId);
 internal sealed record DiscountInput(string? Name, decimal Percent);
 internal sealed record SalesDiscount(Guid Id, string Name, decimal Percent);
 
@@ -24,11 +25,43 @@ internal sealed partial class RetailStore
             await store.ChangeDiscountAsync("DELETE FROM dbo.SalesDiscounts WHERE Id=@id", id, null, token);
             return Results.NoContent();
         });
+        app.MapPut("/api/products/discount", async (BulkDiscountInput input, RetailStore store, CancellationToken token) =>
+        {
+            await store.AssignDiscountsAsync(input, token);
+            return Results.NoContent();
+        }).WithMetadata(new InventoryManagement());
         app.MapPut("/api/products/{id:guid}/discount", async (Guid id, DiscountAssignment input, RetailStore store, CancellationToken token) =>
         {
             await store.ChangeDiscountAsync("UPDATE dbo.Products SET DiscountId=@discount WHERE Id=@id", id, input, token);
             return Results.NoContent();
         }).WithMetadata(new InventoryManagement());
+    }
+
+    private async Task AssignDiscountsAsync(BulkDiscountInput input, CancellationToken token)
+    {
+        if (input.ProductIds is not { Length: > 0 } ids || ids.Contains(Guid.Empty) || input.DiscountId == Guid.Empty)
+            throw RetailException.Invalid("Select products and a discount.");
+        var uniqueIds = ids.Distinct().ToArray();
+        using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(token);
+        using var transaction = connection.BeginTransaction();
+        using var cmd = new SqlCommand("""
+            UPDATE p SET DiscountId = @discount
+            FROM dbo.Products p
+            JOIN OPENJSON(@ids) WITH (Id uniqueidentifier '$') selected ON selected.Id = p.Id;
+            """, connection, transaction);
+        AddId(cmd, "@discount", input.DiscountId);
+        cmd.Parameters.Add("@ids", SqlDbType.NVarChar, -1).Value = System.Text.Json.JsonSerializer.Serialize(uniqueIds);
+        try
+        {
+            if (await cmd.ExecuteNonQueryAsync(token) != uniqueIds.Length)
+                throw RetailException.Conflict("One or more selected products no longer exist.");
+            await transaction.CommitAsync(token);
+        }
+        catch (SqlException ex) when (ex.Number == 547)
+        {
+            throw RetailException.Conflict("Discount no longer exists.");
+        }
     }
 
     private async Task<List<SalesDiscount>> ListDiscountsAsync(CancellationToken token)

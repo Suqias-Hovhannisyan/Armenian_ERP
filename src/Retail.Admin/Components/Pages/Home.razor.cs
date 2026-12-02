@@ -10,6 +10,33 @@ public partial class Home
     [Parameter] public bool CanManageStock { get; set; }
     [Parameter, EditorRequired] public string Section { get; set; } = "products";
     private Product[]? products;
+    private readonly HashSet<Guid> selectedIds = [];
+    private Guid? bulkDiscountId;
+
+    private void ClearSelection()
+    {
+        selectedIds.Clear();
+        bulkDiscountId = null;
+    }
+
+    private void SelectProducts(Product[] rows, bool selected)
+    {
+        var ids = rows.Select(p => p.Id);
+        if (selected) selectedIds.UnionWith(ids);
+        else selectedIds.ExceptWith(ids);
+        if (selectedIds.Count == 0) bulkDiscountId = null;
+    }
+
+    private Task ApplyBulkDiscountAsync() => RunAsync(async () =>
+    {
+        if (!CanManageStock || bulkDiscountId is not Guid id || selectedIds.Count == 0) return;
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PutAsJsonAsync("/api/products/discount", new { productIds = selectedIds.ToArray(), discountId = id });
+        await EnsureSuccessAsync(response);
+        message = T("Զեղչը կիրառվեց {0} ապրանքի համար։", selectedIds.Count);
+        ClearSelection();
+        await LoadProductsAsync();
+    });
     private CatalogOptions? options;
     private const string DiscountsPath = "/api/catalog/discounts";
     private sealed record Discount(Guid Id, string Name, decimal Percent)
@@ -99,6 +126,8 @@ public partial class Home
         if (response.StatusCode != System.Net.HttpStatusCode.NotFound) await EnsureSuccessAsync(response);
         if (path == ProductPath)
         {
+            selectedIds.Remove(id);
+            if (selectedIds.Count == 0) bulkDiscountId = null;
             products = products?.Where(p => p.Id != id).ToArray();
         }
         else if (path == DiscountsPath)
@@ -192,6 +221,8 @@ public partial class Home
     {
         using var client = await Sessions.CreateClientAsync(SessionId);
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        selectedIds.IntersectWith(products.Select(p => p.Id));
+        if (selectedIds.Count == 0) bulkDiscountId = null;
     }
 
     private Task SaveProductAsync() => RunAsync(async () =>

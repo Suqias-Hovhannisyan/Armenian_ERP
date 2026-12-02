@@ -113,3 +113,11 @@ textarea.marking-scans { width: 100%; padding: .5rem; border: 1px solid #9dacc0;
 }
 
 .nav-caption { color: #c2d1dc; font-size: .82rem; font-weight: 650; margin: .65rem .85rem .15rem; }
+
+.catalog-selection { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0; padding: .75rem; background: #eaf4f5; border-radius: .5rem; }
+.catalog-selection strong { margin-inline-end: auto; }
+.catalog-selection select { width: auto; max-width: 100%; }
+.catalog-pick { width: 2.75rem; text-align: center; }
+.catalog-pick input { width: 1.15rem; height: 1.15rem; min-height: 0; vertical-align: middle; accent-color: #155468; cursor: pointer; }
+.catalog-pick input.part-selected { appearance: none; border-color: #155468; background: linear-gradient(white, white) center / 60% 2px no-repeat #155468; }
+.catalog-selected td { background: #eff8f8; }
