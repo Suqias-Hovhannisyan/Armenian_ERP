@@ -13,7 +13,7 @@ public partial class Home
     [Inject] private IJSRuntime Js { get; set; } = default!;
     private const string CsvHeader = "Sku,Name,UnitPriceAmd,CategoryId,UnitId,Barcode,DataMatrix,AtgCode,Gtin,RequiresMarking,CostPriceAmd";
     private sealed record ImportRow(string Sku, string Name, long UnitPriceAmd, Guid? CategoryId, Guid? UnitId,
-        string Barcode, string DataMatrix, string AtgCode, string Gtin, bool RequiresMarking, long? CostPriceAmd);
+        string Barcode, string DataMatrix, string AtgCode, string Gtin, bool RequiresMarking, decimal? CostPriceAmd);
     private sealed record ImportResult(int Created, int Skipped);
 
     private Task ExportCsvAsync() => RunAsync(async () =>
@@ -76,9 +76,9 @@ public partial class Home
                 var fields = parser.ReadFields()!;
                 string Cell(string name) => columns.TryGetValue(name, out var i) ? ReadCell(fields[i]) : "";
                 bool marked = false;
-                long cost = 0;
+                decimal cost = 0;
                 if (fields.Length != header.Length || !long.TryParse(Cell("UnitPriceAmd"), NumberStyles.None, CultureInfo.InvariantCulture, out var price)
-                    || (Cell("CostPriceAmd").Length > 0 && !long.TryParse(Cell("CostPriceAmd"), NumberStyles.None, CultureInfo.InvariantCulture, out cost))
+                    || (Cell("CostPriceAmd").Length > 0 && !decimal.TryParse(Cell("CostPriceAmd"), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out cost))
                     || !ReadId(Cell("CategoryId"), out var category) || !ReadId(Cell("UnitId"), out var unit)
                     || (!string.IsNullOrWhiteSpace(Cell("RequiresMarking")) && !bool.TryParse(Cell("RequiresMarking"), out marked)))
                     throw new RetailValidationException(T("Ստուգիր CSV ֆայլի {0} տողը։", line));

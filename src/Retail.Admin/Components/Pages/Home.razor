@@ -66,7 +66,7 @@
                             <td>@product.Sku</td><td><a href="@($"/products/new?productId={product.Id}")">@product.Name</a></td>
                             <td>@(product.CategoryName ?? T("Առանց կատեգորիայի"))</td>
                             <td>@UnitLabel(product.UnitCode, product.UnitName)</td><td>@product.Stock.ToString("0.###")</td>
-                            @if (Section == "products") { <td>@product.UnitPriceAmd</td><td>@(product.CostPriceAmd?.ToString() ?? "—")</td> }
+                            @if (Section == "products") { <td>@product.UnitPriceAmd</td><td>@(product.CostPriceAmd?.ToString("0.######") ?? "—")</td> }
                             @if (Section == "products" && CanManageStock)
                             {
                                         <td>
@@ -92,7 +92,7 @@
                 <label for="price">@T("Վաճառքի գին, ֏")</label>
                 <input id="price" type="number" min="1" step="1" @bind="price" required />
                 <label for="cost-price">@T("Ինքնարժեք, ֏")</label>
-                <input id="cost-price" type="number" min="0" max="1000000000" step="1" @bind="costPrice" />
+                <input id="cost-price" type="number" min="0" max="1000000000" step="0.000001" @bind="costPrice" />
                 @ClassificationFields()
                 @if (CanSetIdentifiers)
                 {

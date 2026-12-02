@@ -19,6 +19,9 @@ def verify(base):
     def line():
         return next(l for l in call("GET", "/api/purchase/orders") if l["number"] == created["number"])
     assert line()["discountPercent"] == 10 and line()["unitPriceAmd"] == 500
+    def current_cost():
+        return next(p for p in call("GET", "/api/products") if p["id"] == product["id"])["costPriceAmd"]
+    assert current_cost() is None
     path = "/api/purchase/lines/" + line()["lineId"] + "/receive"
     settings = "/api/purchase/settings"
     original = call("GET", settings)
@@ -27,6 +30,7 @@ def verify(base):
         call("PUT", settings, {"allowPartialReceipts": False}, (403,), "Manager")
         call("PUT", settings, {"allowPartialReceipts": False}, (204,), "Admin")
         call("POST", path, receipt, (409,))
+        assert current_cost() is None
         assert line()["received"] == 0
         assert call("GET", "/api/products/" + product["id"] + "/stock")["quantity"] == 0
         call("PUT", settings, {"allowPartialReceipts": True}, (204,), "Admin")
@@ -35,7 +39,18 @@ def verify(base):
         assert line()["received"] == 2
         call("POST", path, body(productId=product["id"], quantity=3), (409,))
         call("POST", path, body(productId=product["id"], quantity=2), (201,))
-        assert line()["received"] == 4
+        assert line()["received"] == 4 and current_cost() == 450
+        next_order = body(supplierId=supplier["id"], lines=[dict(productId=product["id"], quantity=4, unitPriceAmd=600)])
+        second = call("POST", "/api/purchase/orders", next_order, (201,))
+        assert current_cost() == 450
+        next_line = next(l for l in call("GET", "/api/purchase/orders") if l["number"] == second["number"])
+        next_path = "/api/purchase/lines/" + next_line["lineId"] + "/receive"
+        partial = body(productId=product["id"], quantity=3)
+        for _ in range(2):
+            call("POST", next_path, partial, (201,))
+            assert current_cost() == 514.285714
+        call("POST", next_path, body(productId=product["id"], quantity=2), (409,))
+        assert current_cost() == 514.285714
     finally:
         call("PUT", settings, original, (204,), "Admin")
 
