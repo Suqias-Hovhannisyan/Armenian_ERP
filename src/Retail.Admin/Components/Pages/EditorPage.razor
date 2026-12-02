@@ -14,6 +14,7 @@
 @page "/model-editor"
 @page "/login"
 @page "/register"
+@page "/admin"
 @using System.Net
 @using Microsoft.AspNetCore.Components.Forms
 @inject EditorSessions Sessions
@@ -85,7 +86,7 @@ else if (account is null)
                 </form>
                 <p><a href="/register">@T("Գրանցել նոր հաշիվ")</a></p>
             </section>
-            @if (Page == "editor")
+            @if (Page == "admin")
             {
                 <details class="card account-card" open="@(LoginError is not null)">
                     <summary>@T("Դերային բանալիով մուտք")</summary>
@@ -196,7 +197,7 @@ else
         "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
         "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/settings/purchase" => "settings",
-        "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", _ => "products"
+        "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", "/admin" => "admin", _ => "products"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + ((Page is "editor" or "new") && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
