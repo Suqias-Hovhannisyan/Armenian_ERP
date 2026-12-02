@@ -172,7 +172,7 @@ public partial class MainWindow : Window
         if (existing is null && items.Count >= 500)
             throw new InvalidOperationException("Մեկ կտրոնում թույլատրվում է մինչև 500 տարբեր ապրանք։");
         string[] codes = existing?.Codes ?? [];
-        var updated = new CartItem(product, oldQty + count, mark is null ? codes : [.. codes, mark], existing?.DiscountPercent ?? 0);
+        var updated = new CartItem(product, oldQty + count, mark is null ? codes : [.. codes, mark], existing?.DiscountPercent ?? product.DiscountPercent);
         if (existing is null) items.Add(updated);
         else items[items.IndexOf(existing)] = updated;
         StatusText.Text = $"Ավելացվել է՝ {product.Name}։";

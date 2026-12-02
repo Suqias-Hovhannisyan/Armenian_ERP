@@ -115,7 +115,7 @@ public partial class Pos
         var combined = (existing?.Quantity ?? 0) + count;
         if (combined > 1_000_000m)
             throw new PosError(T("Մեկ ապրանքի առավելագույն քանակը 1 000 000 է։"));
-        var line = new CartLine(product, combined, [.. existing?.Codes ?? [], .. marks], existing?.DiscountPercent ?? 0);
+        var line = new CartLine(product, combined, [.. existing?.Codes ?? [], .. marks], existing?.DiscountPercent ?? product.DiscountPercent);
         if (index < 0) cart.Add(line);
         else cart[index] = line;
         notice = T("«{0}» ապրանքն ավելացվել է զամբյուղում։", product.Name);
@@ -194,7 +194,7 @@ public partial class Pos
     }
 
     private sealed class PosError(string message) : Exception(message);
-    private sealed record Product(Guid Id, string Name, string Sku, long UnitPriceAmd, string? UnitCode = null);
+    private sealed record Product(Guid Id, string Name, string Sku, long UnitPriceAmd, string? UnitCode = null, decimal DiscountPercent = 0);
     private sealed record Profile(bool RequiresMarking, string? Gtin);
     private sealed record CartLine(Product Product, decimal Quantity, string[] Codes, decimal DiscountPercent = 0)
     {

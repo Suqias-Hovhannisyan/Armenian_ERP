@@ -52,13 +52,13 @@
                 <input id="catalog-search" type="search" @bind="searchText" @bind:event="oninput" />
                 <div class="table-scroll"><table>
                     <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
-                        @if (Section == "products") { <th scope="col">@T("Վաճառքի գին, ֏")</th><th scope="col">@T("Ինքնարժեք, ֏")</th> }
+                        @if (Section == "products") { <th scope="col">@T("Վաճառքի գին, ֏")</th><th scope="col">@T("Ինքնարժեք, ֏")</th><th scope="col">@T("Զեղչ")</th> }
                         @if (Section == "products" && CanManageStock) { <th scope="col">@T("Դասակարգում")</th> }
                     </tr></thead>
                     <tbody>
                     @if (matches.Length == 0)
                     {
-                        <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 8 : 7)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
+                        <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 9 : 8)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
                     }
                     @foreach (var product in matches)
                     {
@@ -66,7 +66,16 @@
                             <td>@product.Sku</td><td><a href="@($"/products/new?productId={product.Id}")">@product.Name</a></td>
                             <td>@(product.CategoryName ?? T("Առանց կատեգորիայի"))</td>
                             <td>@UnitLabel(product.UnitCode, product.UnitName)</td><td>@product.Stock.ToString("0.###")</td>
-                            @if (Section == "products") { <td>@product.UnitPriceAmd</td><td>@(product.CostPriceAmd?.ToString("0.######") ?? "—")</td> }
+                            @if (Section == "products") { <td>@product.UnitPriceAmd</td><td>@(product.CostPriceAmd?.ToString("0.######") ?? "—")</td>
+                                <td>
+                                @if (CanManageStock && discounts is not null)
+                                {
+                                    <select @key="(product.Id, selectionVersion)" aria-label="@(T("Զեղչ") + " · " + product.Name)" disabled="@busy" value="@product.DiscountId" @onchange="e => AssignDiscountAsync(product, e.Value?.ToString())">
+                                        @DiscountOptions()
+                                    </select>
+                                }
+                                else { <span>@(product.DiscountName is null ? "—" : $"{product.DiscountName} ({product.DiscountPercent:0.##}%)")</span> }
+                                </td> }
                             @if (Section == "products" && CanManageStock)
                             {
                                         <td>
@@ -93,6 +102,8 @@
                 <input id="price" type="number" min="1" step="1" @bind="price" required />
                 <label for="cost-price">@T("Ինքնարժեք, ֏")</label>
                 <input id="cost-price" type="number" min="0" max="1000000000" step="0.000001" @bind="costPrice" />
+                <label for="product-discount">@T("Զեղչ")</label>
+                <select id="product-discount" @bind="discountId">@DiscountOptions()</select>
                 @ClassificationFields()
                 @if (CanSetIdentifiers)
                 {
@@ -117,6 +128,42 @@
     @if (Section == "new")
     {
         <ProductForm @key="FormProductId" ProductId="@FormProductId" SessionId="@SessionId" CanSetIdentifiers="@CanSetIdentifiers" EditingCore="@(ProductId.HasValue && CanManageStock)" />
+    }
+    @if (Section == "discounts")
+    {
+        @if (!CanManageStock)
+        {
+            <p role="alert">@T("Անհրաժեշտ է մենեջերի կամ ադմինիստրատորի դեր։")</p>
+        }
+        else if (discounts is null)
+        {
+            <button disabled="@busy" @onclick="RefreshAsync">@T("Թարմացնել")</button>
+        }
+        else
+        {
+            <section class="card">
+                <h2>@T("Զեղչեր")</h2>
+                <form @onsubmit="SaveDiscountAsync" @onsubmit:preventDefault>
+                    <label for="discount-name">@T("Անվանում")</label>
+                    <input id="discount-name" @bind="discountName" maxlength="100" required />
+                    <label for="discount-percent">@T("Զեղչ, %")</label>
+                    <input id="discount-percent" type="number" min="0.01" max="100" step="0.01" @bind="discountPercent" required />
+                    <button disabled="@busy">@(editingDiscount.HasValue ? T("Պահպանել") : T("Ավելացնել"))</button>
+                    @if (editingDiscount.HasValue)
+                    {
+                        <button type="button" disabled="@busy" @onclick="() => EditDiscount(null)">@T("Չեղարկել")</button>
+                    }
+                </form>
+                @foreach (var d in discounts)
+                {
+                    <div @key="d.Id">
+                        <span>@d.Label</span>
+                        <button disabled="@busy" @onclick="() => EditDiscount(d)">@T("Խմբագրել")</button>
+                        <button disabled="@busy" @onclick="() => DeleteItemAsync(DiscountsPath, d.Id, d.Name)">@T("Ջնջել")</button>
+                    </div>
+                }
+            </section>
+        }
     }
     @if (Section is "categories" or "units")
     {
@@ -228,6 +275,11 @@
 
     private string UnitOfSelectedProduct => products?.FirstOrDefault(p => p.Id.ToString() == selectedProduct) is { } p
         ? UnitLabel(p.UnitCode, p.UnitName) : "";
+
+    private RenderFragment DiscountOptions() => @<text>
+        <option value="">@T("Առանց զեղչի")</option>
+        @foreach (var item in discounts ?? []) { <option value="@item.Id">@item.Label</option> }
+    </text>;
 
     private RenderFragment ClassificationFields() => @<div>
         <label for="product-category">@T("Կատեգորիա")</label>

@@ -31,9 +31,13 @@
                 </div>
             </details>
         }
-        <details class="warehouse-menu" open="@(CurrentPage is "pos" or "sales" or "returns")">
+        <details class="warehouse-menu" open="@(CurrentPage is "pos" or "sales" or "returns" or "discounts")">
             <summary>@T("Վաճառքներ")</summary>
             <div class="warehouse-links">
+                @if (Role is "Manager" or "Admin")
+                {
+                    <a href="/sales/discounts" aria-current="@PageState("discounts")">@T("Զեղչեր")</a>
+                }
                 <a href="/pos" aria-current="@PageState("pos")">@T("Դրամարկղ")</a>
                 @if (Role is not null)
                 {

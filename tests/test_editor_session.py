@@ -41,16 +41,17 @@ def verify(base, key):
             assert response.code == expected, (path, response.code)
             return response.read().decode()
 
-    def editor():
-        with browser.open(base + "/model-editor") as response:
+    def forms(path):
+        with browser.open(base + path) as response:
             return PageForms(response.read().decode()).forms
 
-    fields = editor()[login]
+    assert "/account/login" in forms("/model-editor")
+    fields = forms("/admin")[login]
     assert "__RequestVerificationToken" in fields
     post(login, {"accessKey": key}, 400)
-    assert login in editor()
+    assert login in forms("/admin")
     post(login, {**fields, "accessKey": "wrong"}, 200)
-    assert login in editor()
+    assert login in forms("/admin")
     html = post(login, {**fields, "accessKey": key}, 200)
     assert logout in PageForms(html).forms and key not in html
     cookie = next(item for item in jar if item.name == "Retail.EditorSession")
@@ -65,14 +66,14 @@ def verify(base, key):
     browser = build_opener(HTTPCookieProcessor(reopened))
     with browser.open(base + "/pos") as response:
         assert response.status == 200
-    fields = editor()[logout]
+    fields = forms("/model-editor")[logout]
     post(logout, {}, 400)
-    assert logout in editor()
+    assert logout in forms("/model-editor")
     post(logout, fields, 200)
-    assert login in editor()
+    assert login in forms("/admin")
     # Logout revokes the previous server session even if an old cookie is replayed.
     reopened.set_cookie(cookie)
-    assert login in editor()
+    assert login in forms("/admin")
     print("PASS: editor login, browser reopen, navigation, antiforgery, logout and revocation.")
 
 
