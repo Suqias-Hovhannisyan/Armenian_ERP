@@ -84,7 +84,7 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter] public bool SuppliersOnly { get; set; }
     private sealed record Supplier(Guid Id, string Name);
-    private sealed record Product(Guid Id, string Name, string Sku, long? CostPriceAmd, string UnitName, string UnitCode);
+    private sealed record Product(Guid Id, string Name, string Sku, decimal? CostPriceAmd, string UnitName, string UnitCode);
     private sealed record Line(long Number, Guid LineId, string Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode, decimal DiscountPercent);
     private sealed class DraftLine
     {
@@ -119,7 +119,7 @@
     };
     private static decimal Total(decimal quantity, long price, decimal discount) =>
         quantity is >= 0 and <= 1000000 && price is >= 0 and <= 1000000000 && discount is >= 0 and <= 100 ? quantity * price * (1 - discount / 100m) : 0;
-    private void DefaultPrice(DraftLine row) => row.UnitPriceAmd = products.FirstOrDefault(p => p.Id == row.ProductId)?.CostPriceAmd ?? 0;
+    private void DefaultPrice(DraftLine row) => row.UnitPriceAmd = (long)decimal.Round(products.FirstOrDefault(p => p.Id == row.ProductId)?.CostPriceAmd ?? 0, 0, MidpointRounding.AwayFromZero);
     private void SelectLine(Line line) { active = line.LineId; receiveQty = line.Quantity - line.Received; codes = ""; }
     private Task AddSupplier() => Write("/api/purchase/suppliers", new { name }, () => name = "");
     private Task AddOrder() => Write("/api/purchase/orders", new { supplierId = supplier, lines = draft }, () => draft = [new()]);

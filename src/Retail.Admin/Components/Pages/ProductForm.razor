@@ -23,7 +23,7 @@
             <div><dt>@T("Կոդ")</dt><dd>@product.Sku</dd></div>
             <div><dt>@T("Անվանում")</dt><dd>@product.Name</dd></div>
             <div><dt>@T("Վաճառքի գին, ֏")</dt><dd>@product.UnitPriceAmd</dd></div>
-            <div><dt>@T("Ինքնարժեք, ֏")</dt><dd>@(product.CostPriceAmd?.ToString() ?? "—")</dd></div>
+            <div><dt>@T("Ինքնարժեք, ֏")</dt><dd>@(product.CostPriceAmd?.ToString("0.######") ?? "—")</dd></div>
             <div><dt>@T("Մնացորդ")</dt><dd>@product.Stock.ToString("0.###")</dd></div>
         </dl>
             @if (!string.IsNullOrEmpty(product.DataMatrix))
@@ -238,6 +238,6 @@
     };
 
     private sealed record CatalogRecord(Guid Id, string Name);
-    private sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock, long? CostPriceAmd, string? DataMatrix);
+    private sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock, decimal? CostPriceAmd, string? DataMatrix);
     private sealed record Field(string Key, string Label, string Type);
 }

@@ -111,7 +111,7 @@ internal sealed partial class RetailStore
         }, token);
     }
 
-    private static async Task LinkReceiptAsync(SqlConnection conn, SqlTransaction tx, Guid lineId, StockMovement movement, CancellationToken token)
+    private static async Task LinkReceiptAsync(SqlConnection conn, SqlTransaction tx, Guid lineId, Product product, StockMovement movement, CancellationToken token)
     {
         using var cmd = new SqlCommand("""
             UPDATE dbo.PurchaseLines SET Received=Received+@qty
@@ -122,6 +122,16 @@ internal sealed partial class RetailStore
         AddId(cmd,"@product",movement.ProductId);
         AddQuantity(cmd,"@qty",movement.Quantity);
         if(await cmd.ExecuteNonQueryAsync(token)!=1) throw RetailException.Conflict("Check the purchase line, unit of measure and remaining quantity. Partial receipts may be disabled.");
+        cmd.CommandText = "SELECT UnitPriceAmd * (1 - DiscountPercent / 100.0) FROM dbo.PurchaseLines WHERE Id=@line";
+        var netPrice = (decimal)(await cmd.ExecuteScalarAsync(token))!;
+        if (product.Stock > 0 && product.CostPriceAmd is null)
+            throw RetailException.Conflict("Set the cost of the existing stock before receiving this purchase.");
+        var weightedCost = product.Stock == 0 ? netPrice :
+            (product.Stock * product.CostPriceAmd!.Value + movement.Quantity * netPrice) / movement.Stock;
+        cmd.CommandText = "UPDATE dbo.Products SET CostPriceAmd=@cost WHERE Id=@product";
+        BindCost(cmd, decimal.Round(weightedCost, 6, MidpointRounding.AwayFromZero));
+        await cmd.ExecuteNonQueryAsync(token);
+
         cmd.CommandText="INSERT dbo.PurchaseReceipts(MovementId,LineId) VALUES(@movement,@line)";
         AddId(cmd,"@movement",movement.Id);
         await cmd.ExecuteNonQueryAsync(token);

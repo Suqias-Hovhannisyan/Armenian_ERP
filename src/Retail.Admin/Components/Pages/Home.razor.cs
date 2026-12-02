@@ -25,7 +25,7 @@ public partial class Home
     [Parameter] public bool CanSetIdentifiers { get; set; }
     private Guid? createdProductId;
     private Guid? FormProductId => createdProductId ?? ProductId;
-    private long? costPrice;
+    private decimal? costPrice;
     private string newBarcode = "", newAtg = "", newGtin = "", newMatrix = "";
     private bool newMarked;
     private long price = 1;
@@ -337,6 +337,6 @@ public partial class Home
     private sealed record CatalogOptions(Category[] Categories, Unit[] Units);
     private sealed record Product(Guid Id, string Sku, string Name, decimal UnitPriceAmd, decimal Stock,
         Guid? CategoryId, string? CategoryName, Guid? UnitId, string? UnitName, string? UnitCode,
-        string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking, long? CostPriceAmd);
+        string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking, decimal? CostPriceAmd);
     private sealed record Operation(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, decimal? TotalAmd);
 }

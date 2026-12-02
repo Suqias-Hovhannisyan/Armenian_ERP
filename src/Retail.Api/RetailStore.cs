@@ -80,7 +80,7 @@ internal sealed partial class RetailStore(string connectionString)
             cmd.Parameters.Add("@sku", SqlDbType.NVarChar, 64).Value = sku;
             cmd.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = name;
             cmd.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
-            cmd.Parameters.Add("@cost", SqlDbType.BigInt).Value = (object?)request.CostPriceAmd ?? DBNull.Value;
+            BindCost(cmd, request.CostPriceAmd);
             ProductClassifications.Bind(cmd, request.CategoryId, request.UnitId ?? ProductClassifications.DefaultUnit);
             try
             {
@@ -107,7 +107,7 @@ internal sealed partial class RetailStore(string connectionString)
     internal sealed record ImportRow(Guid RequestId, string? Sku, string? Name, long UnitPriceAmd,
         Guid? CategoryId = null, Guid? UnitId = null, string? Barcode = null, string? DataMatrix = null,
         string? AtgCode = null, string? Gtin = null, bool RequiresMarking = false,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? CostPriceAmd = null)
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? CostPriceAmd = null)
     {
         internal CreateProductRequest Product => new(RequestId, Sku, Name, UnitPriceAmd, CategoryId, UnitId, CostPriceAmd);
         internal bool HasIdentifiers => RequiresMarking || new[] { Barcode, DataMatrix, AtgCode, Gtin }.Any(v => !string.IsNullOrWhiteSpace(v));
@@ -170,6 +170,14 @@ internal sealed partial class RetailStore(string connectionString)
         }
     }
 
+    private static void BindCost(SqlCommand command, decimal? cost)
+    {
+        var parameter = command.Parameters.Add("@cost", SqlDbType.Decimal);
+        parameter.Precision = 19;
+        parameter.Scale = 6;
+        parameter.Value = (object?)cost ?? DBNull.Value;
+    }
+
     private static (string Sku, string Name) ValidateProduct(CreateProductRequest request)
     {
         var sku = request.Sku?.Trim();
@@ -184,7 +192,7 @@ internal sealed partial class RetailStore(string connectionString)
             throw RetailException.Invalid("Unit price must be a positive whole AMD amount up to 1,000,000,000.");
         }
 
-        if (request.CostPriceAmd is < 0 or > MaximumPrice)
+        if (request.CostPriceAmd is decimal cost && (cost is < 0 or > MaximumPrice || decimal.Round(cost, 6) != cost))
             throw RetailException.Invalid("Cost must be between 0 and 1,000,000,000 AMD.");
         return (sku, name);
     }
@@ -202,7 +210,7 @@ internal sealed partial class RetailStore(string connectionString)
         command.Parameters.Add("@sku", SqlDbType.NVarChar, 64).Value = request.Sku!.Trim();
         command.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = request.Name!.Trim();
         command.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
-        command.Parameters.Add("@cost", SqlDbType.BigInt).Value = (object?)request.CostPriceAmd ?? DBNull.Value;
+        BindCost(command, request.CostPriceAmd);
         ProductClassifications.Bind(command, request.CategoryId, request.UnitId ?? ProductClassifications.DefaultUnit);
         return await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0 ? null : id;
     }
@@ -223,7 +231,7 @@ internal sealed partial class RetailStore(string connectionString)
                     request.Quantity, null, null, token);
                 await MarkingLedger.ApplyAsync(connection, transaction, product.Id, movement.Id, null, "receipt", request.Quantity, codes, token);
                 if (purchaseLineId is Guid lineId)
-                    await LinkReceiptAsync(connection, transaction, lineId, movement, token);
+                    await LinkReceiptAsync(connection, transaction, lineId, product, movement, token);
                 return movement;
             }, token);
     }
@@ -453,7 +461,7 @@ internal sealed partial class RetailStore(string connectionString)
             reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetString(6),
             reader.GetGuid(7), reader.GetString(8), reader.GetString(9),
             reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11),
-            reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14), reader.IsDBNull(15) ? null : reader.GetInt64(15));
+            reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14), reader.IsDBNull(15) ? null : reader.GetDecimal(15));
 
     private static async Task<(Guid ProductId, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd, decimal DiscountPercent)> GetSaleAsync(
         SqlConnection connection, SqlTransaction transaction, Guid id, CancellationToken token)
