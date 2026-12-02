@@ -24,9 +24,10 @@ internal sealed partial class RetailStore
             "SELECT Id AS id, Name AS name FROM dbo.PurchaseSuppliers ORDER BY Name FOR JSON PATH", token));
         group.MapGet("/orders", (RetailStore store, CancellationToken token) => store.ReadPurchaseAsync("""
             SELECT o.Number AS number,s.Name AS supplier,l.Id AS lineId,p.Id AS productId,p.Name AS product,
-                p.RequiresMarking AS marked,l.Quantity AS quantity,l.UnitPriceAmd AS unitPriceAmd,l.Received AS received
+                u.Name AS unitName,u.Code AS unitCode,p.RequiresMarking AS marked,l.Quantity AS quantity,l.UnitPriceAmd AS unitPriceAmd,l.Received AS received
             FROM dbo.PurchaseOrders o JOIN dbo.PurchaseSuppliers s ON s.Id=o.SupplierId
             JOIN dbo.PurchaseLines l ON l.OrderId=o.Id JOIN dbo.Products p ON p.Id=l.ProductId
+            JOIN dbo.ProductUnits u ON u.Id=l.OrderUnitId
             ORDER BY o.Number DESC,p.Name FOR JSON PATH
             """, token));
         group.MapPost("/suppliers", async (SupplierRequest input, RetailStore store, CancellationToken token) =>
@@ -95,12 +96,12 @@ internal sealed partial class RetailStore
                 foreach(var entry in lines)
                 {
                     var line = entry!;
-                    using var add = new SqlCommand("INSERT dbo.PurchaseLines(Id,OrderId,ProductId,Quantity,UnitPriceAmd) VALUES(NEWID(),@id,@product,@qty,@price)",conn,tx);
+                    using var add = new SqlCommand("INSERT dbo.PurchaseLines(Id,OrderId,ProductId,Quantity,UnitPriceAmd,OrderUnitId) SELECT NEWID(),@id,@product,@qty,@price,UnitId FROM dbo.Products WHERE Id=@product",conn,tx);
                     AddId(add,"@id",id);
                     AddId(add,"@product",line.ProductId);
                     AddQuantity(add,"@qty",line.Quantity);
                     add.Parameters.Add("@price",SqlDbType.BigInt).Value=line.UnitPriceAmd;
-                    await add.ExecuteNonQueryAsync(token);
+                    if (await add.ExecuteNonQueryAsync(token) != 1) throw RetailException.Invalid("Unknown product.");
                 }
                 return new {id, number};
             }
@@ -112,13 +113,13 @@ internal sealed partial class RetailStore
     {
         using var cmd = new SqlCommand("""
             UPDATE dbo.PurchaseLines SET Received=Received+@qty
-            WHERE Id=@line AND ProductId=@product AND Quantity-Received>=@qty
+            WHERE Id=@line AND ProductId=@product AND OrderUnitId=(SELECT UnitId FROM dbo.Products WHERE Id=@product) AND Quantity-Received>=@qty
               AND (Quantity-Received=@qty OR EXISTS(SELECT 1 FROM dbo.PurchaseSettings WHERE Id=1 AND AllowPartialReceipts=1));
             """,conn,tx);
         AddId(cmd,"@line",lineId);
         AddId(cmd,"@product",movement.ProductId);
         AddQuantity(cmd,"@qty",movement.Quantity);
-        if(await cmd.ExecuteNonQueryAsync(token)!=1) throw RetailException.Conflict("Check the purchase line and remaining quantity. Partial receipts may be disabled.");
+        if(await cmd.ExecuteNonQueryAsync(token)!=1) throw RetailException.Conflict("Check the purchase line, unit of measure and remaining quantity. Partial receipts may be disabled.");
         cmd.CommandText="INSERT dbo.PurchaseReceipts(MovementId,LineId) VALUES(@movement,@line)";
         AddId(cmd,"@movement",movement.Id);
         await cmd.ExecuteNonQueryAsync(token);

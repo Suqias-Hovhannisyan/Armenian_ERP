@@ -67,6 +67,43 @@ internal sealed partial class RetailStore(string connectionString)
             }, token);
     }
 
+    internal Task<string> UpdateProductAsync(Guid id, CreateProductRequest request, CancellationToken token)
+    {
+        var (sku, name) = ValidateProduct(request);
+        return ExecuteWriteAsync(request.RequestId, new { Operation = "update-product", id, request }, async (connection, transaction) =>
+        {
+            using var cmd = new SqlCommand("""
+                UPDATE dbo.Products SET Sku=@sku,Name=@name,UnitPriceAmd=@price,CostPriceAmd=@cost,
+                    CategoryId=@categoryId,UnitId=@unitId WHERE Id=@id;
+                """, connection, transaction);
+            AddId(cmd, "@id", id);
+            cmd.Parameters.Add("@sku", SqlDbType.NVarChar, 64).Value = sku;
+            cmd.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = name;
+            cmd.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
+            cmd.Parameters.Add("@cost", SqlDbType.BigInt).Value = (object?)request.CostPriceAmd ?? DBNull.Value;
+            ProductClassifications.Bind(cmd, request.CategoryId, request.UnitId ?? ProductClassifications.DefaultUnit);
+            try
+            {
+                if (await ProductClassifications.ExecuteClassificationWriteAsync(cmd, token) == 0)
+                    throw RetailException.Missing("Product not found.");
+            }
+            catch (SqlException ex) when (ex.Number is 2601 or 2627)
+            {
+                throw RetailException.Conflict("The SKU is already in use.");
+            }
+            if (request.Identifiers is { } codes)
+            {
+                await SaveCodesAsync(connection, transaction, id, sku, codes, token);
+                if (string.IsNullOrWhiteSpace(codes.DataMatrix))
+                {
+                    cmd.CommandText = "UPDATE dbo.Products SET CatalogDataMatrix=NULL WHERE Id=@id";
+                    await cmd.ExecuteNonQueryAsync(token);
+                }
+            }
+            return await GetProductAsync(connection, transaction, id, token);
+        }, token);
+    }
+
     internal sealed record ImportRow(Guid RequestId, string? Sku, string? Name, long UnitPriceAmd,
         Guid? CategoryId = null, Guid? UnitId = null, string? Barcode = null, string? DataMatrix = null,
         string? AtgCode = null, string? Gtin = null, bool RequiresMarking = false,
