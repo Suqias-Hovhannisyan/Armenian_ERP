@@ -43,7 +43,7 @@ def verify(base, api):
     token = api_request(api, "POST", "/api/auth/login", credentials, role=None)["accessToken"]
     assert api_request(api, "GET", "/api/auth/me", token=token)["role"] is None
 
-    approver.submit("/model-editor", "/editor-session/login", {"accessKey": os.environ["RetailAccess__AdminToken"]})
+    approver.submit("/admin", "/editor-session/login", {"accessKey": os.environ["RetailAccess__AdminToken"]})
     for lang, title in (("en", "Warehouse"), ("ru", "Склад"), ("hy", "Պահեստ")):
         approver.submit("/warehouse", "/language", {"culture": lang, "returnUrl": "/warehouse"})
         html = unescape(approver.page("/warehouse"))
