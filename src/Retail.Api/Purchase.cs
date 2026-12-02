@@ -5,7 +5,7 @@ namespace Retail.Api;
 
 internal sealed record PurchaseSettings([property: System.Text.Json.Serialization.JsonRequired] bool AllowPartialReceipts);
 internal sealed record SupplierRequest(Guid RequestId, string? Name);
-internal sealed record PurchaseLine(Guid ProductId, decimal Quantity, long UnitPriceAmd);
+internal sealed record PurchaseLine(Guid ProductId, decimal Quantity, long UnitPriceAmd, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal DiscountPercent = 0);
 internal sealed record PurchaseRequest(Guid RequestId, Guid SupplierId, PurchaseLine?[]? Lines);
 
 internal sealed partial class RetailStore
@@ -24,7 +24,7 @@ internal sealed partial class RetailStore
             "SELECT Id AS id, Name AS name FROM dbo.PurchaseSuppliers ORDER BY Name FOR JSON PATH", token));
         group.MapGet("/orders", (RetailStore store, CancellationToken token) => store.ReadPurchaseAsync("""
             SELECT o.Number AS number,s.Name AS supplier,l.Id AS lineId,p.Id AS productId,p.Name AS product,
-                u.Name AS unitName,u.Code AS unitCode,p.RequiresMarking AS marked,l.Quantity AS quantity,l.UnitPriceAmd AS unitPriceAmd,l.Received AS received
+                u.Name AS unitName,u.Code AS unitCode,p.RequiresMarking AS marked,l.Quantity AS quantity,l.UnitPriceAmd AS unitPriceAmd,l.DiscountPercent AS discountPercent,l.Received AS received
             FROM dbo.PurchaseOrders o JOIN dbo.PurchaseSuppliers s ON s.Id=o.SupplierId
             JOIN dbo.PurchaseLines l ON l.OrderId=o.Id JOIN dbo.Products p ON p.Id=l.ProductId
             JOIN dbo.ProductUnits u ON u.Id=l.OrderUnitId
@@ -82,6 +82,7 @@ internal sealed partial class RetailStore
         {
             if(line is null || !seen.Add(line.ProductId) || line.UnitPriceAmd is <0 or >MaximumPrice)
                 throw RetailException.Invalid("Invalid purchase line or repeated product.");
+            ValidateDiscount(line.DiscountPercent);
             ValidateQuantity(line.Quantity);
         }
         return ExecuteWriteAsync(input.RequestId,new { Operation="purchase-order",input.SupplierId,lines },async (conn, tx) =>
@@ -96,10 +97,11 @@ internal sealed partial class RetailStore
                 foreach(var entry in lines)
                 {
                     var line = entry!;
-                    using var add = new SqlCommand("INSERT dbo.PurchaseLines(Id,OrderId,ProductId,Quantity,UnitPriceAmd,OrderUnitId) SELECT NEWID(),@id,@product,@qty,@price,UnitId FROM dbo.Products WHERE Id=@product",conn,tx);
+                    using var add = new SqlCommand("INSERT dbo.PurchaseLines(Id,OrderId,ProductId,Quantity,UnitPriceAmd,OrderUnitId,DiscountPercent) SELECT NEWID(),@id,@product,@qty,@price,UnitId,@discount FROM dbo.Products WHERE Id=@product",conn,tx);
                     AddId(add,"@id",id);
                     AddId(add,"@product",line.ProductId);
                     AddQuantity(add,"@qty",line.Quantity);
+                    AddQuantity(add,"@discount",line.DiscountPercent);
                     add.Parameters.Add("@price",SqlDbType.BigInt).Value=line.UnitPriceAmd;
                     if (await add.ExecuteNonQueryAsync(token) != 1) throw RetailException.Invalid("Unknown product.");
                 }

@@ -245,16 +245,17 @@ internal sealed partial class RetailStore(string connectionString)
 
         var products = new HashSet<Guid>();
         var units = new HashSet<(string Gtin, string Serial)>();
-        var lines = new List<(Guid ProductId, decimal Quantity, ScannedUnit[] Codes)>();
+        var lines = new List<(Guid ProductId, decimal Quantity, ScannedUnit[] Codes, decimal DiscountPercent)>();
         foreach (var line in request.Lines)
         {
             if (line is null || line.ProductId == Guid.Empty || !products.Add(line.ProductId))
                 throw RetailException.Invalid("Each line must specify a distinct product.");
             ValidateQuantity(line.Quantity);
+            ValidateDiscount(line.DiscountPercent);
             var codes = MarkingLedger.Parse(line.MarkingCodes);
             if (codes.Any(code => !units.Add((code.Gtin, code.Serial))))
                 throw RetailException.Invalid("A unit was scanned more than once in this cart.");
-            lines.Add((line.ProductId, line.Quantity, codes));
+            lines.Add((line.ProductId, line.Quantity, codes, line.DiscountPercent));
         }
 
         var fingerprint = new
@@ -267,7 +268,8 @@ internal sealed partial class RetailStore(string connectionString)
                 Codes = line.Codes.Select(code => code.Payload)
             })
         };
-        return ExecuteWriteAsync(request.RequestId, fingerprint, async (connection, transaction) =>
+        object cartInput = lines.Any(l => l.DiscountPercent != 0) ? new { Cart = fingerprint, Discounts = lines.Select(l => l.DiscountPercent.ToString("0.##", CultureInfo.InvariantCulture)) } : (object)fingerprint;
+        return ExecuteWriteAsync(request.RequestId, cartInput, async (connection, transaction) =>
         {
             var receiptId = Guid.NewGuid();
             await using var header = new SqlCommand(
@@ -285,7 +287,7 @@ internal sealed partial class RetailStore(string connectionString)
             var saleId = link.Parameters.Add("@saleId", SqlDbType.UniqueIdentifier);
             foreach (var line in lines)
             {
-                var movement = await SellLineAsync(connection, transaction, line.ProductId, line.Quantity, line.Codes, cashier, token);
+                var movement = await SellLineAsync(connection, transaction, line.ProductId, line.Quantity, line.Codes, cashier, token, line.DiscountPercent);
                 number.Value = movements.Count + 1;
                 saleId.Value = movement.Id;
                 await link.ExecuteNonQueryAsync(token);
@@ -296,7 +298,7 @@ internal sealed partial class RetailStore(string connectionString)
     }
 
     private static async Task<SaleMovement> SellLineAsync(SqlConnection connection, SqlTransaction transaction,
-        Guid productId, decimal quantity, ScannedUnit[] codes, AccountInfo cashier, CancellationToken token)
+        Guid productId, decimal quantity, ScannedUnit[] codes, AccountInfo cashier, CancellationToken token, decimal discountPercent = 0)
     {
         var product = await GetProductAsync(connection, transaction, productId, token);
         if (product.Stock < quantity)
@@ -306,15 +308,16 @@ internal sealed partial class RetailStore(string connectionString)
 
         var id = Guid.NewGuid();
         var movement = new SaleMovement(id, product.Id, quantity, product.Stock - quantity,
-            product.UnitPriceAmd, CalculateTotal(quantity, product.UnitPriceAmd));
+            product.UnitPriceAmd, CalculateTotal(quantity, product.UnitPriceAmd, discountPercent));
         await using var command = new SqlCommand("""
-            INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail)
-            VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail);
+            INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail, DiscountPercent)
+            VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail, @discount);
             """, connection, transaction);
         AddId(command, "@id", id);
         AddId(command, "@productId", product.Id);
         AddQuantity(command, "@quantity", quantity);
         command.Parameters.Add("@price", SqlDbType.BigInt).Value = product.UnitPriceAmd;
+        AddQuantity(command, "@discount", discountPercent);
         command.Parameters.Add("@cashierId", SqlDbType.NVarChar, 450).Value = (object?)cashier.UserId ?? DBNull.Value;
         command.Parameters.Add("@cashierEmail", SqlDbType.NVarChar, 256).Value = (object?)cashier.Email ?? DBNull.Value;
         await command.ExecuteNonQueryAsync(token);
@@ -342,8 +345,8 @@ internal sealed partial class RetailStore(string connectionString)
                 }
 
                 var product = await GetProductAsync(connection, transaction, sale.ProductId, token);
-                var totalAmd = CalculateTotal(returnedQuantity, sale.UnitPriceAmd)
-                    - CalculateTotal(sale.ReturnedQuantity, sale.UnitPriceAmd);
+                var totalAmd = CalculateTotal(returnedQuantity, sale.UnitPriceAmd, sale.DiscountPercent)
+                    - CalculateTotal(sale.ReturnedQuantity, sale.UnitPriceAmd, sale.DiscountPercent);
                 var movement = new SaleMovement(Guid.NewGuid(), product.Id, request.Quantity,
                     product.Stock + request.Quantity, sale.UnitPriceAmd, totalAmd);
                 await using var command = new SqlCommand(
@@ -452,17 +455,17 @@ internal sealed partial class RetailStore(string connectionString)
             reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11),
             reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14), reader.IsDBNull(15) ? null : reader.GetInt64(15));
 
-    private static async Task<(Guid ProductId, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd)> GetSaleAsync(
+    private static async Task<(Guid ProductId, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd, decimal DiscountPercent)> GetSaleAsync(
         SqlConnection connection, SqlTransaction transaction, Guid id, CancellationToken token)
     {
         await using var command = new SqlCommand("""
-            SELECT ProductId, Quantity, ReturnedQuantity, UnitPriceAmd FROM dbo.Sales WHERE Id = @id;
+            SELECT ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, DiscountPercent FROM dbo.Sales WHERE Id = @id;
             """, connection, transaction);
         AddId(command, "@id", id);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (await reader.ReadAsync(token))
         {
-            return (reader.GetGuid(0), reader.GetDecimal(1), reader.GetDecimal(2), reader.GetInt64(3));
+            return (reader.GetGuid(0), reader.GetDecimal(1), reader.GetDecimal(2), reader.GetInt64(3), reader.GetDecimal(4));
         }
 
         throw RetailException.Missing("Sale was not found.");
@@ -511,8 +514,14 @@ internal sealed partial class RetailStore(string connectionString)
 
     private static string FormatQuantity(decimal quantity) => quantity.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static long CalculateTotal(decimal quantity, long unitPriceAmd) =>
-        (long)decimal.Round(quantity * unitPriceAmd, 0, MidpointRounding.AwayFromZero);
+    private static void ValidateDiscount(decimal percent)
+    {
+        if (percent is < 0 or > 100 || decimal.Round(percent, 2) != percent)
+            throw RetailException.Invalid("Discount must be 0–100 percent with at most two decimal places.");
+    }
+
+    private static long CalculateTotal(decimal quantity, long unitPriceAmd, decimal discountPercent = 0) =>
+        (long)decimal.Round(quantity * unitPriceAmd * (1 - discountPercent / 100m), 0, MidpointRounding.AwayFromZero);
 
     private static void AddId(SqlCommand command, string name, Guid? value) =>
         command.Parameters.Add(name, SqlDbType.UniqueIdentifier).Value = (object?)value ?? DBNull.Value;

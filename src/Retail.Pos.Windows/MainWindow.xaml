@@ -48,12 +48,18 @@
                         <DataGridTextColumn Header="Ապրանք" Binding="{Binding Product.Name}" Width="*"/>
                         <DataGridTextColumn Header="Քանակ" Binding="{Binding Quantity,StringFormat=0.###}" Width="90"/>
                         <DataGridTextColumn Header="Գին (֏)" Binding="{Binding Product.UnitPriceAmd}" Width="100"/>
+                        <DataGridTextColumn Header="Զեղչ, %" Binding="{Binding DiscountPercent}" Width="75"/>
                         <DataGridTextColumn Header="Գումար (֏)" Binding="{Binding Total}" Width="120"/>
                     </DataGrid.Columns>
                 </DataGrid>
                 <DockPanel Grid.Row="3" Margin="0,10,0,4">
                     <Button x:Name="CheckoutButton" DockPanel.Dock="Right" Content="Գրանցել վաճառքը" Click="OnCheckout"/>
                     <Button x:Name="RemoveItem" DockPanel.Dock="Left" Content="Հեռացնել տողը" Click="OnRemove"/>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" x:Name="DiscountControls">
+                        <Label Content="Զեղչ, %" Target="{Binding ElementName=DiscountInput}"/>
+                        <TextBox x:Name="DiscountInput" Width="58" Text="0"/>
+                        <Button Content="Կիրառել տողին" Click="OnDiscount"/>
+                    </StackPanel>
                     <TextBlock x:Name="CartTotal" TextAlignment="Right" Margin="0,0,14,0" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBox Grid.Row="4" x:Name="ReceiptText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="105" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Վաճառքի հաստատում"/>

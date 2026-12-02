@@ -12,12 +12,13 @@ def verify(base):
 
     supplier = call("POST", "/api/purchase/suppliers", body(name=uuid.uuid4().hex), (201,))
     product = call("POST", "/api/products", body(sku=uuid.uuid4().hex, name="Purchase test", unitPriceAmd=900), (201,))
-    order = body(supplierId=supplier["id"], lines=[dict(productId=product["id"], quantity=4, unitPriceAmd=500)])
+    order = body(supplierId=supplier["id"], lines=[dict(productId=product["id"], quantity=4, unitPriceAmd=500, discountPercent=10)])
     call("POST", "/api/purchase/orders", order, (403,), "Cashier")
     created = call("POST", "/api/purchase/orders", order, (201,))
     assert created == call("POST", "/api/purchase/orders", order, (201,))
     def line():
         return next(l for l in call("GET", "/api/purchase/orders") if l["number"] == created["number"])
+    assert line()["discountPercent"] == 10 and line()["unitPriceAmd"] == 500
     path = "/api/purchase/lines/" + line()["lineId"] + "/receive"
     settings = "/api/purchase/settings"
     original = call("GET", settings)
