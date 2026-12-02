@@ -1,21 +1,25 @@
 <aside class="retail-sidebar">
     <nav class="primary-nav" aria-label="@T("Հիմնական նավիգացիա")">
+          @if (Role is not null)
+            {
         <details class="warehouse-menu" open="@(CurrentPage is "products" or "new" or "categories" or "units" or "warehouse")">
-            <summary>@T("Պահեստ")</summary>
-            <div class="warehouse-links">
-                <span class="nav-caption">@T("Գործառնություններ")</span>
-                @if (Role is not null)
-                {
-                    <a href="/warehouse" aria-current="@PageState("warehouse")">@T("Պահեստի մնացորդներ")</a>
-                }
-                <a href="/products" aria-current="@PageState("products")">@T("Ապրանքներ")</a>
-                @if (Role is "Manager" or "Admin")
+          
+                <summary>@T("Պահեստ")</summary>
+                <div class="warehouse-links">
+                    <span class="nav-caption">@T("Գործառնություններ")</span>
+                    @if (Role is not null)
+                    {
+                        <a href="/warehouse" aria-current="@PageState("warehouse")">@T("Պահեստի մնացորդներ")</a>
+                    }
+                    <a href="/products" aria-current="@PageState("products")">@T("Ապրանքներ")</a>
+                    @if (Role is "Manager" or "Admin")
                 {
                     <span class="nav-caption">@T("Կազմաձևում")</span>
                     <a href="/warehouse/categories" aria-current="@PageState("categories")">@T("Կատեգորիաներ")</a>
                     <a href="/warehouse/units" aria-current="@PageState("units")">@T("Չափման միավորներ")</a>
                 }
             </div>
+            
         </details>
         @if (Role is "Admin" or "Manager")
         {
@@ -38,6 +42,7 @@
                 }
             </div>
         </details>
+        }
         <details class="warehouse-menu" open="@(CurrentPage is "editor" or "accounts" or "settings")">
             <summary>@T("Կարգավորումներ")</summary>
             <div class="warehouse-links">

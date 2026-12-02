@@ -24,7 +24,7 @@
 <div class="retail-layout">
 <RetailSidebar CurrentPage="@Page" Role="@account?.Role" />
 <div class="retail-workspace">
-<RetailHeader Title="@Title" />
+<RetailHeader Title="@Title" Role="@account?.Role" />
 @if (sessionId is not null)
 {
     <div class="wrap session-bar">
