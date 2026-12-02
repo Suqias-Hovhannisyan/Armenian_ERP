@@ -51,6 +51,19 @@ def verify(base):
             assert current_cost() == 514.285714
         call("POST", next_path, body(productId=product["id"], quantity=2), (409,))
         assert current_cost() == 514.285714
+        old = call("POST", "/api/products", body(sku=uuid.uuid4().hex, name="Opening stock", unitPriceAmd=1200), (201,))
+        call("POST", "/api/receipts", body(productId=old["id"], quantity=10), (201,))
+        po = call("POST", "/api/purchase/orders", body(supplierId=supplier["id"], lines=[
+            dict(productId=old["id"], quantity=5, unitPriceAmd=1000, discountPercent=10)]), (201,))
+        opening_path = "/api/purchase/lines/" + next(l["lineId"] for l in call("GET", "/api/purchase/orders")
+                                                     if l["number"] == po["number"]) + "/receive"
+        opening = body(productId=old["id"], quantity=5)
+        call("POST", opening_path, opening, (409,))
+        opening["openingUnitCostAmd"] = 800
+        saved = call("POST", opening_path, opening, (201,))
+        assert call("POST", opening_path, opening, (201,)) == saved
+        stored = next(p for p in call("GET", "/api/products") if p["id"] == old["id"])
+        assert stored["stock"] == 15 and stored["costPriceAmd"] == 833.333333
     finally:
         call("PUT", settings, original, (204,), "Admin")
 
