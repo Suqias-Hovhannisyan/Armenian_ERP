@@ -70,7 +70,7 @@
                             @if (Section == "products" && CanManageStock)
                             {
                                         <td>
-                                            <button type="button" class="secondary"> <a style="text-decoration: none;" href="@($"/products/new?productId={product.Id}")">@T("Խմբագրել")</a></button>
+                                            <button type="button" class="secondary"> <a style="text-decoration: none;" class="secondary" href="@($"/products/new?productId={product.Id}")">@T("Խմբագրել")</a></button>
                                     <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(ProductPath, product.Id, product.Name)">@T("Ջնջել")</button></td>
                             }
                         </tr>
