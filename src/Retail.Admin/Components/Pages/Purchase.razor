@@ -66,6 +66,12 @@
                         {
                             <form @onsubmit="() => Receive(line)" @onsubmit:preventDefault>
                                 <label>@T("Քանակ") <input type="number" min=".001" step=".001" @bind="receiveQty" required /></label>
+                                @if (NeedsOpeningCost(line))
+                                {
+                                    <label>@T("Առկա մնացորդի մեկ միավորի ինքնարժեք, ֏")
+                                        <input type="number" min="0" max="1000000000" step="0.000001" @bind="openingCost" required />
+                                    </label>
+                                }
                                 @if (line.Marked)
                                 {
                                     <label>@T("Միավորների Data Matrix կոդեր") <textarea @bind="codes" required></textarea></label>
@@ -84,7 +90,7 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter] public bool SuppliersOnly { get; set; }
     private sealed record Supplier(Guid Id, string Name);
-    private sealed record Product(Guid Id, string Name, string Sku, decimal? CostPriceAmd, string UnitName, string UnitCode);
+    private sealed record Product(Guid Id, string Name, string Sku, decimal? CostPriceAmd, decimal Stock, string UnitName, string UnitCode);
     private sealed record Line(long Number, Guid LineId, string Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode, decimal DiscountPercent);
     private sealed class DraftLine
     {
@@ -100,6 +106,9 @@
     private List<DraftLine> draft = [new()];
     private Guid? supplier, active;
     private decimal receiveQty;
+    private decimal? openingCost;
+    private bool NeedsOpeningCost(Line line) =>
+        products.FirstOrDefault(p => p.Id == line.ProductId) is { Stock: > 0, CostPriceAmd: null };
     private string name = "", codes = "";
     private string? error, message;
     private bool busy;
@@ -120,10 +129,10 @@
     private static decimal Total(decimal quantity, long price, decimal discount) =>
         quantity is >= 0 and <= 1000000 && price is >= 0 and <= 1000000000 && discount is >= 0 and <= 100 ? quantity * price * (1 - discount / 100m) : 0;
     private void DefaultPrice(DraftLine row) => row.UnitPriceAmd = (long)decimal.Round(products.FirstOrDefault(p => p.Id == row.ProductId)?.CostPriceAmd ?? 0, 0, MidpointRounding.AwayFromZero);
-    private void SelectLine(Line line) { active = line.LineId; receiveQty = line.Quantity - line.Received; codes = ""; }
+    private void SelectLine(Line line) { active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
     private Task AddSupplier() => Write("/api/purchase/suppliers", new { name }, () => name = "");
     private Task AddOrder() => Write("/api/purchase/orders", new { supplierId = supplier, lines = draft }, () => draft = [new()]);
-    private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = receiveQty,
+    private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = receiveQty, openingUnitCostAmd = NeedsOpeningCost(line) ? openingCost : null,
         markingCodes = codes.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) }, () => active = null);
     private Task Write(string path, object values, Action onSaved) => Run(async client =>
     {

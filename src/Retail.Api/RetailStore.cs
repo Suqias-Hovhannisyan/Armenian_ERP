@@ -215,12 +215,18 @@ internal sealed partial class RetailStore(string connectionString)
         return await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0 ? null : id;
     }
 
-    public Task<string> ReceiveAsync(StockRequest request, CancellationToken token, Guid? purchaseLineId = null)
+    public Task<string> ReceiveAsync(StockRequest request, CancellationToken token, Guid? purchaseLineId = null, decimal? openingUnitCost = null)
     {
         ValidateQuantity(request.Quantity);
         var codes = MarkingLedger.Parse(request.MarkingCodes);
         object receipt = new { Operation = "receipt", request.ProductId, Quantity = FormatQuantity(request.Quantity) };
         if (purchaseLineId.HasValue) receipt = new { Receipt = receipt, purchaseLineId };
+        if (openingUnitCost is decimal cost)
+        {
+            if (cost is < 0 or > MaximumPrice || decimal.Round(cost, 6) != cost)
+                throw RetailException.Invalid("Enter a valid opening unit cost (up to six decimal places).");
+            receipt = new { Receipt = receipt, OpeningUnitCost = cost.ToString("0.######", CultureInfo.InvariantCulture) };
+        }
         return ExecuteWriteAsync(request.RequestId, MarkingLedger.Fingerprint(receipt, codes),
             async (connection, transaction) =>
             {
@@ -231,7 +237,7 @@ internal sealed partial class RetailStore(string connectionString)
                     request.Quantity, null, null, token);
                 await MarkingLedger.ApplyAsync(connection, transaction, product.Id, movement.Id, null, "receipt", request.Quantity, codes, token);
                 if (purchaseLineId is Guid lineId)
-                    await LinkReceiptAsync(connection, transaction, lineId, product, movement, token);
+                    await LinkReceiptAsync(connection, transaction, lineId, product, movement, openingUnitCost, token);
                 return movement;
             }, token);
     }

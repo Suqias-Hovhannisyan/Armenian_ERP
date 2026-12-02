@@ -6,6 +6,8 @@ namespace Retail.Api;
 internal sealed record PurchaseSettings([property: System.Text.Json.Serialization.JsonRequired] bool AllowPartialReceipts);
 internal sealed record SupplierRequest(Guid RequestId, string? Name);
 internal sealed record PurchaseLine(Guid ProductId, decimal Quantity, long UnitPriceAmd, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal DiscountPercent = 0);
+internal sealed record PurchaseReceiptRequest(Guid RequestId, Guid ProductId, decimal Quantity, string[]? MarkingCodes = null,
+    decimal? OpeningUnitCostAmd = null);
 internal sealed record PurchaseRequest(Guid RequestId, Guid SupplierId, PurchaseLine?[]? Lines);
 
 internal sealed partial class RetailStore
@@ -34,8 +36,8 @@ internal sealed partial class RetailStore
             Results.Content(await store.AddSupplierAsync(input, token), "application/json", statusCode:201));
         group.MapPost("/orders", async (PurchaseRequest input, RetailStore store, CancellationToken token) =>
             Results.Content(await store.AddOrderAsync(input, token), "application/json", statusCode:201));
-        group.MapPost("/lines/{id:guid}/receive", async (Guid id, StockRequest input, RetailStore store, CancellationToken token) =>
-            Results.Content(await store.ReceiveAsync(input, token, id), "application/json", statusCode:201));
+        group.MapPost("/lines/{id:guid}/receive", async (Guid id, PurchaseReceiptRequest input, RetailStore store, CancellationToken token) =>
+            Results.Content(await store.ReceiveAsync(new StockRequest(input.RequestId, input.ProductId, input.Quantity, input.MarkingCodes), token, id, input.OpeningUnitCostAmd), "application/json", statusCode:201));
     }
 
     private async Task SavePurchaseSettingsAsync(PurchaseSettings settings, CancellationToken token)
@@ -111,7 +113,7 @@ internal sealed partial class RetailStore
         }, token);
     }
 
-    private static async Task LinkReceiptAsync(SqlConnection conn, SqlTransaction tx, Guid lineId, Product product, StockMovement movement, CancellationToken token)
+    private static async Task LinkReceiptAsync(SqlConnection conn, SqlTransaction tx, Guid lineId, Product product, StockMovement movement, decimal? openingUnitCost, CancellationToken token)
     {
         using var cmd = new SqlCommand("""
             UPDATE dbo.PurchaseLines SET Received=Received+@qty
@@ -124,10 +126,13 @@ internal sealed partial class RetailStore
         if(await cmd.ExecuteNonQueryAsync(token)!=1) throw RetailException.Conflict("Check the purchase line, unit of measure and remaining quantity. Partial receipts may be disabled.");
         cmd.CommandText = "SELECT UnitPriceAmd * (1 - DiscountPercent / 100.0) FROM dbo.PurchaseLines WHERE Id=@line";
         var netPrice = (decimal)(await cmd.ExecuteScalarAsync(token))!;
-        if (product.Stock > 0 && product.CostPriceAmd is null)
+        if (openingUnitCost.HasValue && (product.Stock == 0 || product.CostPriceAmd.HasValue))
+            throw RetailException.Conflict("Stock or cost has changed. Refresh the purchase and retry.");
+        var previousCost = product.CostPriceAmd ?? openingUnitCost;
+        if (product.Stock > 0 && previousCost is null)
             throw RetailException.Conflict("Set the cost of the existing stock before receiving this purchase.");
         var weightedCost = product.Stock == 0 ? netPrice :
-            (product.Stock * product.CostPriceAmd!.Value + movement.Quantity * netPrice) / movement.Stock;
+            (product.Stock * previousCost!.Value + movement.Quantity * netPrice) / movement.Stock;
         cmd.CommandText = "UPDATE dbo.Products SET CostPriceAmd=@cost WHERE Id=@product";
         BindCost(cmd, decimal.Round(weightedCost, 6, MidpointRounding.AwayFromZero));
         await cmd.ExecuteNonQueryAsync(token);
