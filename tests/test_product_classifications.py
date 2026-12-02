@@ -113,6 +113,14 @@ def verify(base):
     discount = call("POST", discounts, discount_input, (201,))
     discount_path = discounts + "/" + discount["id"]
     assigned = {"id": discount["id"]}
+    batch_path = "/api/products/discount"
+    batch = {"discountId": discount["id"], "productIds": [plain["id"], item["id"]]}
+    call("PUT", batch_path, batch, (403,), "Cashier")
+    call("PUT", batch_path, dict(batch, productIds=[plain["id"], str(uuid.uuid4())]), (409,))
+    assert product(plain["id"])["discountId"] is None
+    call("PUT", batch_path, batch, (204,), "Manager")
+    assert all(product(pid)["discountId"] == discount["id"] for pid in batch["productIds"])
+    call("PUT", "/api/products/" + item["id"] + "/discount", {"id": None}, (204,))
     call("PUT", plain_path + "/discount", assigned, (403,), "Cashier")
     call("PUT", plain_path + "/discount", assigned, (204,))
     assert product(plain["id"])["discountPercent"] == 12.5

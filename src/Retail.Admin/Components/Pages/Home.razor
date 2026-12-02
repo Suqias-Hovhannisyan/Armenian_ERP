@@ -26,7 +26,10 @@
             </div>
             @if (Section == "products" && products is not null)
             {
-                <button type="button" class="secondary" disabled="@busy" @onclick="ExportCsvAsync">@T("Արտահանել CSV")</button>
+                @if (selectedIds.Count == 0)
+                {
+                    <button type="button" class="secondary" disabled="@busy" @onclick="() => ExportCsvAsync(false)">@T("Արտահանել CSV")</button>
+                }
                 @if (CanManageStock)
                 {
                     <label for="product-import">@T("Ներմուծել CSV")</label>
@@ -50,19 +53,53 @@
                     p.Sku.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
                 <label for="catalog-search">@T("Որոնել ըստ անվանման կամ կոդի")</label>
                 <input id="catalog-search" type="search" @bind="searchText" @bind:event="oninput" />
+                @if (Section == "products" && selectedIds.Count > 0)
+                {
+                    <div class="catalog-selection">
+                        <strong role="status">@T("Ընտրված է՝ {0}", selectedIds.Count)</strong>
+                        @if (CanManageStock && discounts is { Length: > 0 })
+                        {
+                            <select @bind="bulkDiscountId" disabled="@busy" aria-label="@T("Ընտրել զեղչ")">
+                                <option value="">@T("Ընտրել զեղչ")</option>
+                                @foreach (var d in discounts) { <option value="@d.Id">@d.Label</option> }
+                            </select>
+                            <button disabled="@(busy || bulkDiscountId is null)" @onclick="ApplyBulkDiscountAsync">@T("Կիրառել զեղչը")</button>
+                        }
+                        <button class="secondary" disabled="@busy" @onclick="() => ExportCsvAsync(true)">@T("Արտահանել ընտրվածները (CSV)")</button>
+                        <button class="secondary" disabled="@busy" @onclick="ClearSelection">@T("Մաքրել ընտրությունը")</button>
+                    </div>
+                }
                 <div class="table-scroll"><table>
-                    <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
+                    <thead><tr>
+                        @if (Section == "products")
+                        {
+                            var visibleSelected = matches.Count(p => selectedIds.Contains(p.Id));
+                            <th scope="col" class="catalog-pick">
+                                <input type="checkbox" class="@(visibleSelected > 0 && visibleSelected < matches.Length ? "part-selected" : null)"
+                                       aria-label="@T("Ընտրել բոլոր տեսանելի ապրանքները")" title="@T("Ընտրել բոլոր տեսանելի ապրանքները")"
+                                       aria-checked="@(visibleSelected == 0 ? "false" : visibleSelected == matches.Length ? "true" : "mixed")"
+                                       disabled="@(busy || matches.Length == 0)" checked="@(matches.Length > 0 && visibleSelected == matches.Length)"
+                                       @onchange="e => SelectProducts(matches, e.Value is true)" />
+                            </th>
+                        }
+                        <th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
                         @if (Section == "products") { <th scope="col">@T("Վաճառքի գին, ֏")</th><th scope="col">@T("Ինքնարժեք, ֏")</th><th scope="col">@T("Զեղչ")</th> }
                         @if (Section == "products" && CanManageStock) { <th scope="col">@T("Դասակարգում")</th> }
                     </tr></thead>
                     <tbody>
                     @if (matches.Length == 0)
                     {
-                        <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 9 : 8)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
+                        <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 10 : 9)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
                     }
                     @foreach (var product in matches)
                     {
-                        <tr>
+                        <tr @key="product.Id" class="@(selectedIds.Contains(product.Id) ? "catalog-selected" : null)">
+                            @if (Section == "products")
+                            {
+                                <td class="catalog-pick"><input type="checkbox" aria-label="@T("Ընտրել {0}", product.Name + " · " + product.Sku)"
+                                    disabled="@busy" checked="@selectedIds.Contains(product.Id)"
+                                    @onchange="e => SelectProducts([product], e.Value is true)" /></td>
+                            }
                             <td>@product.Sku</td><td><a href="@($"/products/new?productId={product.Id}")">@product.Name</a></td>
                             <td>@(product.CategoryName ?? T("Առանց կատեգորիայի"))</td>
                             <td>@UnitLabel(product.UnitCode, product.UnitName)</td><td>@product.Stock.ToString("0.###")</td>
