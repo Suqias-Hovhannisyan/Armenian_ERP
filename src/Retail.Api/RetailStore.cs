@@ -349,14 +349,21 @@ internal sealed partial class RetailStore(string connectionString)
         return movement;
     }
 
-    public Task<string> ReturnAsync(Guid saleId, ReturnRequest request, CancellationToken token)
+    public Task<string> ReturnAsync(Guid saleId, ReturnRequest request, CancellationToken token, Guid? orderId = null)
     {
         ValidateQuantity(request.Quantity);
         var codes = MarkingLedger.Parse(request.MarkingCodes);
-        return ExecuteWriteAsync(request.RequestId,
-            MarkingLedger.Fingerprint(new { Operation = "return", SaleId = saleId, Quantity = FormatQuantity(request.Quantity) }, codes),
+        object input = MarkingLedger.Fingerprint(new { Operation = "return", SaleId = saleId, Quantity = FormatQuantity(request.Quantity) }, codes);
+        if (orderId.HasValue) input = new { OrderId = orderId.Value, Return = input };
+        return ExecuteWriteAsync(request.RequestId, input,
             async (connection, transaction) =>
             {
+                if (orderId is Guid expected)
+                {
+                    using var check = new SqlCommand("SELECT COALESCE((SELECT ReceiptId FROM dbo.PosReceiptLines WHERE SaleId=@line), @line)", connection, transaction);
+                    AddId(check, "@line", saleId);
+                    if (!Equals(await check.ExecuteScalarAsync(token), expected)) throw RetailException.Missing("Order line not found.");
+                }
                 var sale = await GetSaleAsync(connection, transaction, saleId, token);
                 var returnedQuantity = sale.ReturnedQuantity + request.Quantity;
                 if (returnedQuantity > sale.Quantity)

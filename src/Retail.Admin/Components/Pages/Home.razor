@@ -13,6 +13,20 @@
         <p class="notice success" role="status">@message</p>
     }
 
+    @if (Section == "catalogSettings")
+    {
+        <section class="card"><table>
+            <thead><tr><th>@T("Դաշտ")</th><th>@T("Խմբավորել ըստ")</th><th>@T("Դասավորել ըստ")</th></tr></thead>
+            <tbody>
+                @foreach (var f in viewFields)
+                {
+                    <tr><th scope="row">@FieldLabel(f.Key)</th>
+                        <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="f.CanGroup" aria-label="@(T("Խմբավորել ըստ") + " " + FieldLabel(f.Key))" /></td>
+                        <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="f.CanSort" aria-label="@(T("Դասավորել ըստ") + " " + FieldLabel(f.Key))" /></td></tr>
+                }
+            </tbody>
+        </table><button disabled="@(busy || viewFields.Length == 0)" @onclick="SaveViewFieldsAsync">@T("Պահպանել")</button></section>
+    }
     @if (Section is "products" or "warehouse")
     {
         <section class="card" id="catalog">
@@ -53,6 +67,29 @@
                     p.Sku.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
                 <label for="catalog-search">@T("Որոնել ըստ անվանման կամ կոդի")</label>
                 <input id="catalog-search" type="search" @bind="searchText" @bind:event="oninput" />
+                @if (Section == "products")
+                {
+                    <div class="catalog-selection">
+                        @if (viewFields.Any(f => f.CanGroup))
+                        {
+                            <label for="catalog-group">@T("Խմբավորել ըստ")</label>
+                            <select id="catalog-group" @bind="groupKey"><option value="">@T("Առանց խմբավորման")</option>
+                                @foreach (var f in viewFields.Where(f => f.CanGroup)) { <option value="@f.Key">@FieldLabel(f.Key)</option> }
+                            </select>
+                        }
+                        @if (viewFields.Any(f => f.CanSort))
+                        {
+                            <label for="catalog-sort">@T("Դասավորել ըստ")</label>
+                            <select id="catalog-sort" @bind="sortKey"><option value="">@T("Լռելյայն")</option>
+                                @foreach (var f in viewFields.Where(f => f.CanSort)) { <option value="@f.Key">@FieldLabel(f.Key)</option> }
+                            </select>
+                            @if (sortKey.Length > 0)
+                            {
+                                <button class="secondary" @onclick="() => descending = !descending">@(descending ? T("Նվազման կարգով") : T("Աճման կարգով"))</button>
+                            }
+                        }
+                    </div>
+                }
                 @if (Section == "products" && selectedIds.Count > 0)
                 {
                     <div class="catalog-selection">
@@ -91,7 +128,13 @@
                     {
                         <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 10 : 9)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
                     }
-                    @foreach (var product in matches)
+                    @foreach (var group in GroupProducts(matches))
+                    {
+                        @if (groupKey.Length > 0)
+                        {
+                            <tr><th scope="rowgroup" colspan="@(CanManageStock ? 10 : 9)">@FieldLabel(groupKey) · @(group.Key is bool b ? (b ? T("Այո") : T("Ոչ")) : group.Key?.ToString() ?? "—") (@group.Count())</th></tr>
+                        }
+                    @foreach (var product in group)
                     {
                         <tr @key="product.Id" class="@(selectedIds.Contains(product.Id) ? "catalog-selected" : null)">
                             @if (Section == "products")
@@ -120,6 +163,7 @@
                                     <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(ProductPath, product.Id, product.Name)">@T("Ջնջել")</button></td>
                             }
                         </tr>
+                    }
                     }
                     </tbody>
                 </table></div>
@@ -288,16 +332,15 @@
             </form>
         </section>
     }
-    @if (Section == "returns")
+    @if (Section == "returnLine")
     {
         <section class="card" id="returns" tabindex="-1">
             <h2>@T("Վերադարձ")</h2>
-            <a href="/sales">@T("Գտնել վաճառքի տողի ID-ն")</a>
+            <a href="/returns">@T("Վերադարձներ")</a>
             <form @onsubmit="PostReturnAsync" @onsubmit:preventDefault>
-                <label for="sale-id">@T("Վաճառքի տողի ID")</label>
-                <input id="sale-id" @bind="saleId" @bind:after="ClearReturnScans" required />
+                <p>@T("Վերադարձի ենթակա քանակ") · @Remaining.ToString("0.###")</p>
                 <label for="return-quantity">@T("Վերադարձի քանակ")</label>
-                <input id="return-quantity" type="number" step="0.001" min="0.001" @bind="returnQuantity" required />
+                <input id="return-quantity" type="number" step="0.001" min="0.001" max="@Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" @bind="returnQuantity" required />
                 <label for="return-codes">@T("Վերադարձվող միավորների Data Matrix կոդեր")</label>
                 <small>@T("Դրոշմավորված ապրանքի համար սկանավորիր կոդերը՝ յուրաքանչյուրն առանձին տողում։")</small>
                 <textarea id="return-codes" class="marking-scans" rows="3" @bind="returnCodes" spellcheck="false" disabled="@busy"></textarea>

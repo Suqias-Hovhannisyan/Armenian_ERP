@@ -18,7 +18,7 @@
                     @foreach (var order in result.Orders)
                     {
                         <tr>
-                            <td><details>
+                            <td><details open="@(ReturnOrder == order.Id)">
                                 <summary>@order.Id</summary>
                                 <ul>
                                     @foreach (var line in order.Lines)
@@ -26,6 +26,17 @@
                                         <li><strong>@line.Name</strong> (@line.Sku) · @line.Quantity.ToString("0.###") × @line.UnitPriceAmd ֏ = @line.TotalAmd ֏
                                             @if (line.ReturnedQuantity > 0) { <span> · @T("Վերադարձված՝ {0:0.###}", line.ReturnedQuantity)</span> }
                                             <div>@T("Վաճառքի տողի ID") <code>@line.SaleId</code></div>
+                                            @if (line.ReturnedQuantity < line.Quantity)
+                                            {
+                                                @if (ReturnOrder == order.Id && ReturnLine == line.SaleId)
+                                                {
+                                                    <Home Section="returnLine" SessionId="@SessionId" ReturnOrderId="@order.Id" ReturnLineId="@line.SaleId" Remaining="@(line.Quantity - line.ReturnedQuantity)" />
+                                                }
+                                                else
+                                                {
+                                                    <a href="@($"/sales?page={PageNumber}&returnOrder={order.Id}&returnLine={line.SaleId}")">@T("Գրանցել վերադարձը")</a>
+                                                }
+                                            }
                                         </li>
                                     }
                                 </ul>
@@ -49,6 +60,8 @@
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [SupplyParameterFromQuery(Name = "page")] public string? Page { get; set; }
+    [SupplyParameterFromQuery] public Guid? ReturnOrder { get; set; }
+    [SupplyParameterFromQuery] public Guid? ReturnLine { get; set; }
     private int PageNumber => int.TryParse(Page, out var value) && value > 0 ? value : 1;
     private HistoryPage? result;
     private sealed record HistoryPage(Order[] Orders, bool HasMore);

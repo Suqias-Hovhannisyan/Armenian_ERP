@@ -68,7 +68,10 @@ public partial class Home
     private long price = 1;
     private string selectedProduct = "";
     private decimal quantity = 1;
-    private string saleId = "";
+    [Parameter] public Guid ReturnOrderId { get; set; }
+    [Parameter] public Guid ReturnLineId { get; set; }
+    [Parameter] public decimal Remaining { get; set; }
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
     private decimal returnQuantity = 1;
     private string scanBarcode = "";
     private bool requiresMarking;
@@ -76,11 +79,19 @@ public partial class Home
     private string returnCodes = "";
     private readonly Dictionary<object, Guid> pendingRequests = new();
 
-    protected override Task OnInitializedAsync() => Section == "returns" || (!CanManageStock && Section is ("new" or "categories" or "units"))
-        ? Task.CompletedTask : RefreshAsync();
+    protected override Task OnInitializedAsync()
+    {
+        if (Section == "returnLine")
+        {
+            returnQuantity = Math.Min(1m, Remaining);
+            return Task.CompletedTask;
+        }
+        return !CanManageStock && Section is ("new" or "categories" or "units") ? Task.CompletedTask : RefreshAsync();
+    }
 
     private Task RefreshAsync() => RunAsync(async () =>
     {
+        if (Section is "products" or "catalogSettings") await LoadViewFieldsAsync();
         if (CanManageStock && Section is ("new" or "products" or "discounts"))
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
@@ -293,7 +304,7 @@ public partial class Home
     });
 
     private void ClearMovementScans() => movementCodes = "";
-    private void ClearReturnScans() => returnCodes = "";
+
 
     private static string[] ParseScans(string input) =>
         input.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -317,18 +328,13 @@ public partial class Home
 
     private Task PostReturnAsync() => RunAsync(async () =>
     {
-        if (!Guid.TryParse(saleId, out var id))
-        {
-            error = T("Մուտքագրիր վաճառքի տողի վավեր ID։");
-            return;
-        }
+        if (returnQuantity <= 0 || returnQuantity > Remaining) throw new RetailValidationException(T("Ստուգիր վերադարձի քանակը։"));
 
         var markingCodes = ParseScans(returnCodes);
-        var payload = new { saleId = id, quantity = returnQuantity, returnCodes };
-        var result = await PostAsync<Operation>($"/api/sales/{id}/returns", payload, requestId =>
+        var payload = new { ReturnOrderId, ReturnLineId, quantity = returnQuantity, returnCodes };
+        await PostAsync<Operation>($"/api/sales/orders/{ReturnOrderId}/lines/{ReturnLineId}/returns", payload, requestId =>
             new { requestId, payload.quantity, markingCodes });
-        ClearReturnScans();
-        message = T("Վերադարձը գրանցվել է։ Գումարը՝ {0} ֏։", result.TotalAmd);
+        Navigation.NavigateTo("/returns", forceLoad: true);
     });
 
     private async Task RefreshAfterPostingAsync()

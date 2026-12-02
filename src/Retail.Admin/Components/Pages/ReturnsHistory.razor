@@ -1,0 +1,53 @@
+@inject EditorSessions Sessions
+
+<main id="main-content" class="wrap editor">
+    @if (result is null)
+    {
+        <p role="alert">@T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p>
+    }
+    else if (result.Items.Length == 0)
+    {
+        <p>@T("Այս էջում վերադարձներ չկան։")</p>
+    }
+    else
+    {
+        <div class="card table-scroll"><table>
+            <thead><tr><th>@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th>@T("Պատվերի ID")</th><th>@T("Վաճառքի տողի ID")</th><th>@T("Ապրանք")</th><th>@T("Վերադարձի քանակ")</th><th>@T("Գումար, ֏")</th></tr></thead>
+            <tbody>
+                @foreach (var item in result.Items)
+                {
+                    <tr @key="item.Id"><td>@item.CreatedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("g")</td>
+                        <td><code>@item.OrderId</code></td><td><code>@item.SaleId</code></td>
+                        <td>@item.Name · @item.Sku</td><td>@item.Quantity.ToString("0.###")</td><td>@item.TotalAmd</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    <nav>
+        @if (Number > 1) { <a href="@($"/returns?page={Number - 1}")">@T("Նախորդ էջ")</a> }
+        @if (result?.HasMore == true) { <a href="@($"/returns?page={Number + 1}")">@T("Հաջորդ էջ")</a> }
+        <a href="/sales">@T("Վաճառքների պատմություն")</a>
+    </nav>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "page")] public string? Page { get; set; }
+    private int Number => int.TryParse(Page, out var n) && n > 0 ? n : 1;
+    private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd);
+    private sealed record History(Entry[] Items, bool HasMore);
+    private History? result;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            result = await client.GetFromJsonAsync<History>($"/api/returns?page={Number}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            result = null;
+        }
+    }
+}
