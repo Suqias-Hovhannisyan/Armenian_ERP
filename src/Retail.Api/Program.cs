@@ -44,6 +44,13 @@ app.MapPost("/api/products", async (CreateProductRequest request, RetailStore st
 })
     .WithMetadata(new InventoryManagement());
 
+app.MapPut("/api/products/{id:guid}", async (Guid id, CreateProductRequest request, RetailStore store, HttpContext context, CancellationToken token) =>
+{
+    if (request.Identifiers is not null && context.Items[typeof(RetailRole)] is not RetailRole.Admin)
+        throw new RetailException(403, "Administrator access is required to set product identifiers.");
+    return Results.Content(await store.UpdateProductAsync(id, request, token), "application/json");
+}).WithMetadata(new InventoryManagement());
+
 app.MapPost("/api/products/import", async (RetailStore.ProductImport request, RetailStore store, HttpContext context, CancellationToken token) =>
     Results.Content(await store.ImportProductsAsync(request, context.Items[typeof(RetailRole)] is RetailRole.Admin, token), "application/json"))
     .WithMetadata(new InventoryManagement());

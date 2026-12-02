@@ -44,6 +44,14 @@ def verify(base):
     call("POST", "/api/products", dict(create_marked, identifiers={"atgCode": "123"}), (400,), "Admin")
     new_item = call("POST", "/api/products", create_marked, (201,), "Admin")
     assert (new_item["dataMatrix"], new_item["atgCode"], new_item["gtin"]) == (raw, "0123456789", gtin)
+    edit_path = "/api/products/" + new_item["id"]
+    edit = dict(body, requestId=str(uuid.uuid4()), sku="EDIT-" + suffix, name="Updated", costPriceAmd=72, unitPriceAmd=130)
+    call("PUT", edit_path, edit, (403,), "Cashier")
+    call("PUT", edit_path, dict(edit, identifiers=create_marked["identifiers"]), (403,), "Manager")
+    updated = call("PUT", edit_path, edit)
+    assert (updated["sku"], updated["name"], updated["unitPriceAmd"], updated["costPriceAmd"]) == (edit["sku"], "Updated", 130, 72)
+    assert updated["dataMatrix"] == raw and updated["atgCode"] == "0123456789"
+    assert call("PUT", edit_path, edit) == updated
     call("DELETE", "/api/products/" + new_item["id"], expected=(204,))
     marked = dict(sku="CSV-" + suffix, name="CSV test", unitPriceAmd=120,
                   barcode="00" + suffix, dataMatrix=raw, atgCode="0123456789", requiresMarking=True)

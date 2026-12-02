@@ -13,7 +13,7 @@ public partial class Home
     private CatalogOptions? options;
     private Guid? categoryId;
     private Guid? unitId;
-    private Guid? editing;
+    private bool editLoaded;
     private string categoryName = "", unitCode = "", unitName = "";
 
     private bool busy;
@@ -49,6 +49,23 @@ public partial class Home
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
             options = await client.GetFromJsonAsync<CatalogOptions>("/api/catalog/classifications");
+            if (Section == "new" && ProductId is Guid id)
+            {
+                await LoadProductsAsync();
+                var item = products?.FirstOrDefault(p => p.Id == id) ?? throw new HttpRequestException(null, null, System.Net.HttpStatusCode.NotFound);
+                sku = item.Sku;
+                productName = item.Name;
+                price = (long)item.UnitPriceAmd;
+                costPrice = item.CostPriceAmd;
+                categoryId = item.CategoryId;
+                unitId = item.UnitCode == "UNIT" ? null : item.UnitId;
+                newBarcode = item.Barcode ?? "";
+                newAtg = item.AtgCode ?? "";
+                newGtin = item.Gtin ?? "";
+                newMatrix = item.DataMatrix ?? "";
+                newMarked = item.RequiresMarking;
+                editLoaded = true;
+            }
         }
     });
 
@@ -67,7 +84,6 @@ public partial class Home
         if (path == ProductPath)
         {
             products = products?.Where(p => p.Id != id).ToArray();
-            if (editing == id) editing = null;
         }
         else if (path == CategoryPath && options is not null)
         {
@@ -80,23 +96,6 @@ public partial class Home
             if (unitId == id) unitId = null;
         }
         message = T("«{0}»-ը ջնջված է։", name);
-    });
-
-    private void EditClassification(Product product)
-    {
-        editing = product.Id;
-        categoryId = product.CategoryId;
-        unitId = product.UnitCode == "UNIT" ? null : product.UnitId;
-    }
-
-    private Task SaveClassificationAsync() => RunAsync(async () =>
-    {
-        using var client = await Sessions.CreateClientAsync(SessionId);
-        using var response = await client.PutAsJsonAsync($"/api/products/{editing}/classification", new { categoryId, unitId });
-        await EnsureSuccessAsync(response);
-        editing = null;
-        message = T("Դասակարգումը պահպանվել է։");
-        await RefreshAfterPostingAsync();
     });
 
     private Task AddCategoryAsync() => RunAsync(async () =>
@@ -142,11 +141,21 @@ public partial class Home
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
     }
 
-    private Task CreateProductAsync() => RunAsync(async () =>
+    private Task SaveProductAsync() => RunAsync(async () =>
     {
-        var identifiers = CanSetIdentifiers && (newMarked || new[] { newBarcode, newAtg, newGtin, newMatrix }.Any(v => !string.IsNullOrWhiteSpace(v)))
+        var identifiers = CanSetIdentifiers && (ProductId.HasValue || newMarked || new[] { newBarcode, newAtg, newGtin, newMatrix }.Any(v => !string.IsNullOrWhiteSpace(v)))
             ? new { barcode = newBarcode, gtin = newGtin, atgCode = newAtg, dataMatrix = newMatrix, requiresMarking = newMarked } : null;
         var payload = new { identifiers, costPriceAmd = costPrice, sku = sku.Trim(), name = productName.Trim(), unitPriceAmd = price, categoryId, unitId };
+        if (ProductId is Guid id)
+        {
+            if (!editLoaded) return;
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            using var response = await client.PutAsJsonAsync($"/api/products/{id}", new { requestId = Guid.NewGuid(),
+                payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId, payload.costPriceAmd, payload.identifiers });
+            await EnsureSuccessAsync(response);
+            message = T("Պահպանվել է։");
+            return;
+        }
         var created = await PostAsync<Product>("/api/products", payload, requestId =>
             new { requestId, payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId, payload.costPriceAmd, payload.identifiers });
         createdProductId = created.Id;

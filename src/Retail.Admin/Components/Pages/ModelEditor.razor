@@ -20,7 +20,8 @@
         @if (editor.CanGrant)
         {
             <section class="card catalog-models">
-                <h2>@T("Օգտատիրոջ մոդելներ")</h2>
+                <h2>@T("Ապրանքի ընտրացանկեր")</h2>
+                <p>@T("Օրինակ՝ ստեղծիր «Ապրանքանիշ» ցանկը, ավելացրու ապրանքանիշերը և ցանկը կապիր ապրանքի դաշտին։")</p>
                 <form class="editor-create" @onsubmit="CreateModelAsync" @onsubmit:preventDefault>
                     <div>
                         <label for="model-key">@T("Մոդելի կոդ")</label>
@@ -44,6 +45,7 @@
                     </select>
                     @if (catalogModelKey.Length > 0)
                     {
+                        <a href="#field-key" @onclick="PrepareReferenceField">@T("Այս ցանկից ստեղծել ապրանքի դաշտ")</a>
                         <form class="inline-form" @onsubmit="CreateRecordAsync" @onsubmit:preventDefault>
                             <div>
                                 <label for="record-name">@T("Գրառման անվանում")</label>
@@ -235,6 +237,15 @@
         {
             positions.Add(field.Key, field.Position ?? 0);
         }
+    }
+
+    private void PrepareReferenceField()
+    {
+        var model = catalogModels.Single(m => m.Key == catalogModelKey);
+        fieldKey = model.Key;
+        fieldLabel = model.Label;
+        targetModelKey = model.Key;
+        fieldType = "reference";
     }
 
     private Task CreateFieldAsync() => RunAsync(async () =>

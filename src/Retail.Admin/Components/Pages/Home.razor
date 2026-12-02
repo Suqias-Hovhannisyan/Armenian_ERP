@@ -69,21 +69,10 @@
                             @if (Section == "products") { <td>@product.UnitPriceAmd</td><td>@(product.CostPriceAmd?.ToString() ?? "—")</td> }
                             @if (Section == "products" && CanManageStock)
                             {
-                                <td><button type="button" class="secondary" disabled="@(busy || options is null)" @onclick="() => EditClassification(product)">@T("Խմբագրել")</button>
+                                <td><a href="@($"/products/new?productId={product.Id}")">@T("Խմբագրել")</a>
                                     <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(ProductPath, product.Id, product.Name)">@T("Ջնջել")</button></td>
                             }
                         </tr>
-                        @if (editing == product.Id)
-                        {
-                            <tr><td colspan="8"><form @onsubmit="SaveClassificationAsync" @onsubmit:preventDefault>
-                                <strong>@product.Name</strong>
-                                @ClassificationFields()
-                                <div class="editor-actions">
-                                    <button type="submit" disabled="@busy">@T("Պահպանել")</button>
-                                    <button type="button" class="secondary" disabled="@busy" @onclick="() => editing = null">@T("Չեղարկել")</button>
-                                </div>
-                            </form></td></tr>
-                        }
                     }
                     </tbody>
                 </table></div>
@@ -93,8 +82,8 @@
     @if (Section == "new" && CanManageStock)
     {
         <section class="card" id="new-product" tabindex="-1">
-            <h2>@T("Նոր ապրանք")</h2>
-            <form @onsubmit="CreateProductAsync" @onsubmit:preventDefault>
+            <h2>@(ProductId.HasValue ? T("Խմբագրել ապրանքը") : T("Նոր ապրանք"))</h2>
+            <form @onsubmit="SaveProductAsync" @onsubmit:preventDefault>
                 <label for="sku">@T("Ապրանքի կոդ")</label>
                 <input id="sku" @bind="sku" required />
                 <label for="product-name">@T("Անվանում")</label>
@@ -116,7 +105,7 @@
                     <input id="new-matrix" maxlength="515" @bind="newMatrix" />
                     <label><input type="checkbox" @bind="newMarked" /> @T("Պահանջել յուրաքանչյուր միավորի Data Matrix")</label>
                 }
-                <button disabled="@(busy || options is null)">@T("Ավելացնել")</button>
+                <button disabled="@(busy || options is null || (ProductId.HasValue && !editLoaded))">@(ProductId.HasValue ? T("Պահպանել") : T("Ավելացնել"))</button>
             </form>
         </section>
         @if (options is null && !busy)
@@ -126,7 +115,7 @@
     }
     @if (Section == "new")
     {
-        <ProductForm @key="FormProductId" ProductId="@FormProductId" SessionId="@SessionId" CanSetIdentifiers="@CanSetIdentifiers" />
+        <ProductForm @key="FormProductId" ProductId="@FormProductId" SessionId="@SessionId" CanSetIdentifiers="@CanSetIdentifiers" EditingCore="@(ProductId.HasValue && CanManageStock)" />
     }
     @if (Section is "categories" or "units")
     {
