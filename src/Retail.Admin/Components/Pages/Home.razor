@@ -65,6 +65,7 @@
                 var matches = query.Length == 0 ? products : products.Where(p =>
                     p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     p.Sku.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var groups = GroupProducts(matches).ToArray();
                 <label for="catalog-search">@T("Որոնել ըստ անվանման կամ կոդի")</label>
                 <input id="catalog-search" type="search" @bind="searchText" @bind:event="oninput" />
                 @if (Section == "products")
@@ -73,7 +74,7 @@
                         @if (viewFields.Any(f => f.CanGroup))
                         {
                             <label for="catalog-group">@T("Խմբավորել ըստ")</label>
-                            <select id="catalog-group" @bind="groupKey"><option value="">@T("Առանց խմբավորման")</option>
+                            <select id="catalog-group" @bind="groupKey" @bind:after="expandedGroups.Clear"><option value="">@T("Առանց խմբավորման")</option>
                                 @foreach (var f in viewFields.Where(f => f.CanGroup)) { <option value="@f.Key">@FieldLabel(f.Key)</option> }
                             </select>
                         }
@@ -110,13 +111,14 @@
                     <thead><tr>
                         @if (Section == "products")
                         {
-                            var visibleSelected = matches.Count(p => selectedIds.Contains(p.Id));
+                            var visibleRows = groupKey.Length == 0 ? matches : groups.Where(g => expandedGroups.Contains(g.Key)).SelectMany(g => g).ToArray();
+                            var visibleSelected = visibleRows.Count(p => selectedIds.Contains(p.Id));
                             <th scope="col" class="catalog-pick">
-                                <input type="checkbox" class="@(visibleSelected > 0 && visibleSelected < matches.Length ? "part-selected" : null)"
+                                <input type="checkbox" class="@(visibleSelected > 0 && visibleSelected < visibleRows.Length ? "part-selected" : null)"
                                        aria-label="@T("Ընտրել բոլոր տեսանելի ապրանքները")" title="@T("Ընտրել բոլոր տեսանելի ապրանքները")"
-                                       aria-checked="@(visibleSelected == 0 ? "false" : visibleSelected == matches.Length ? "true" : "mixed")"
-                                       disabled="@(busy || matches.Length == 0)" checked="@(matches.Length > 0 && visibleSelected == matches.Length)"
-                                       @onchange="e => SelectProducts(matches, e.Value is true)" />
+                                       aria-checked="@(visibleSelected == 0 ? "false" : visibleSelected == visibleRows.Length ? "true" : "mixed")"
+                                       disabled="@(busy || visibleRows.Length == 0)" checked="@(visibleRows.Length > 0 && visibleSelected == visibleRows.Length)"
+                                       @onchange="e => SelectProducts(visibleRows, e.Value is true)" />
                             </th>
                         }
                         <th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
@@ -128,11 +130,17 @@
                     {
                         <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 10 : 9)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
                     }
-                    @foreach (var group in GroupProducts(matches))
+                    @foreach (var group in groups)
                     {
                         @if (groupKey.Length > 0)
                         {
-                            <tr><th scope="rowgroup" colspan="@(CanManageStock ? 10 : 9)">@FieldLabel(groupKey) · @(group.Key is bool b ? (b ? T("Այո") : T("Ոչ")) : group.Key?.ToString() ?? "—") (@group.Count())</th></tr>
+                            var expanded = expandedGroups.Contains(group.Key);
+                            <tr><th scope="rowgroup" colspan="@(CanManageStock ? 10 : 9)">
+                                <button type="button" class="secondary" aria-expanded="@(expanded ? "true" : "false")" @onclick="() => ToggleGroup(group.Key)">
+                                    <span aria-hidden="true">@(expanded ? "▾" : "▸")</span> @FieldLabel(groupKey) · @(group.Key is bool b ? (b ? T("Այո") : T("Ոչ")) : group.Key?.ToString() ?? "—") (@group.Count())
+                                </button>
+                            </th></tr>
+                            if (!expanded) { continue; }
                         }
                     @foreach (var product in group)
                     {
@@ -351,6 +359,12 @@
 </main>
 
 @code {
+    private readonly HashSet<IComparable?> expandedGroups = [];
+    private void ToggleGroup(IComparable? key)
+    {
+        if (!expandedGroups.Remove(key)) expandedGroups.Add(key);
+    }
+
     private string searchText = "";
 
     private string UnitOfSelectedProduct => products?.FirstOrDefault(p => p.Id.ToString() == selectedProduct) is { } p
