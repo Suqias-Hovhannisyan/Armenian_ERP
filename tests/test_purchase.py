@@ -45,9 +45,9 @@ def verify(base):
         assert current_cost() == 450
         next_line = next(l for l in call("GET", "/api/purchase/orders") if l["number"] == second["number"])
         next_path = "/api/purchase/lines/" + next_line["lineId"] + "/receive"
-        partial = body(productId=product["id"], quantity=3)
+        partial_receipt = body(productId=product["id"], quantity=3)
         for _ in range(2):
-            call("POST", next_path, partial, (201,))
+            call("POST", next_path, partial_receipt, (201,))
             assert current_cost() == 514.285714
         call("POST", next_path, body(productId=product["id"], quantity=2), (409,))
         assert current_cost() == 514.285714
