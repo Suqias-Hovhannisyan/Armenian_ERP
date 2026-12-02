@@ -1,6 +1,6 @@
 namespace Retail.Pos.Windows;
 
-internal sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd)
+internal sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal DiscountPercent = 0)
 {
     public string Label => $"{Name} · {Sku}";
 }

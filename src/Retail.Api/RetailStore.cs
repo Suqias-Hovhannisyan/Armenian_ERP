@@ -15,9 +15,10 @@ internal sealed partial class RetailStore(string connectionString)
 
     internal const string ProductProjection = """
         SELECT p.Id, p.Sku, p.Name, p.UnitPriceAmd, p.Stock,
-               p.CategoryId, c.Name, p.UnitId, u.Name, u.Code, p.Barcode, p.CatalogDataMatrix, p.AtgCode, p.Gtin, p.RequiresMarking, p.CostPriceAmd
+               p.CategoryId, c.Name, p.UnitId, u.Name, u.Code, p.Barcode, p.CatalogDataMatrix, p.AtgCode, p.Gtin, p.RequiresMarking, p.CostPriceAmd, d.Id, d.Name, d.PercentOff
         FROM dbo.Products p
         JOIN dbo.ProductUnits u ON u.Id = p.UnitId
+        LEFT JOIN dbo.SalesDiscounts d ON d.Id = p.DiscountId
         LEFT JOIN dbo.ProductCategories c ON c.Id = p.CategoryId
         """;
 
@@ -56,6 +57,7 @@ internal sealed partial class RetailStore(string connectionString)
             ? productInput : new { Product = productInput, request.CategoryId, UnitId = unitId };
         if (request.CostPriceAmd.HasValue || request.Identifiers is not null)
             input = new { Product = input, request.CostPriceAmd, request.Identifiers };
+        if (request.Discount?.Id is Guid discountId) input = new { Product = input, discountId };
         return ExecuteWriteAsync(request.RequestId, input,
             async (connection, transaction) =>
             {
@@ -74,6 +76,7 @@ internal sealed partial class RetailStore(string connectionString)
         {
             using var cmd = new SqlCommand("""
                 UPDATE dbo.Products SET Sku=@sku,Name=@name,UnitPriceAmd=@price,CostPriceAmd=@cost,
+                    DiscountId=CASE WHEN @setDiscount=1 THEN @discount ELSE DiscountId END,
                     CategoryId=@categoryId,UnitId=@unitId WHERE Id=@id;
                 """, connection, transaction);
             AddId(cmd, "@id", id);
@@ -81,6 +84,8 @@ internal sealed partial class RetailStore(string connectionString)
             cmd.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = name;
             cmd.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
             BindCost(cmd, request.CostPriceAmd);
+            cmd.Parameters.Add("@setDiscount", SqlDbType.Bit).Value = request.Discount is not null;
+            cmd.Parameters.Add("@discount", SqlDbType.UniqueIdentifier).Value = (object?)request.Discount?.Id ?? DBNull.Value;
             ProductClassifications.Bind(cmd, request.CategoryId, request.UnitId ?? ProductClassifications.DefaultUnit);
             try
             {
@@ -202,8 +207,8 @@ internal sealed partial class RetailStore(string connectionString)
     {
         var id = Guid.NewGuid();
         await using var command = new SqlCommand("""
-            INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock, CategoryId, UnitId, CostPriceAmd)
-            SELECT @id, @sku, @name, @price, 0, @categoryId, @unitId, @cost
+            INSERT INTO dbo.Products(Id, Sku, Name, UnitPriceAmd, Stock, CategoryId, UnitId, CostPriceAmd, DiscountId)
+            SELECT @id, @sku, @name, @price, 0, @categoryId, @unitId, @cost, @discount
             WHERE NOT EXISTS (SELECT 1 FROM dbo.Products WHERE Sku = @sku);
             """, connection, transaction);
         AddId(command, "@id", id);
@@ -211,6 +216,7 @@ internal sealed partial class RetailStore(string connectionString)
         command.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = request.Name!.Trim();
         command.Parameters.Add("@price", SqlDbType.BigInt).Value = request.UnitPriceAmd;
         BindCost(command, request.CostPriceAmd);
+        command.Parameters.Add("@discount", SqlDbType.UniqueIdentifier).Value = (object?)request.Discount?.Id ?? DBNull.Value;
         ProductClassifications.Bind(command, request.CategoryId, request.UnitId ?? ProductClassifications.DefaultUnit);
         return await ProductClassifications.ExecuteClassificationWriteAsync(command, token) == 0 ? null : id;
     }
@@ -467,7 +473,9 @@ internal sealed partial class RetailStore(string connectionString)
             reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetString(6),
             reader.GetGuid(7), reader.GetString(8), reader.GetString(9),
             reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11),
-            reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14), reader.IsDBNull(15) ? null : reader.GetDecimal(15));
+            reader.IsDBNull(12) ? null : reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.GetBoolean(14), reader.IsDBNull(15) ? null : reader.GetDecimal(15),
+            reader.IsDBNull(16) ? null : reader.GetGuid(16), reader.IsDBNull(17) ? null : reader.GetString(17),
+            reader.IsDBNull(18) ? 0 : reader.GetDecimal(18));
 
     private static async Task<(Guid ProductId, decimal Quantity, decimal ReturnedQuantity, long UnitPriceAmd, decimal DiscountPercent)> GetSaleAsync(
         SqlConnection connection, SqlTransaction transaction, Guid id, CancellationToken token)

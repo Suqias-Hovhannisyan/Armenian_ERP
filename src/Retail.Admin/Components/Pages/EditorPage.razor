@@ -7,6 +7,7 @@
 @page "/returns"
 @page "/pos"
 @page "/sales"
+@page "/sales/discounts"
 @page "/purchase/orders"
 @page "/purchase/suppliers"
 @page "/settings/purchase"
@@ -177,7 +178,7 @@ else if (Page == "pos")
 }
 else
 {
-    <Home ProductId="@ProductId" CanSetIdentifiers="@(account.Role == "Admin")" Section="@(Page == "editor" ? "new" : Page is "new" or "warehouse" or "returns" or "categories" or "units" ? Page : "products")" SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
+    <Home ProductId="@ProductId" CanSetIdentifiers="@(account.Role == "Admin")" Section="@(Page == "editor" ? "new" : Page is "new" or "warehouse" or "returns" or "categories" or "units" or "discounts" ? Page : "products")" SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
 }
 
 </div>
@@ -194,7 +195,7 @@ else
 
     private string Page => Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
-        "/warehouse/categories" => "categories", "/warehouse/units" => "units",
+        "/sales/discounts" => "discounts", "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
         "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/settings/purchase" => "settings",
         "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", "/admin" => "admin", _ => "products"
@@ -202,7 +203,7 @@ else
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + ((Page is "editor" or "new") && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
     private string Title => Page switch {
-        "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
+        "discounts" => T("Զեղչեր"), "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
         "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),
         "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),

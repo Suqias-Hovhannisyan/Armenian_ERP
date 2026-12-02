@@ -106,6 +106,23 @@ def verify(base):
         call("DELETE", path, expected=(409,))
 
     plain_path = f"/api/products/{plain['id']}"
+    discounts = catalog + "/discounts"
+    discount_input = {"name": "Retail " + suffix, "percent": 12.5}
+    call("POST", discounts, discount_input, (403,), "Cashier")
+    call("POST", discounts, dict(discount_input, percent=101), (400,))
+    discount = call("POST", discounts, discount_input, (201,))
+    discount_path = discounts + "/" + discount["id"]
+    assigned = {"id": discount["id"]}
+    call("PUT", plain_path + "/discount", assigned, (403,), "Cashier")
+    call("PUT", plain_path + "/discount", assigned, (204,))
+    assert product(plain["id"])["discountPercent"] == 12.5
+    call("PUT", discount_path, dict(discount_input, percent=15))
+    assert product(plain["id"])["discountPercent"] == 15
+    call("DELETE", discount_path, expected=(409,))
+    call("PUT", plain_path + "/discount", {"id": None}, (204,))
+    assert product(plain["id"])["discountPercent"] == 0
+    call("DELETE", discount_path, expected=(204,))
+
     removable_category = call("POST", catalog + "/categories", {"name": "Remove " + suffix}, (201,))
     removable_unit = call("POST", catalog + "/units", {"name": "Remove " + suffix, "code": "D" + suffix}, (201,))
     for path in (plain_path, catalog + "/categories/" + removable_category["id"], catalog + "/units/" + removable_unit["id"]):

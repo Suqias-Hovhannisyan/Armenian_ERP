@@ -11,6 +11,16 @@ public partial class Home
     [Parameter, EditorRequired] public string Section { get; set; } = "products";
     private Product[]? products;
     private CatalogOptions? options;
+    private const string DiscountsPath = "/api/catalog/discounts";
+    private sealed record Discount(Guid Id, string Name, decimal Percent)
+    {
+        public string Label => $"{Name} ({Percent:0.##}%)";
+    }
+    private Discount[]? discounts;
+    private Guid? discountId, editingDiscount;
+    private string discountName = "";
+    private decimal discountPercent;
+    private int selectionVersion;
     private Guid? categoryId;
     private Guid? unitId;
     private bool editLoaded;
@@ -44,6 +54,11 @@ public partial class Home
 
     private Task RefreshAsync() => RunAsync(async () =>
     {
+        if (CanManageStock && Section is ("new" or "products" or "discounts"))
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            discounts = await client.GetFromJsonAsync<Discount[]>(DiscountsPath) ?? [];
+        }
         if (Section is "products" or "warehouse") await LoadProductsAsync();
         if (CanManageStock && Section is ("new" or "products" or "categories" or "units"))
         {
@@ -57,6 +72,7 @@ public partial class Home
                 productName = item.Name;
                 price = (long)item.UnitPriceAmd;
                 costPrice = item.CostPriceAmd;
+                discountId = item.DiscountId;
                 categoryId = item.CategoryId;
                 unitId = item.UnitCode == "UNIT" ? null : item.UnitId;
                 newBarcode = item.Barcode ?? "";
@@ -85,6 +101,11 @@ public partial class Home
         {
             products = products?.Where(p => p.Id != id).ToArray();
         }
+        else if (path == DiscountsPath)
+        {
+            discounts = discounts?.Where(d => d.Id != id).ToArray();
+            if (editingDiscount == id) EditDiscount(null);
+        }
         else if (path == CategoryPath && options is not null)
         {
             options = options with { Categories = options.Categories.Where(c => c.Id != id).ToArray() };
@@ -96,6 +117,38 @@ public partial class Home
             if (unitId == id) unitId = null;
         }
         message = T("«{0}»-ը ջնջված է։", name);
+    });
+
+    private void EditDiscount(Discount? item)
+    {
+        editingDiscount = item?.Id;
+        discountName = item?.Name ?? "";
+        discountPercent = item?.Percent ?? 0;
+    }
+
+    private Task SaveDiscountAsync() => RunAsync(async () =>
+    {
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        var input = new { name = discountName.Trim(), percent = discountPercent };
+        using var response = editingDiscount is Guid id
+            ? await client.PutAsJsonAsync($"{DiscountsPath}/{id}", input)
+            : await client.PostAsJsonAsync(DiscountsPath, input);
+        await EnsureSuccessAsync(response);
+        var saved = await response.Content.ReadFromJsonAsync<Discount>() ?? throw new System.Text.Json.JsonException();
+        discounts = (discounts ?? []).Where(d => d.Id != saved.Id).Append(saved).OrderBy(d => d.Name).ToArray();
+        EditDiscount(null);
+        message = T("Պահպանվել է։");
+    });
+
+    private Task AssignDiscountAsync(Product item, string? value) => RunAsync(async () =>
+    {
+        selectionVersion++;
+        var selected = discounts?.FirstOrDefault(d => d.Id.ToString() == value);
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PutAsJsonAsync($"{ProductPath}/{item.Id}/discount", new { id = selected?.Id });
+        await EnsureSuccessAsync(response);
+        products![Array.IndexOf(products!, item)] = item with { DiscountId = selected?.Id, DiscountName = selected?.Name, DiscountPercent = selected?.Percent ?? 0 };
+        message = T("Պահպանվել է։");
     });
 
     private Task AddCategoryAsync() => RunAsync(async () =>
@@ -145,23 +198,24 @@ public partial class Home
     {
         var identifiers = CanSetIdentifiers && (ProductId.HasValue || newMarked || new[] { newBarcode, newAtg, newGtin, newMatrix }.Any(v => !string.IsNullOrWhiteSpace(v)))
             ? new { barcode = newBarcode, gtin = newGtin, atgCode = newAtg, dataMatrix = newMatrix, requiresMarking = newMarked } : null;
-        var payload = new { identifiers, costPriceAmd = costPrice, sku = sku.Trim(), name = productName.Trim(), unitPriceAmd = price, categoryId, unitId };
+        var payload = new { identifiers, discount = new { id = discountId }, costPriceAmd = costPrice, sku = sku.Trim(), name = productName.Trim(), unitPriceAmd = price, categoryId, unitId };
         if (ProductId is Guid id)
         {
             if (!editLoaded) return;
             using var client = await Sessions.CreateClientAsync(SessionId);
             using var response = await client.PutAsJsonAsync($"/api/products/{id}", new { requestId = Guid.NewGuid(),
-                payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId, payload.costPriceAmd, payload.identifiers });
+                payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId, payload.costPriceAmd, payload.identifiers, payload.discount });
             await EnsureSuccessAsync(response);
             message = T("Պահպանվել է։");
             return;
         }
         var created = await PostAsync<Product>("/api/products", payload, requestId =>
-            new { requestId, payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId, payload.costPriceAmd, payload.identifiers });
+            new { requestId, payload.sku, payload.name, payload.unitPriceAmd, payload.categoryId, payload.unitId, payload.costPriceAmd, payload.identifiers, payload.discount });
         createdProductId = created.Id;
         newBarcode = newGtin = newAtg = newMatrix = "";
         newMarked = false;
         costPrice = null;
+        discountId = null;
         sku = "";
         productName = "";
         price = 1;
@@ -337,6 +391,6 @@ public partial class Home
     private sealed record CatalogOptions(Category[] Categories, Unit[] Units);
     private sealed record Product(Guid Id, string Sku, string Name, decimal UnitPriceAmd, decimal Stock,
         Guid? CategoryId, string? CategoryName, Guid? UnitId, string? UnitName, string? UnitCode,
-        string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking, decimal? CostPriceAmd);
+        string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking, decimal? CostPriceAmd, Guid? DiscountId = null, string? DiscountName = null, decimal DiscountPercent = 0);
     private sealed record Operation(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, decimal? TotalAmd);
 }
