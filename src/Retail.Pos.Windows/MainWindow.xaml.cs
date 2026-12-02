@@ -172,10 +172,25 @@ public partial class MainWindow : Window
         if (existing is null && items.Count >= 500)
             throw new InvalidOperationException("Մեկ կտրոնում թույլատրվում է մինչև 500 տարբեր ապրանք։");
         string[] codes = existing?.Codes ?? [];
-        var updated = new CartItem(product, oldQty + count, mark is null ? codes : [.. codes, mark]);
+        var updated = new CartItem(product, oldQty + count, mark is null ? codes : [.. codes, mark], existing?.DiscountPercent ?? 0);
         if (existing is null) items.Add(updated);
         else items[items.IndexOf(existing)] = updated;
         StatusText.Text = $"Ավելացվել է՝ {product.Name}։";
+        UpdateCart();
+    }
+
+    private void OnDiscount(object sender, RoutedEventArgs e)
+    {
+        if (busy || pending is not null) return;
+        if (Lines.SelectedItem is not CartItem item) { StatusText.Text = "Ընտրիր զամբյուղի տողը։"; return; }
+        if ((!decimal.TryParse(DiscountInput.Text, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var value)
+            && !decimal.TryParse(DiscountInput.Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value))
+            || value is < 0 or > 100 || decimal.Round(value, 2) != value)
+        {
+            StatusText.Text = "Մուտքագրիր 0–100 տոկոս՝ առավելագույնը երկու տասնորդական նիշով։";
+            return;
+        }
+        items[items.IndexOf(item)] = item with { DiscountPercent = value };
         UpdateCart();
     }
 
@@ -224,7 +239,7 @@ public partial class MainWindow : Window
         CartTotal.Text = $"Ընդամենը՝ {items.Sum(item => item.Total):0} ֏";
         CheckoutButton.Content = pending is null ? "Գրանցել վաճառքը" : "Կրկին հաստատել";
         CheckoutButton.IsEnabled = items.Count > 0;
-        ScanItem.IsEnabled = Scanner.IsEnabled = ManualEntry.IsEnabled = RemoveItem.IsEnabled = pending is null;
+        ScanItem.IsEnabled = Scanner.IsEnabled = ManualEntry.IsEnabled = RemoveItem.IsEnabled = DiscountControls.IsEnabled = pending is null;
     }
 
     private async Task Run(Func<Task> work)

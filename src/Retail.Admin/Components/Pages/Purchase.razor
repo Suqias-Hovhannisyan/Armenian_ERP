@@ -39,11 +39,12 @@
                         </label>
                         <label>@T("Քանակ") (@unit) <input type="number" min=".001" max="1000000" step=".001" @bind="row.Quantity" @bind:event="oninput" required /></label>
                         <label>@T("Միավորի գին") (֏ / @unit) <input type="number" min="0" max="1000000000" step="1" @bind="row.UnitPriceAmd" @bind:event="oninput" required /></label>
-                        <output>@T("Տողի գումար") · @Total(row.Quantity, row.UnitPriceAmd) ֏</output>
+                        <label>@T("Զեղչ, %") <input type="number" min="0" max="100" step="0.01" @bind="row.DiscountPercent" @bind:event="oninput" required /></label>
+                        <output>@T("Տողի գումար") · @Total(row.Quantity, row.UnitPriceAmd, row.DiscountPercent) ֏</output>
                         @if (draft.Count > 1) { <button type="button" class="secondary" disabled="@busy" @onclick="() => draft.Remove(row)">@T("Ջնջել")</button> }
                     </fieldset>
                 }
-                <p><strong>@T("Պատվերի գումար") · @draft.Sum(r => Total(r.Quantity, r.UnitPriceAmd)) ֏</strong></p>
+                <p><strong>@T("Պատվերի գումար") · @draft.Sum(r => Total(r.Quantity, r.UnitPriceAmd, r.DiscountPercent)) ֏</strong></p>
                 <button type="button" class="secondary" disabled="@busy" @onclick="() => draft.Add(new())">@T("Ավելացնել տող")</button>
                 <button disabled="@(busy || suppliers.Length == 0 || products.Length == 0)">@T("Հաստատել պատվերը")</button>
             </form>
@@ -52,11 +53,11 @@
         {
             <section class="card" @key="group.Key">
                 <h2>PO-@group.Key · @group.First().Supplier</h2>
-                <p>@T("Պատվերի գումար") · @group.Sum(l => Total(l.Quantity, l.UnitPriceAmd)) ֏</p>
+                <p>@T("Պատվերի գումար") · @group.Sum(l => Total(l.Quantity, l.UnitPriceAmd, l.DiscountPercent)) ֏</p>
                 @foreach (var line in group)
                 {
                     <div @key="line.LineId">
-                        <strong>@line.Product</strong> · @line.Quantity @UnitLabel(line.UnitCode, line.UnitName) × @line.UnitPriceAmd ֏ / @UnitLabel(line.UnitCode, line.UnitName) = @Total(line.Quantity, line.UnitPriceAmd) ֏ · @T("Ստացված քանակ") @line.Received / @line.Quantity
+                        <strong>@line.Product</strong> · @line.Quantity @UnitLabel(line.UnitCode, line.UnitName) × @line.UnitPriceAmd ֏ / @UnitLabel(line.UnitCode, line.UnitName) · @T("Զեղչ, %") @line.DiscountPercent · @T("Տողի գումար") @Total(line.Quantity, line.UnitPriceAmd, line.DiscountPercent) ֏ · @T("Ստացված քանակ") @line.Received / @line.Quantity
                         @if (line.Quantity > line.Received)
                         {
                             <button type="button" class="secondary" disabled="@busy" @onclick="() => SelectLine(line)">@T("Ապրանքի մուտք")</button>
@@ -84,11 +85,12 @@
     [Parameter] public bool SuppliersOnly { get; set; }
     private sealed record Supplier(Guid Id, string Name);
     private sealed record Product(Guid Id, string Name, string Sku, long? CostPriceAmd, string UnitName, string UnitCode);
-    private sealed record Line(long Number, Guid LineId, string Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode);
+    private sealed record Line(long Number, Guid LineId, string Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode, decimal DiscountPercent);
     private sealed class DraftLine
     {
         public Guid? ProductId { get; set; }
         public decimal Quantity { get; set; } = 1;
+        public decimal DiscountPercent { get; set; }
         public long UnitPriceAmd { get; set; }
     }
 
@@ -115,8 +117,8 @@
     {
         "UNIT" => T("Հատ"), "KG" => T("Կիլոգրամ"), "L" => T("Լիտր"), _ => name ?? T("Չափման միավոր")
     };
-    private static decimal Total(decimal quantity, long price) =>
-        quantity is >= 0 and <= 1000000 && price is >= 0 and <= 1000000000 ? quantity * price : 0;
+    private static decimal Total(decimal quantity, long price, decimal discount) =>
+        quantity is >= 0 and <= 1000000 && price is >= 0 and <= 1000000000 && discount is >= 0 and <= 100 ? quantity * price * (1 - discount / 100m) : 0;
     private void DefaultPrice(DraftLine row) => row.UnitPriceAmd = products.FirstOrDefault(p => p.Id == row.ProductId)?.CostPriceAmd ?? 0;
     private void SelectLine(Line line) { active = line.LineId; receiveQty = line.Quantity - line.Received; codes = ""; }
     private Task AddSupplier() => Write("/api/purchase/suppliers", new { name }, () => name = "");

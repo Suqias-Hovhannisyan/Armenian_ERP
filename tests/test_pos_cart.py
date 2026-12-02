@@ -89,6 +89,14 @@ def verify(base):
     refund(ordinary_sale, request_body(quantity=0.5), 201)
     refund(marked_sale, request_body(quantity=1, markingCodes=[second]), 201)
     assert order_status() == "Returned"
+    discounted = request_body(lines=[dict(plain_line, discountPercent=12.5)])
+    sell(request_body(lines=[dict(plain_line, discountPercent=100.01)]), 400)
+    net = sell(discounted)
+    assert net["totalAmd"] == 198 and sell(discounted) == net
+    sell(dict(discounted, lines=[dict(plain_line, discountPercent=10)]), 409)
+    first_part = refund(net["lines"][0], request_body(quantity=1), 201)
+    last_part = refund(net["lines"][0], request_body(quantity=0.5), 201)
+    assert first_part["totalAmd"] + last_part["totalAmd"] == 198
     print("PASS: mixed receipt (1,127 AMD), independent stock and returns, atomic rejection, concurrent retry.")
 
 

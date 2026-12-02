@@ -5,9 +5,9 @@ internal sealed record Product(Guid Id, string Sku, string Name, long UnitPriceA
     public string Label => $"{Name} · {Sku}";
 }
 internal sealed record Identifiers(string? Gtin, bool RequiresMarking);
-internal sealed record CartItem(Product Product, decimal Quantity, string[] Codes)
+internal sealed record CartItem(Product Product, decimal Quantity, string[] Codes, decimal DiscountPercent = 0)
 {
-    public decimal Total => decimal.Round(Product.UnitPriceAmd * Quantity, 0, MidpointRounding.AwayFromZero);
+    public decimal Total => decimal.Round(Product.UnitPriceAmd * Quantity * (1 - DiscountPercent / 100m), 0, MidpointRounding.AwayFromZero);
 }
 internal sealed record Checkout(Guid RequestId, CartItem[] Items);
 internal sealed record SaleReceipt(Guid Id, long TotalAmd, ReceiptLine[] Lines);

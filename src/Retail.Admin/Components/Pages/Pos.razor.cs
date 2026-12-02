@@ -115,10 +115,22 @@ public partial class Pos
         var combined = (existing?.Quantity ?? 0) + count;
         if (combined > 1_000_000m)
             throw new PosError(T("Մեկ ապրանքի առավելագույն քանակը 1 000 000 է։"));
-        var line = new CartLine(product, combined, [.. existing?.Codes ?? [], .. marks]);
+        var line = new CartLine(product, combined, [.. existing?.Codes ?? [], .. marks], existing?.DiscountPercent ?? 0);
         if (index < 0) cart.Add(line);
         else cart[index] = line;
         notice = T("«{0}» ապրանքն ավելացվել է զամբյուղում։", product.Name);
+    }
+
+    private void SetDiscount(CartLine line, decimal value)
+    {
+        if (Locked) return;
+        if (value is < 0 or > 100 || decimal.Round(value, 2) != value)
+        {
+            error = T("Մուտքագրիր 0–100 տոկոս՝ առավելագույնը երկու տասնորդական նիշով։");
+            return;
+        }
+        cart[cart.IndexOf(line)] = line with { DiscountPercent = value };
+        error = null;
     }
 
     private void Remove(CartLine line)
@@ -136,7 +148,7 @@ public partial class Pos
         var body = new
         {
             requestId = pendingId.Value,
-            lines = cart.Select(line => new { productId = line.Product.Id, line.Quantity, markingCodes = line.Codes })
+            lines = cart.Select(line => new { productId = line.Product.Id, line.Quantity, line.DiscountPercent, markingCodes = line.Codes })
         };
         using var response = await client.PostAsJsonAsync("/api/sales/cart", body);
         if (!response.IsSuccessStatusCode)
@@ -184,9 +196,9 @@ public partial class Pos
     private sealed class PosError(string message) : Exception(message);
     private sealed record Product(Guid Id, string Name, string Sku, long UnitPriceAmd, string? UnitCode = null);
     private sealed record Profile(bool RequiresMarking, string? Gtin);
-    private sealed record CartLine(Product Product, decimal Quantity, string[] Codes)
+    private sealed record CartLine(Product Product, decimal Quantity, string[] Codes, decimal DiscountPercent = 0)
     {
-        public decimal Total => decimal.Round(Quantity * Product.UnitPriceAmd, 0, MidpointRounding.AwayFromZero);
+        public decimal Total => decimal.Round(Quantity * Product.UnitPriceAmd * (1 - DiscountPercent / 100m), 0, MidpointRounding.AwayFromZero);
     }
     private sealed record Receipt(Guid Id, long TotalAmd, ReceiptLine[] Lines);
     private sealed record ReceiptLine(Guid Id, Guid ProductId, decimal Quantity, long TotalAmd);
