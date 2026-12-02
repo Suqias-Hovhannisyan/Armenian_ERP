@@ -69,7 +69,8 @@
                             @if (Section == "products") { <td>@product.UnitPriceAmd</td><td>@(product.CostPriceAmd?.ToString() ?? "—")</td> }
                             @if (Section == "products" && CanManageStock)
                             {
-                                <td><a href="@($"/products/new?productId={product.Id}")">@T("Խմբագրել")</a>
+                                        <td>
+                                            <button type="button" class="secondary"> <a style="text-decoration: none;" href="@($"/products/new?productId={product.Id}")">@T("Խմբագրել")</a></button>
                                     <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(ProductPath, product.Id, product.Name)">@T("Ջնջել")</button></td>
                             }
                         </tr>
