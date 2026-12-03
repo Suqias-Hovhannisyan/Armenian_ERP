@@ -39,7 +39,7 @@ internal sealed class RetailOperationalHandler(IHttpContextAccessor httpContextA
     {
         var http = httpContextAccessor.HttpContext;
         if (http is null || !http.Request.Path.StartsWithSegments("/api")
-            || http.GetEndpoint()?.Metadata.GetMetadata<IdentityEndpoint>() is not null)
+            || http.GetEndpoint()?.Metadata.GetMetadata<IdentityEndpoint>() is not null\n            || http.GetEndpoint()?.Metadata.GetMetadata<SessionInfo>() is not null)
         {
             context.Succeed(requirement);
             return Task.CompletedTask;
