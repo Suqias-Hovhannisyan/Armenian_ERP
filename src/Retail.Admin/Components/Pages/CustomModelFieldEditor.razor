@@ -26,8 +26,8 @@
         <div><label><input type="checkbox" @bind="showInForm" disabled="@busy" /> @T("Ցուցադրել ձևում")</label></div>
         <button type="submit" disabled="@(busy || !loaded)">@T("Ավելացնել դաշտ")</button>
     </form>
-    <div class="table-scroll"><PrintableTable Title="@(Model.Label + " · " + T("Մոդելի դաշտեր"))"><table>
-            <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Անվանում")</th><th scope="col">@T("Տեսակ")</th><th scope="col">@T("Ձևում")</th></tr></thead>
+    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="model-fields" Title="@(Model.Label + " · " + T("Մոդելի դաշտեր"))"><table>
+            <thead><tr><th scope="col" data-print-field="Key">@T("Կոդ")</th><th scope="col" data-print-field="Label">@T("Անվանում")</th><th scope="col" data-print-field="Type">@T("Տեսակ")</th><th scope="col" data-print-field="Position">@T("Ձևում")</th></tr></thead>
             <tbody>
                 <tr><th scope="row"><code>id</code></th><td>ID</td><td>GUID</td><td>—</td></tr>
                 <tr><th scope="row"><code>name</code></th><td>@T("Անվանում")</td><td>@T("Տեքստ")</td><td>@T("Պարտադիր")</td></tr>

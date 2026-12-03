@@ -18,8 +18,8 @@
         @if (rows is not null)
         {
             <p>@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)</p>
-            <div class="table-scroll"><PrintableTable Title="@T("Աշխատակիցների վաճառքներ")" Subtitle="@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)"><table>
-                <thead><tr><th>@T("Աշխատակից")</th><th>@T("Կտրոնների քանակ")</th><th>@T("Վաճառքներ")</th><th>@T("Վերադարձներ")</th><th>@T("Մաքուր վաճառք")</th></tr></thead>
+            <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="employee-sales" Title="@T("Աշխատակիցների վաճառքներ")" Subtitle="@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)"><table>
+                <thead><tr><th data-print-field="Employee">@T("Աշխատակից")</th><th data-print-field="ReceiptCount">@T("Կտրոնների քանակ")</th><th data-print-field="SalesAmd">@T("Վաճառքներ")</th><th data-print-field="ReturnsAmd">@T("Վերադարձներ")</th><th data-print-field="NetAmd">@T("Մաքուր վաճառք")</th></tr></thead>
                 <tbody>
                 @foreach (var row in rows)
                 {

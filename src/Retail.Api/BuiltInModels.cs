@@ -30,6 +30,29 @@ internal static class BuiltInModels
             ["Id", "UserName", "Email", "EmailConfirmed", "PhoneNumber", "PhoneNumberConfirmed", "Role", "LockoutEnd", "LockoutEnabled"])
     ];
 
+    internal static async Task<PrintModel[]> DescribePrintModelsAsync(SqlConnection connection, CancellationToken token)
+    {
+        using var command = new SqlCommand("""
+            SELECT t.name, c.name
+            FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id
+            WHERE t.schema_id=SCHEMA_ID('dbo')
+            ORDER BY t.name, c.column_id;
+            """, connection);
+        var columns = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        using var reader = await command.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token))
+        {
+            var table = reader.GetString(0);
+            if (!columns.TryGetValue(table, out var fields)) columns[table] = fields = [];
+            fields.Add(reader.GetString(1));
+        }
+        return Definitions.Where(definition => columns.ContainsKey(definition.Table)).Select(definition =>
+            new PrintModel(definition.Model.Key, definition.Model.Label,
+                columns[definition.Table].Where(field => definition.VisibleFields is null ||
+                    definition.VisibleFields.Contains(field, StringComparer.Ordinal))
+                    .Select(field => new PrintField(field, field)).ToArray())).ToArray();
+    }
+
     internal static void MapBuiltInModels(this WebApplication app, string connectionString)
     {
         var group = app.MapGroup("/api/model-editor/built-in-models").WithMetadata(new AdminOnly());

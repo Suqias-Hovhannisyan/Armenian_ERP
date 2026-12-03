@@ -97,7 +97,7 @@
                     </div>
                 }
                 <PagedList Items="@(catalogRows)" ModelKey="@(Section == "warehouse" ? "warehouse" : null)" SessionId="@SessionId" Context="pageRows" @key="(query, groupKey, sortKey, descending)">
-                    <div class="table-scroll"><PrintableTable Title="@(Section == "warehouse" ? T("Պահեստի մնացորդներ") : T("Ապրանքացանկ"))"><table>
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@(Section == "warehouse" ? "warehouse" : "products")" Title="@(Section == "warehouse" ? T("Պահեստի մնացորդներ") : T("Ապրանքացանկ"))"><table>
                     <thead><tr>
                         @if (Section == "products")
                         {
@@ -111,9 +111,9 @@
                                        @onchange="e => SelectProducts(visibleRows, e.Value is true)" />
                             </th>
                         }
-                        <th scope="col">@T("Կոդ")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Կատեգորիա")</th><th scope="col">@T("Չափման միավոր")</th><th scope="col">@T("Մնացորդ")</th>
-                        @if (Section == "products") { <th scope="col">@T("Վաճառքի գին, ֏")</th><th scope="col">@T("Ինքնարժեք, ֏")</th><th scope="col">@T("Զեղչ")</th> }
-                        @if (Section == "products" && CanManageStock) { <th scope="col">@T("Դասակարգում")</th> }
+                        <th scope="col" data-print-field="Sku">@T("Կոդ")</th><th scope="col" data-print-field="Name">@T("Ապրանք")</th><th scope="col" data-print-field="CategoryId">@T("Կատեգորիա")</th><th scope="col" data-print-field="UnitId">@T("Չափման միավոր")</th><th scope="col" data-print-field="Stock">@T("Մնացորդ")</th>
+                        @if (Section == "products") { <th scope="col" data-print-field="UnitPriceAmd">@T("Վաճառքի գին, ֏")</th><th scope="col" data-print-field="CostPriceAmd">@T("Ինքնարժեք, ֏")</th><th scope="col" data-print-field="DiscountId">@T("Զեղչ")</th> }
+                        @if (Section == "products" && CanManageStock) { <th scope="col" data-print-field="Classification">@T("Դասակարգում")</th> }
                     </tr></thead>
                     <tbody>
                     @if (matches.Length == 0)
@@ -232,7 +232,7 @@
                     }
                 </form>
                 <PagedList Items="@(discounts)" ModelKey="discounts" SessionId="@SessionId" Context="pageRows">
-                    <div class="table-scroll"><PrintableTable Title="@T("Զեղչեր")"><table><thead><tr><th scope="col">@T("Զեղչ")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="discounts" Title="@T("Զեղչեր")"><table><thead><tr><th scope="col" data-print-field="Name">@T("Զեղչ")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
                     @foreach (var d in pageRows)
                 {
                     <tr @key="d.Id"><td>
@@ -266,7 +266,7 @@
                         <button disabled="@busy">@T("Ավելացնել կատեգորիա")</button>
                     </form>
                 <PagedList Items="@(options.Categories)" ModelKey="categories" SessionId="@SessionId" Context="pageRows">
-                    <div class="table-scroll"><PrintableTable Title="@T("Կատեգորիաներ")"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="categories" Title="@T("Կատեգորիաներ")"><table><thead><tr><th scope="col" data-print-field="Name">@T("Անվանում")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
 
                     @foreach (var category in pageRows)
                     {
@@ -290,7 +290,7 @@
                         <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
                     </form>
                 <PagedList Items="@(options.Units)" ModelKey="units" SessionId="@SessionId" Context="pageRows">
-                    <div class="table-scroll"><PrintableTable Title="@T("Չափման միավորներ")"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="units" Title="@T("Չափման միավորներ")"><table><thead><tr><th scope="col" data-print-field="Name">@T("Անվանում")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
 
                     @foreach (var unit in pageRows)
                     {

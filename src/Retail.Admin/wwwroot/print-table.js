@@ -4,8 +4,9 @@
     const controlSelector = "input, select, textarea";
     const omitSelector = "button, script, style, svg, img, iframe, dialog, [hidden], .visually-hidden";
 
-    function printableContent(source) {
+    function printableContent(source, hidden) {
         const copy = source.cloneNode(true);
+        let printableFields = 0;
         const controls = copy.querySelectorAll(controlSelector);
         source.querySelectorAll(controlSelector).forEach((input, index) => {
             let value = "";
@@ -21,15 +22,18 @@
             controls[index].replaceWith(document.createTextNode(value));
         });
 
-        copy.querySelectorAll("table").forEach(table => {
+        const originalTables = source.querySelectorAll("table");
+        copy.querySelectorAll("table").forEach((table, tableIndex) => {
             const headers = Array.from(table.tHead?.rows[0]?.cells ?? []);
             if (headers.length === 0 || headers.some(header => header.colSpan !== 1)) return;
             const omitted = new Set();
             headers.forEach((header, index) => {
-                const originalCheckbox = source.querySelector("table")?.tHead?.rows[0]?.cells[index]
+                const originalCheckbox = originalTables[tableIndex]?.tHead?.rows[0]?.cells[index]
                     ?.querySelector('input[type="checkbox"]');
-                if (header.hasAttribute("data-print-omit-column") || originalCheckbox) omitted.add(index);
+                if (header.hasAttribute("data-print-omit-column") || originalCheckbox || hidden.has(header.dataset.printField)) omitted.add(index);
+                else printableFields++;
             });
+            if (omitted.size === headers.length) { table.remove(); return; }
             if (omitted.size === 0) return;
             Array.from(table.rows).forEach(row => {
                 let column = 0;
@@ -43,6 +47,12 @@
                 });
             });
         });
+
+        copy.querySelectorAll("dl [data-print-field]").forEach(item => {
+            if (hidden.has(item.dataset.printField)) item.remove();
+            else printableFields++;
+        });
+        if (printableFields === 0) return null;
 
         copy.querySelectorAll(omitSelector).forEach(node => node.remove());
         copy.querySelectorAll("details").forEach(details => { details.open = true; });
@@ -59,12 +69,13 @@
         return copy;
     }
 
-    async function openPrint(button, output) {
-        const content = printableContent(output);
+    async function openPrint(output, heading, period, fields) {
+        const content = printableContent(output, new Set(fields));
+        if (!content) return false;
         const wide = Array.from(content.querySelectorAll("table"))
             .some(table => (table.tHead?.rows[0]?.cells.length ?? 0) > 6);
         const frame = document.createElement("iframe");
-        frame.title = button.textContent.trim();
+        frame.title = heading;
         frame.setAttribute("aria-hidden", "true");
         Object.assign(frame.style, { position: "fixed", width: "1px", height: "1px", opacity: "0", pointerEvents: "none", border: "0" });
         document.body.append(frame);
@@ -74,7 +85,7 @@
             const view = frame.contentWindow;
             if (!doc || !view) throw new Error("Print document not available");
             doc.documentElement.lang = document.documentElement.lang;
-            doc.title = button.dataset.printTitle;
+            doc.title = heading;
             const style = doc.createElement("style");
             style.textContent = `
                 @page { size: A4 ${wide ? "landscape" : "portrait"}; margin: 12mm; }
@@ -94,11 +105,11 @@
             doc.head.append(style);
 
             const title = doc.createElement("h1");
-            title.textContent = button.dataset.printTitle;
+            title.textContent = heading;
             doc.body.append(title);
-            if (button.dataset.printSubtitle) {
+            if (period) {
                 const subtitle = doc.createElement("p");
-                subtitle.textContent = button.dataset.printSubtitle;
+                subtitle.textContent = period;
                 doc.body.append(subtitle);
             }
             doc.body.append(doc.importNode(content, true));
@@ -108,29 +119,12 @@
             view.addEventListener("afterprint", () => frame.remove(), { once: true });
             view.focus();
             view.print();
+            return true;
         } catch (error) {
             frame.remove();
             throw error;
         }
     }
 
-    document.addEventListener("click", async event => {
-        const button = event.target.closest?.("button[data-print-table]");
-        if (!button || button.disabled) return;
-        const scope = button.closest(".printable-table");
-        const status = scope?.querySelector("[data-print-status]");
-        const content = scope?.querySelector("[data-print-content]");
-        if (!status || !content) return;
-
-        status.hidden = true;
-        button.disabled = true;
-        try {
-            await openPrint(button, content);
-        } catch {
-            status.textContent = button.dataset.printError;
-            status.hidden = false;
-        } finally {
-            button.disabled = false;
-        }
-    });
+    window.retailPrint = { open: openPrint };
 })();

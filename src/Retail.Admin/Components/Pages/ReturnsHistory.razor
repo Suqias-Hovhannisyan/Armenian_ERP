@@ -13,8 +13,8 @@
     else
     {
         <PagedList Items="@(result.Items)" Context="pageRows" ModelKey="returns" SessionId="@SessionId" AlreadyPaged="true">
-        <div class="card table-scroll"><PrintableTable Title="@T("Վերադարձներ")"><table>
-            <thead><tr><th>@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th>@T("Պատվերի ID")</th><th>@T("Վաճառքի տողի ID")</th><th>@T("Ապրանք")</th><th>@T("Վերադարձի քանակ")</th><th>@T("Գումար, ֏")</th></tr></thead>
+        <div class="card table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="returns" Title="@T("Վերադարձներ")"><table>
+            <thead><tr><th data-print-field="OccurredAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th data-print-field="OrderId">@T("Պատվերի ID")</th><th data-print-field="SaleId">@T("Վաճառքի տողի ID")</th><th data-print-field="ProductId">@T("Ապրանք")</th><th data-print-field="QuantityDelta">@T("Վերադարձի քանակ")</th><th data-print-field="TotalAmd">@T("Գումար, ֏")</th></tr></thead>
             <tbody>
                 @foreach (var item in pageRows)
                 {
