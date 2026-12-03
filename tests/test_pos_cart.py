@@ -15,7 +15,8 @@ def verify(base):
     call = partial(api_request, base)
 
     def product(name, price):
-        body = request_body(sku="POS-" + uuid.uuid4().hex, name=name, unitPriceAmd=price)
+        body = request_body(sku="POS-" + uuid.uuid4().hex, name=name,
+                             unitPriceAmd=price, costPriceAmd=80)
         return call("POST", "/api/products", body, (201,))["id"]
 
     def sell(body, status=201):
@@ -23,6 +24,13 @@ def verify(base):
 
     plain = product("Weighted ordinary item", 151)
     marked = product("Marked item", 450)
+    manager_products = call("GET", "/api/products", role="Manager")
+    cashier_products = call("GET", "/api/products", role="Cashier")
+    manager_plain = next(item for item in manager_products if item["id"] == plain)
+    cashier_plain = next(item for item in cashier_products if item["id"] == plain)
+    assert manager_plain["costPriceAmd"] == 80
+    assert "costPriceAmd" not in cashier_plain
+    assert cashier_plain["unitPriceAmd"] == 151
     marked_gtin = gtin()
     call("PUT", f"/api/products/{marked}/identifiers", {
         "barcode": "POS" + uuid.uuid4().hex, "gtin": marked_gtin,
