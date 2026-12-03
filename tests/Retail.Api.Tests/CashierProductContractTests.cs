@@ -2,10 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
-using Microsoft.Extensions.Configuration;
 using Retail.Contracts;
 using Retail.DbMigrator;
 using Testcontainers.MsSql;
@@ -44,15 +42,12 @@ public sealed class CashierProductContractTests
         }.ConnectionString;
         Assert.Null(MigrationRunner.Run(databaseConnection));
 
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.ConfigureAppConfiguration((_, configuration) =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:Retail"] = databaseConnection,
-                    ["RetailAccess:AdminToken"] = AdminToken,
-                    ["RetailAccess:ManagerToken"] = ManagerToken,
-                    ["RetailAccess:CashierToken"] = CashierToken
-                })));
+        using var environment = new TestEnvironment(
+            ("ConnectionStrings__Retail", databaseConnection),
+            ("RetailAccess__AdminToken", AdminToken),
+            ("RetailAccess__ManagerToken", ManagerToken),
+            ("RetailAccess__CashierToken", CashierToken));
+        using var factory = new WebApplicationFactory<Program>();
         using var client = factory.CreateClient();
 
         using var anonymousResponse = await client.GetAsync("/api/products");
@@ -109,6 +104,26 @@ public sealed class CashierProductContractTests
         using var cashierLookupJson = JsonDocument.Parse(await cashierLookupResponse.Content.ReadAsStringAsync());
         Assert.False(cashierLookupJson.RootElement.TryGetProperty("costPriceAmd", out _));
         Assert.Equal(product.Id, cashierLookupJson.RootElement.GetProperty("id").GetGuid());
+    }
+
+    private sealed class TestEnvironment : IDisposable
+    {
+        private readonly Dictionary<string, string?> previousValues = new();
+
+        public TestEnvironment(params (string Key, string Value)[] values)
+        {
+            foreach (var (key, value) in values)
+            {
+                previousValues[key] = Environment.GetEnvironmentVariable(key);
+                Environment.SetEnvironmentVariable(key, value);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var (key, value) in previousValues)
+                Environment.SetEnvironmentVariable(key, value);
+        }
     }
 
     private static HttpRequestMessage Authorized(HttpMethod method, string path, string token)
