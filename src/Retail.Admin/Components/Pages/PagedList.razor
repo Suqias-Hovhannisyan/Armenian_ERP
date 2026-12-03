@@ -91,22 +91,24 @@ else
             rules = [];
             accessors.Clear();
             definition = ListViews.BuiltIn.FirstOrDefault(view => view.Key == ModelKey);
-            if (ModelKey is not null && ModelKey.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal))
-                definition = ListViews.Custom(ModelKey[ListViews.CustomPrefix.Length..], "");
+            var customModel = ModelKey?.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal) == true;
             ApplySelection();
-            if (definition is not null && SessionId is not null)
+            if ((definition is not null || customModel) && SessionId is not null)
             {
                 var key = ModelKey;
                 var session = SessionId;
                 try
                 {
                     using var client = await Sessions.CreateClientAsync(session);
-                    var loaded = await client.GetFromJsonAsync<ListViewRule[]>($"/api/list-views/{Uri.EscapeDataString(key!)}") ?? [];
-                    if (key != ModelKey || session != SessionId) return;
+                    var path = $"/api/list-views/{Uri.EscapeDataString(key!)}";
+                    var found = customModel ? await client.GetFromJsonAsync<ListViewDefinition>($"{path}/definition") : definition;
+                    var loaded = await client.GetFromJsonAsync<ListViewRule[]>(path) ?? [];
+                    if (key != ModelKey || session != SessionId || found is null) return;
 
+                    definition = found;
                     foreach (var field in definition.Fields)
                     {
-                        var properties = Resolve(field.Key);
+                        var properties = IsCustomValue(field.Key) ? Array.Empty<System.Reflection.PropertyInfo>() : Resolve(field.Key);
                         if (properties is not null) accessors[field.Key] = properties;
                     }
                     rules = loaded.Where(rule => accessors.ContainsKey(rule.Key)).ToArray();
@@ -134,8 +136,22 @@ else
         return typeof(IComparable).IsAssignableFrom(Nullable.GetUnderlyingType(type) ?? type) ? path.ToArray() : null;
     }
 
+    private static bool IsCustomValue(string key) =>
+        typeof(TItem) == typeof(CustomModelEntry) && key.StartsWith(ListViews.CustomValuePrefix, StringComparison.Ordinal);
+
     private IComparable? Read(TItem item, string key)
     {
+        if (item is CustomModelEntry entry && IsCustomValue(key))
+        {
+            var fieldValue = entry.Values.GetValueOrDefault(key[ListViews.CustomValuePrefix.Length..]);
+            return fieldValue.ValueKind switch
+            {
+                System.Text.Json.JsonValueKind.String => fieldValue.GetString(),
+                System.Text.Json.JsonValueKind.Number when fieldValue.TryGetDecimal(out var number) => number,
+                System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => fieldValue.GetBoolean(),
+                _ => null
+            };
+        }
         object? value = item;
         foreach (var property in accessors[key])
         {

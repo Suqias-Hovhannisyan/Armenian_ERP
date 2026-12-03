@@ -24,6 +24,8 @@ public static class ListViews
         new("pos-receipt", "Կտրոնի տողեր", [new("Quantity", "Քանակ"), new("TotalAmd", "Գումար, ֏")]),
     ];
 
-    public static ListViewDefinition Custom(string key, string label) =>
-        new(CustomPrefix + key, label, [new("Name", "Անվանում")]);
+    public const string CustomValuePrefix = "Values.";
+
+    public static ListViewDefinition Custom(string key, string label, IEnumerable<ListViewField>? fields = null) =>
+        new(CustomPrefix + key, label, [new("Name", "Անվանում"), .. (fields ?? [])]);
 }

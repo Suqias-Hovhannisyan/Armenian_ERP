@@ -4,6 +4,7 @@
 
 <main id="main-content" tabindex="-1" class="wrap editor">
     <section class="card">
+        <button type="button" class="secondary" @onclick="RefreshAsync" disabled="@busy">@T("Թարմացնել մոդելներն ու դաշտերը")</button>
         <label for="list-model">@T("Մոդել")</label>
         <select id="list-model" value="@model" @onchange="ChangeModelAsync" disabled="@busy">
             <option value="products">@T("Ապրանքացանկ")</option>
@@ -40,7 +41,6 @@
 
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
-    private sealed record CustomModel(string Key, string Label);
     private sealed class Field
     {
         public string Key { get; init; } = "";
@@ -60,11 +60,15 @@
         T(ListViews.BuiltIn.Concat(customViews).FirstOrDefault(view => view.Key == model)?
             .Fields.FirstOrDefault(field => field.Key == key)?.Label ?? key);
 
-    protected override Task OnInitializedAsync() => RunAsync(async client =>
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    private Task RefreshAsync() => RunAsync(async client =>
     {
+        customViews = await client.GetFromJsonAsync<ListViewDefinition[]>("/api/list-views/models") ?? [];
+        if (model.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal) && !customViews.Any(view => view.Key == model))
+            model = "products";
+        fields = [];
         fields = await client.GetFromJsonAsync<Field[]>(Path) ?? [];
-        var models = await client.GetFromJsonAsync<CustomModel[]>("/api/model-editor/models/") ?? [];
-        customViews = models.Select(item => ListViews.Custom(item.Key, item.Label)).ToArray();
     });
 
     private Task ChangeModelAsync(ChangeEventArgs args) => RunAsync(async client =>

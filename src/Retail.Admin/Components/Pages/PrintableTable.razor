@@ -3,8 +3,12 @@
 @inject EditorSessions Sessions
 
 <div class="printable-table">
-    <button type="button" class="secondary" disabled="@busy" @onclick="PrintAsync">@T("Տպել / PDF")</button>
-    <div @ref="content">@ChildContent</div>
+    <div class="table-toolbar" style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem">
+        <button type="button" class="secondary" disabled="@busy" @onclick="PrintAsync">@T("Տպել / PDF")</button>
+        <retail-columns model="@ModelKey" target="@columnScope" caption="@T("Ցուցակի ընտրություն")"
+                        reset-label="@T("Ցուցադրել բոլոր դաշտերը")"></retail-columns>
+    </div>
+    <div @ref="content" id="@columnScope">@ChildContent</div>
     @if (error is not null) { <p class="notice error" role="alert">@error</p> }
 </div>
 
@@ -14,6 +18,7 @@
     [Parameter, EditorRequired] public string ModelKey { get; set; } = "";
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    private readonly string columnScope = $"list-{Guid.NewGuid():N}";
     private ElementReference content;
     private bool busy;
     private string? error;
