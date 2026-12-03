@@ -56,12 +56,10 @@
                         @if (catalogRecords.Length > 0)
                         {
                             <PagedList Items="@(catalogRecords)" Context="pageRows" @key="catalogModelKey">
-    <PagedList Items="@(editor.Fields)" Context="pageRows">
     <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th></tr></thead><tbody>
     @foreach (var record in pageRows) { <tr @key="record.Id"><td>@record.Name</td></tr> }
     </tbody></table></div>
-</PagedList>
-</PagedList>
+                            </PagedList>
                         }
                     }
                 }
@@ -127,6 +125,7 @@
             }
             else
             {
+                <PagedList Items="@(editor.Fields)" Context="fieldRows">
                 <div class="table-scroll">
                     <table>
                         <thead>
@@ -141,7 +140,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var field in editor.Fields)
+                            @foreach (var field in fieldRows)
                             {
                                 <tr @key="field.Key">
                                     <th scope="row">@field.Label<small class="field-key">@field.Key</small></th>
@@ -181,6 +180,7 @@
                         </tbody>
                     </table>
                 </div>
+                </PagedList>
             }
         </section>
 
