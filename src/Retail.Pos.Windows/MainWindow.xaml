@@ -69,6 +69,9 @@
                 </DockPanel>
                 <StackPanel Grid.Row="4">
                 <TextBox x:Name="ReceiptText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="105" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Վաճառքի հաստատում"/>
+                <Button x:Name="PrintReceiptButton" Content="Կրկին տպել հաստատված վաճառքի անվանացանկը" HorizontalAlignment="Left"
+                        Click="OnPrintReceipt" Visibility="Collapsed"/>
+                <TextBlock x:Name="PrintStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 <TextBox x:Name="QueueIssues" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="90" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Ստուգման ենթակա վաճառքներ"/>
                 </StackPanel>
             </Grid>

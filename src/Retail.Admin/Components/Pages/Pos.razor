@@ -76,11 +76,27 @@
         <section class="card">
             <h2>@T("Վերջին գրանցված վաճառքը")</h2>
             <p>@T("Վաճառքի ID՝ {0}", receipt.Id)<br />@T("Ընդհանուր գումար՝ {0} ֏", receipt.TotalAmd)</p>
+            <button type="button" class="secondary" @onclick="PrintReceiptAsync" disabled="@printing">@T("Տպել անվանացանկը")</button>
+            @if (printError is not null) { <p class="notice error" role="alert">@printError</p> }
+            <div hidden>
+                <div @ref="receiptPrintContent">
+                    <table>
+                        <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Գումար")</th></tr></thead>
+                        <tbody>
+                            @foreach (var line in receipt.Lines)
+                            {
+                                <tr @key="line.Id"><td>@receiptNames[line.ProductId]</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td></tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><th scope="row" colspan="2">@T("Ընդամենը")</th><td>@receipt.TotalAmd ֏</td></tr></tfoot>
+                    </table>
+                </div>
+            </div>
             <details>
                 <summary>@T("Վաճառքի տողեր և վերադարձի ID-ներ")</summary>
                 <PagedList Items="@(receipt.Lines)" ModelKey="pos-receipt" SessionId="@SessionId" Context="pageRows" @key="receipt.Id">
                     <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="sales_order_lines" Title="@T("Վերջին գրանցված վաճառքը")"><table><thead><tr><th scope="col" data-print-field="ProductId">@T("Ապրանք")</th><th scope="col" data-print-field="Quantity">@T("Քանակ")</th><th scope="col" data-print-field="TotalAmd">@T("Գումար")</th><th scope="col" data-print-field="SaleId">@T("Վաճառքի տողի ID")</th></tr></thead><tbody>
-                    @foreach (var line in pageRows) { <tr><td>@ProductName(line.ProductId)</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td><td>@line.Id</td></tr> }
+                    @foreach (var line in pageRows) { <tr><td>@receiptNames[line.ProductId]</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td><td>@line.Id</td></tr> }
                     </tbody></table></PrintableTable></div>
                 </PagedList>
             </details>
