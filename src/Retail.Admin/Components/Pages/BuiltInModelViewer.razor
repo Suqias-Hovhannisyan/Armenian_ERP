@@ -108,8 +108,8 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter] public bool RecordsOnly { get; set; }
     private BuiltInModelPage? result;
-    private IEnumerable<BuiltInField> VisibleRecordFields => (result?.Fields ?? []).Where(field =>
-        !RecordsOnly || field.Key == "Name" || field.CanEdit);
+    private IEnumerable<BuiltInField> VisibleRecordFields => (result?.Fields ?? []).Where(item =>
+        !RecordsOnly || item.Key == "Name" || item.CanEdit);
     private BuiltInViewerRow[] rows = [];
     private readonly Dictionary<string, ModelRecord[]> references = new(StringComparer.Ordinal);
     private BuiltInViewerRow? editing;
