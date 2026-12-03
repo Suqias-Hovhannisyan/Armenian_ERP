@@ -154,14 +154,6 @@ internal sealed partial class RetailStore
             }
         }
 
-        private static void BindCost(SqlCommand command, decimal? cost)
-        {
-            var parameter = command.Parameters.Add("@cost", SqlDbType.Decimal);
-            parameter.Precision = 19;
-            parameter.Scale = 6;
-            parameter.Value = (object?)cost ?? DBNull.Value;
-        }
-
         private static (string Sku, string Name) ValidateProduct(CreateProductRequest request)
         {
             var sku = request.Sku?.Trim();

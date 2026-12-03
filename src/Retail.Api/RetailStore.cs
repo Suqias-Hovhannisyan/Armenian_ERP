@@ -201,6 +201,14 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
     private static long CalculateTotal(decimal quantity, long unitPriceAmd, decimal discountPercent = 0) =>
         (long)decimal.Round(quantity * unitPriceAmd * (1 - discountPercent / 100m), 0, MidpointRounding.AwayFromZero);
 
+    private static void BindCost(SqlCommand command, decimal? cost)
+    {
+        var parameter = command.Parameters.Add("@cost", SqlDbType.Decimal);
+        parameter.Precision = 19;
+        parameter.Scale = 6;
+        parameter.Value = (object?)cost ?? DBNull.Value;
+    }
+
     private static void AddId(SqlCommand command, string name, Guid? value) =>
         command.Parameters.Add(name, SqlDbType.UniqueIdentifier).Value = (object?)value ?? DBNull.Value;
 
