@@ -48,8 +48,8 @@
         {
             <PagedList Items="@(cart)" ModelKey="pos-cart" SessionId="@SessionId" Context="pageRows">
                 <div class="table-scroll">
-                <table class="cart-lines">
-                    <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Գործողություն")</th></tr></thead>
+                <PrintableTable Title="@T("Վաճառքի զամբյուղ")"><table class="cart-lines">
+                    <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Գումար")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead>
                     <tbody>
                         @foreach (var line in pageRows)
                         {
@@ -60,7 +60,7 @@
                             </tr>
                         }
                     </tbody>
-                </table>
+                </table></PrintableTable>
             </div>
             </PagedList>
             <div class="cart-summary">
@@ -79,9 +79,9 @@
             <details>
                 <summary>@T("Վաճառքի տողեր և վերադարձի ID-ներ")</summary>
                 <PagedList Items="@(receipt.Lines)" ModelKey="pos-receipt" SessionId="@SessionId" Context="pageRows" @key="receipt.Id">
-                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Վաճառքի տողի ID")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable Title="@T("Վերջին գրանցված վաճառքը")"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Վաճառքի տողի ID")</th></tr></thead><tbody>
                     @foreach (var line in pageRows) { <tr><td>@ProductName(line.ProductId)</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td><td>@line.Id</td></tr> }
-                    </tbody></table></div>
+                    </tbody></table></PrintableTable></div>
                 </PagedList>
             </details>
         </section>

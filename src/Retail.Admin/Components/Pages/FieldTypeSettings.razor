@@ -20,7 +20,7 @@
             <button type="submit" disabled="@busy">@T("Ավելացնել տեսակ")</button>
         </form>
         <PagedList Items="@types" Context="rows">
-            <div class="table-scroll"><table>
+            <div class="table-scroll"><PrintableTable Title="@T("Դաշտերի տեսակներ")"><table>
                 <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Անվանում")</th><th scope="col">@T("Հիմքային տեսակ")</th></tr></thead>
                 <tbody>
                     @foreach (var type in rows)
@@ -29,7 +29,7 @@
                             <td>@T(ModelFieldTypes.BuiltIn.Single(item => item.Key == type.BaseType).Label)</td></tr>
                     }
                 </tbody>
-            </table></div>
+            </table></PrintableTable></div>
         </PagedList>
     </section>
 </main>

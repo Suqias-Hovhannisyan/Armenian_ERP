@@ -8,6 +8,7 @@
         @if (error) { <p role="alert" class="notice error">@T("Հաշվետվությունը չհաջողվեց բեռնել։")</p> }
         @if (report is not null)
         {
+            <PrintableTable Title="@T("Պահեստի գնահատում")">
             <dl class="product-details">
                 <div><dt>@T("Առկա ապրանքատեսակներ")</dt><dd>@report.StockedProducts</dd></div>
                 <div><dt>@T("Պահեստի հայտնի ինքնարժեքը")</dt><dd>@Money(report.KnownCostAmd)</dd></div>
@@ -19,6 +20,7 @@
                 <p class="notice">@T("{0} ապրանքատեսակի ինքնարժեքը լրացված չէ։ Դրանք ներառված են վաճառքի արժեքում։", report.ProductsWithoutCost)</p>
             }
             <p>@T("Գնահատումը հիմնված է ընթացիկ մնացորդների և ցուցակային գների վրա։ Զեղչերը և ծախսերը հաշվարկում ներառված չեն։")</p>
+            </PrintableTable>
         }
     </section>
 </main>

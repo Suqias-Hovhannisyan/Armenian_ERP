@@ -1,0 +1,12 @@
+<div class="printable-table">
+    <button type="button" class="secondary" data-print-table data-print-title="@Title"
+            data-print-subtitle="@Subtitle" data-print-error="@T("Տպման պատուհանը չհաջողվեց բացել։")">@T("Տպել / PDF")</button>
+    <div data-print-content>@ChildContent</div>
+    <p class="notice error" data-print-status role="alert" hidden></p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

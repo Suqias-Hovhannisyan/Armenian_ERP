@@ -2,7 +2,7 @@
 @using Microsoft.AspNetCore.Components.Forms
 
 <PagedList Items="@Rows" Context="pageRows" ModelKey="accounts" SessionId="@SessionId" AlreadyPaged="true">
-<div class="table-scroll"><table><thead><tr><th scope="col">@T("Էլ․ հասցե")</th><th scope="col">@T("Դեր")</th></tr></thead><tbody>
+<div class="table-scroll"><PrintableTable Title="@T("Օգտատերեր")"><table><thead><tr><th scope="col">@T("Էլ․ հասցե")</th><th scope="col">@T("Դեր")</th></tr></thead><tbody>
 @foreach (var user in pageRows)
                 {
                     <tr><td>@user.Email</td><td><form class="role-row" action="/account/role" method="post">
@@ -18,7 +18,7 @@
                         <button type="submit">@T("Պահպանել")</button>
                     </form></td></tr>
                 }
-</tbody></table></div>
+</tbody></table></PrintableTable></div>
 </PagedList>
 
 @code {

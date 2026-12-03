@@ -13,7 +13,7 @@
     else
     {
         <PagedList Items="@(result.Items)" Context="pageRows" ModelKey="returns" SessionId="@SessionId" AlreadyPaged="true">
-        <div class="card table-scroll"><table>
+        <div class="card table-scroll"><PrintableTable Title="@T("Վերադարձներ")"><table>
             <thead><tr><th>@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th>@T("Պատվերի ID")</th><th>@T("Վաճառքի տողի ID")</th><th>@T("Ապրանք")</th><th>@T("Վերադարձի քանակ")</th><th>@T("Գումար, ֏")</th></tr></thead>
             <tbody>
                 @foreach (var item in pageRows)
@@ -26,7 +26,7 @@
                         </tr>
                 }
             </tbody>
-        </table></div>
+        </table></PrintableTable></div>
         </PagedList>
     }
     <nav>
