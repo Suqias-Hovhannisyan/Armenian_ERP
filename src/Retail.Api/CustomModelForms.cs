@@ -9,20 +9,11 @@ internal sealed record NewCustomField(string? Key, string? Label, string? TypeKe
 internal sealed record CustomFieldPlacement([property: JsonRequired] int? Position);
 internal sealed record SaveCustomRecord(string? Name, Dictionary<string, JsonElement>? Values);
 
-internal sealed class CustomModelForms(string connectionString)
+internal sealed class CustomModelForms(string connectionString, bool builtIn = false)
 {
     public void MapEndpoints(RouteGroupBuilder models)
     {
-        models.MapGet("/{key}/fields", ListFieldsAsync);
-        models.MapPost("/{key}/fields", async (string key, NewCustomField request, CancellationToken token) =>
-            Results.Json(await CreateFieldAsync(key, request, token), statusCode: 201));
-        models.MapPut("/{key}/fields/{fieldKey}/placement", async (
-            string key, string fieldKey, CustomFieldPlacement request, CancellationToken token) =>
-        {
-            await SetPlacementAsync(key, fieldKey, request.Position, token);
-            return Results.NoContent();
-        });
-
+        MapFieldEndpoints(models);
         models.MapGet("/{key}/entries", ListEntriesAsync);
         models.MapPost("/{key}/records", async (string key, SaveCustomRecord request, CancellationToken token) =>
         {
@@ -38,11 +29,27 @@ internal sealed class CustomModelForms(string connectionString)
             SaveAsync(key, id, request, token));
     }
 
+    private string FieldsTable => builtIn ? "dbo.BuiltInModelFields" : "dbo.CustomModelFields";
+
+    internal void MapFieldEndpoints(RouteGroupBuilder models)
+    {
+        models.MapGet("/{key}/fields", ListFieldsAsync);
+        models.MapPost("/{key}/fields", async (string key, NewCustomField request, CancellationToken token) =>
+            Results.Json(await CreateFieldAsync(key, request, token), statusCode: 201));
+        models.MapPut("/{key}/fields/{fieldKey}/placement", async (
+            string key, string fieldKey, CustomFieldPlacement request, CancellationToken token) =>
+        {
+            await SetPlacementAsync(key, fieldKey, request.Position, token);
+            return Results.NoContent();
+        });
+
+    }
+
     private async Task<CustomModelField[]> ListFieldsAsync(string key, CancellationToken token)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        await RequireModelAsync(connection, null, key, token);
+        await RequireFieldOwnerAsync(connection, key, token);
         return await ReadFieldsAsync(connection, null, key, token);
     }
 
@@ -56,7 +63,7 @@ internal sealed class CustomModelForms(string connectionString)
 
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        await RequireModelAsync(connection, null, key, token);
+        await RequireFieldOwnerAsync(connection, key, token);
         var type = ModelFieldTypes.BuiltIn.FirstOrDefault(item => item.Key == request.TypeKey)?.BaseType;
         if (type is null)
         {
@@ -73,8 +80,8 @@ internal sealed class CustomModelForms(string connectionString)
         else if (request.TargetModelKey is not null)
             throw RetailException.Invalid("Only a reference can specify a target model.");
 
-        using var command = new SqlCommand("""
-            INSERT dbo.CustomModelFields(ModelKey, FieldKey, Label, FieldType, TypeKey, FormPosition, TargetModelKey)
+        using var command = new SqlCommand($"""
+            INSERT {FieldsTable}(ModelKey, FieldKey, Label, FieldType, TypeKey, FormPosition, TargetModelKey)
             VALUES (@model, @field, @label, @type, @typeKey, @position, @target);
             """, connection);
         BindModel(command, key);
@@ -99,8 +106,8 @@ internal sealed class CustomModelForms(string connectionString)
         ValidatePosition(position);
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        using var command = new SqlCommand("""
-            UPDATE dbo.CustomModelFields SET FormPosition=@position WHERE ModelKey=@model AND FieldKey=@field;
+        using var command = new SqlCommand($"""
+            UPDATE {FieldsTable} SET FormPosition=@position WHERE ModelKey=@model AND FieldKey=@field;
             """, connection);
         BindModel(command, key);
         command.Parameters.Add("@field", SqlDbType.VarChar, 64).Value = fieldKey;
@@ -112,7 +119,7 @@ internal sealed class CustomModelForms(string connectionString)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        await RequireModelAsync(connection, null, key, token);
+        await RequireFieldOwnerAsync(connection, key, token);
         using var command = new SqlCommand("""
             SELECT Id, Name, FieldValues FROM dbo.CustomModelRecords WHERE ModelKey=@model ORDER BY Name, Id;
             """, connection);
@@ -232,11 +239,11 @@ internal sealed class CustomModelForms(string connectionString)
     private static Dictionary<string, JsonElement> ParseValues(string json) =>
         JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json) ?? [];
 
-    private static async Task<CustomModelField[]> ReadFieldsAsync(SqlConnection connection, SqlTransaction? tx, string key, CancellationToken token)
+    internal async Task<CustomModelField[]> ReadFieldsAsync(SqlConnection connection, SqlTransaction? tx, string key, CancellationToken token)
     {
-        using var command = new SqlCommand("""
+        using var command = new SqlCommand($"""
             SELECT FieldKey, Label, FieldType, TypeKey, FormPosition, TargetModelKey
-            FROM dbo.CustomModelFields WHERE ModelKey=@model
+            FROM {FieldsTable} WHERE ModelKey=@model
             ORDER BY CASE WHEN FormPosition IS NULL THEN 1 ELSE 0 END, FormPosition, FieldKey;
             """, connection, tx);
         BindModel(command, key);
@@ -246,6 +253,12 @@ internal sealed class CustomModelForms(string connectionString)
             fields.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 reader.IsDBNull(4) ? null : reader.GetInt32(4), reader.IsDBNull(5) ? null : reader.GetString(5)));
         return [.. fields];
+    }
+
+    private async Task RequireFieldOwnerAsync(SqlConnection connection, string key, CancellationToken token)
+    {
+        if (builtIn) BuiltInModels.RequireExtensionModel(key);
+        else await RequireModelAsync(connection, null, key, token);
     }
 
     private static async Task RequireModelAsync(SqlConnection connection, SqlTransaction? tx, string key, CancellationToken token)

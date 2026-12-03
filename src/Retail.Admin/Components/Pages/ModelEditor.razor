@@ -51,9 +51,13 @@
                     </select>
                     @if (SelectedBuiltIn is { } builtIn)
                     {
-                        <BuiltInModelViewer @key="builtIn.Key" Model="@builtIn" SessionId="@SessionId"
-                            ProductFields="@(editor.Fields.Select(field => new BuiltInModelViewer.BuiltInFieldLabel(
-                                field.Key, field.Label, TypeLabel(field.FieldTypeKey ?? field.Type))).ToArray())" />
+                        @if (builtIn.Key != "products")
+                        {
+                            <CustomModelFieldEditor @key="(typeof(CustomModelFieldEditor), BuiltInPrefix + builtIn.Key)"
+                                Model="@(new ConfigurableModel(builtIn.Key, T(builtIn.Label)))" BuiltIn="true"
+                                Models="@catalogModels" SessionId="@SessionId" OnChanged="RefreshBuiltInViewer" />
+                        }
+                        <BuiltInModelViewer @key="(builtIn.Key, builtInViewerVersion)" Model="@builtIn" SessionId="@SessionId" />
                     }
                     else if (catalogModels.FirstOrDefault(model => model.Key == catalogModelKey) is { } activeModel)
                     {
@@ -85,9 +89,11 @@
                 }
             </section>
         }
+        @if (!editor.CanGrant || SelectedBuiltIn?.Key == "products")
+        {
         <section class="card">
             <div class="heading">
-                <h2>@T("Ապրանքի մոդել")</h2>
+                <h2>@T("Մոդելի դաշտեր")</h2>
                 <div class="editor-actions">
                     <button type="button" class="secondary" @onclick="RefreshAsync" disabled="@busy">@T("Թարմացնել")</button>
                 </div>
@@ -200,12 +206,15 @@
                 </PagedList>
             }
         </section>
+        }
 
 
     }
 
 
 @code {
+    private int builtInViewerVersion;
+    private void RefreshBuiltInViewer() => builtInViewerVersion++;
     [Parameter] public string? SelectedModel { get; set; }
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
 
@@ -270,6 +279,8 @@
         fieldLabel = model.Label;
         targetModelKey = model.Key;
         fieldType = "reference";
+        catalogModelKey = BuiltInPrefix + "products";
+        catalogRecords = [];
     }
 
     private Task CreateFieldAsync() => RunAsync(async () =>
@@ -284,6 +295,7 @@
         fieldLabel = "";
         message = T("Դաշտը ստեղծվել է։");
         await ReloadEditorAsync();
+        RefreshBuiltInViewer();
     });
 
     private Task PlaceFieldAsync(string key) => SetPlacementAsync(key, positions[key]);

@@ -16,19 +16,28 @@
         @if (saved) { <p role="status" class="notice success">@T("Պահպանվել է։")</p> }
         @if (loaded && selected is not null)
         {
-            <fieldset>
-                <legend>@T("Դաշտեր տպման համար")</legend>
-                @foreach (var field in selected.Fields)
-                {
-                    <div @key="field.Key">
-                        <label>
-                            <input type="checkbox" checked="@(!hidden.Contains(field.Key))" disabled="@busy"
-                                   @onchange="args => SetVisibility(field.Key, args.Value is true)" />
-                            @T(field.Label) <small><code>@field.Key</code></small>
-                        </label>
-                    </div>
-                }
-            </fieldset>
+            <div class="table-scroll">
+                <table>
+                    <caption class="visually-hidden">@T("Դաշտեր տպման համար")</caption>
+                    <thead><tr>
+                        <th scope="col">@T("Դաշտ")</th>
+                        <th scope="col">@T("Կոդ")</th>
+                        <th scope="col" class="catalog-pick">@T("Տպել / PDF")</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var field in selected.Fields)
+                    {
+                        <tr @key="field.Key">
+                            <th scope="row">@T(field.Label)</th><td><code>@field.Key</code></td>
+                            <td class="catalog-pick">
+                                <input type="checkbox" checked="@(!hidden.Contains(field.Key))" disabled="@busy"
+                                       aria-label="@T(field.Label)" @onchange="args => SetVisibility(field.Key, args.Value is true)" />
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
             <button type="button" disabled="@(busy || hidden.Count == selected.Fields.Length)" @onclick="SaveAsync">@T("Պահպանել")</button>
         }
     </section>

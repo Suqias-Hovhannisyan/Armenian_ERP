@@ -30,6 +30,52 @@ internal static class BuiltInModels
             ["Id", "UserName", "Email", "EmailConfirmed", "PhoneNumber", "PhoneNumberConfirmed", "Role", "LockoutEnd", "LockoutEnabled"])
     ];
 
+    internal static void RequireExtensionModel(string key)
+    {
+        if (key == "products" || !Definitions.Any(item => item.Model.Key == key))
+            throw RetailException.Missing("Model does not support these field definitions.");
+    }
+
+    private static string RowHash(Definition definition)
+    {
+        var components = definition.Table switch
+        {
+            "MarkedUnits" => "Gtin, Serial",
+            "MarkedUnitMovements" => "MovementId, Gtin, Serial",
+            "PosReceiptLines" => "ReceiptId, LineNumber",
+            "PurchaseReceipts" => "MovementId",
+            _ => "Id"
+        };
+        return $"CONVERT(char(64), HASHBYTES('SHA2_256', CONCAT_WS(N'|', N'v1', {components})), 2)";
+    }
+
+    internal static SqlCommand FindRow(SqlConnection connection, SqlTransaction tx, string key, string rowKey)
+    {
+        var definition = Definitions.Single(item => item.Model.Key == key);
+        var predicate = key == "returns" ? "Kind='return' AND " : "";
+        var command = new SqlCommand(
+            $"SELECT 1 FROM dbo.[{definition.Table}] WITH (HOLDLOCK) WHERE {predicate}{RowHash(definition)}=@row;",
+            connection, tx);
+        command.Parameters.Add("@row", SqlDbType.Char, 64).Value = rowKey;
+        return command;
+    }
+
+    internal static async Task<Dictionary<string, PrintField[]>> ReadExtensionFieldsAsync(SqlConnection connection, CancellationToken token)
+    {
+        using var command = new SqlCommand("""
+            SELECT ModelKey, FieldKey, Label FROM dbo.BuiltInModelFields
+            UNION ALL
+            SELECT 'products', FieldKey, Label FROM dbo.ProductCustomFields
+            ORDER BY ModelKey, FieldKey;
+            """, connection);
+        using var reader = await command.ExecuteReaderAsync(token);
+        var fields = new List<(string Model, PrintField Field)>();
+        while (await reader.ReadAsync(token))
+            fields.Add((reader.GetString(0), new(BuiltInViewKeys.ExtensionPrefix + reader.GetString(1), reader.GetString(2))));
+        return fields.GroupBy(row => row.Model, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Select(row => row.Field).ToArray(), StringComparer.Ordinal);
+    }
+
     internal static async Task<PrintModel[]> DescribePrintModelsAsync(SqlConnection connection, CancellationToken token)
     {
         using var command = new SqlCommand("""
@@ -46,16 +92,20 @@ internal static class BuiltInModels
             if (!columns.TryGetValue(table, out var fields)) columns[table] = fields = [];
             fields.Add(reader.GetString(1));
         }
+        await reader.DisposeAsync();
+        var extensions = await ReadExtensionFieldsAsync(connection, token);
         return Definitions.Where(definition => columns.ContainsKey(definition.Table)).Select(definition =>
             new PrintModel(definition.Model.Key, definition.Model.Label,
-                columns[definition.Table].Where(field => definition.VisibleFields is null ||
+                [.. columns[definition.Table].Where(field => definition.VisibleFields is null ||
                     definition.VisibleFields.Contains(field, StringComparer.Ordinal))
-                    .Select(field => new PrintField(field, field)).ToArray())).ToArray();
+                    .Select(field => new PrintField(field, field)), .. (extensions.GetValueOrDefault(definition.Model.Key) ?? [])])).ToArray();
     }
 
     internal static void MapBuiltInModels(this WebApplication app, string connectionString)
     {
         var group = app.MapGroup("/api/model-editor/built-in-models").WithMetadata(new AdminOnly());
+        new CustomModelForms(connectionString, builtIn: true).MapFieldEndpoints(group);
+        new BuiltInRecordValues(connectionString).MapEndpoint(group);
         group.MapGet("", () => Definitions.Select(item => item.Model));
         group.MapGet("/{key}", async (string key, int? page, CancellationToken token) =>
         {
@@ -87,10 +137,11 @@ internal static class BuiltInModels
             var columns = string.Join(", ", fields.Select(field => $"[{field.Key.Replace("]", "]]")}]"));
             var predicate = definition.Model.Key == "returns" ? "WHERE Kind='return'" : "";
             using var command = new SqlCommand(
-                $"SELECT {columns} FROM dbo.[{definition.Table}] {predicate} ORDER BY {definition.Order} OFFSET @offset ROWS FETCH NEXT {pageSize + 1} ROWS ONLY;",
+                $"SELECT {columns}, {RowHash(definition)} AS ExtensionRowKey FROM dbo.[{definition.Table}] {predicate} ORDER BY {definition.Order} OFFSET @offset ROWS FETCH NEXT {pageSize + 1} ROWS ONLY;",
                 connection);
             command.Parameters.Add("@offset", SqlDbType.BigInt).Value = ((long)pageNumber - 1) * pageSize;
             var records = new List<Dictionary<string, JsonElement>>();
+            var keys = new List<string>();
             await using var rows = await command.ExecuteReaderAsync(token);
             while (await rows.ReadAsync(token))
             {
@@ -98,8 +149,17 @@ internal static class BuiltInModels
                 for (var i = 0; i < fields.Count; i++)
                     record[fields[i].Key] = JsonSerializer.SerializeToElement(rows.IsDBNull(i) ? null : rows.GetValue(i));
                 records.Add(record);
+                keys.Add(rows.GetString(fields.Count));
             }
-            return new BuiltInModelPage([.. fields], [.. records.Take(pageSize)], records.Count > pageSize);
+            await rows.DisposeAsync();
+            var hasMore = records.Count > pageSize;
+            if (hasMore)
+            {
+                records.RemoveAt(pageSize);
+                keys.RemoveAt(pageSize);
+            }
+            await BuiltInRecordValues.AppendAsync(connection, key, fields, keys, records, token);
+            return new BuiltInModelPage([.. fields], [.. records], hasMore, [.. keys]);
         });
     }
 }
