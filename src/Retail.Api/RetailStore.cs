@@ -3,10 +3,11 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.Http;
 
 namespace Retail.Api;
 
-internal sealed partial class RetailStore(string connectionString)
+internal sealed partial class RetailStore(string connectionString, IHttpContextAccessor httpContextAccessor)
 {
     private const decimal MaximumQuantity = 1_000_000m;
     private const decimal MaximumStock = 1_000_000_000_000m;
@@ -436,6 +437,27 @@ internal sealed partial class RetailStore(string connectionString)
 
         var response = await apply(connection, transaction);
         var json = JsonSerializer.Serialize(response, ResponseJson);
+
+        var http = httpContextAccessor.HttpContext;
+        var account = http?.Items[typeof(AccountInfo)] as AccountInfo;
+        var entityId = response?.GetType().GetProperty("Id")?.GetValue(response) is Guid id
+            ? id
+            : requestId;
+        var action = $"{http?.Request.Method} {http?.Request.Path.Value}";
+        if (action.Length > 200) action = action[..200];
+        await using (var audit = new SqlCommand("""
+            INSERT INTO dbo.AuditEvents(Id, ActorUserId, ActorEmail, Action, EntityId, OldValue, NewValue)
+            VALUES (@id, @actorUserId, @actorEmail, @action, @entityId, NULL, @newValue);
+            """, connection, transaction))
+        {
+            AddId(audit, "@id", Guid.NewGuid());
+            audit.Parameters.Add("@actorUserId", SqlDbType.NVarChar, 450).Value = (object?)account?.UserId ?? DBNull.Value;
+            audit.Parameters.Add("@actorEmail", SqlDbType.NVarChar, 256).Value = (object?)account?.Email ?? DBNull.Value;
+            audit.Parameters.Add("@action", SqlDbType.NVarChar, 200).Value = action;
+            AddId(audit, "@entityId", entityId);
+            audit.Parameters.Add("@newValue", SqlDbType.NVarChar, -1).Value = json;
+            await audit.ExecuteNonQueryAsync(token);
+        }
         await using var command = new SqlCommand("""
             INSERT INTO dbo.WriteRequests(RequestId, Fingerprint, ResponseJson)
             VALUES (@requestId, @fingerprint, @json);
