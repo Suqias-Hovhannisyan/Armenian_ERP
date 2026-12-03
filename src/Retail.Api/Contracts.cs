@@ -14,7 +14,7 @@ public sealed record StockRequest(Guid RequestId, Guid ProductId, decimal Quanti
 public sealed record CartRequest(Guid RequestId, CartLineRequest?[]? Lines);
 public sealed record CartLineRequest(Guid ProductId, decimal Quantity, string[]? MarkingCodes = null, decimal DiscountPercent = 0);
 public sealed record CartReceipt(Guid Id, long TotalAmd, IReadOnlyList<SaleMovement> Lines);
-public sealed record ReturnRequest(Guid RequestId, decimal Quantity, string[]? MarkingCodes = null);
+public sealed record ReturnRequest(Guid RequestId, decimal Quantity, string[]? MarkingCodes = null, string? Reason = null);
 public sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock,
     Guid? CategoryId, string? CategoryName, Guid UnitId, string UnitName, string UnitCode,
     string? Barcode = null, string? DataMatrix = null, string? AtgCode = null, string? Gtin = null, bool RequiresMarking = false, decimal? CostPriceAmd = null,

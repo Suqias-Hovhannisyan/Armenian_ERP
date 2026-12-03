@@ -77,11 +77,12 @@ def verify(base):
 
     assert order_status() == "Completed"
 
-    def refund(line, body, status):
-        return call("POST", f"/api/sales/{line['id']}/returns", body, (status,))
+    def refund(line, body, status, role="Manager"):
+        return call("POST", f"/api/sales/{line['id']}/returns", body, (status,), role=role)
 
     refund(marked_sale, request_body(quantity=1, markingCodes=[third]), 409)
     refund(marked_sale, request_body(quantity=1, markingCodes=[first]), 201)
+    refund(ordinary_sale, request_body(quantity=0.25), 403, role="Cashier")
     assert stocks() == (3.5, 2)
     assert order_status() == "PartiallyReturned"
     refund(ordinary_sale, request_body(quantity=1), 201)
@@ -97,6 +98,12 @@ def verify(base):
     first_part = refund(net["lines"][0], request_body(quantity=1), 201)
     last_part = refund(net["lines"][0], request_body(quantity=0.5), 201)
     assert first_part["totalAmd"] + last_part["totalAmd"] == 198
+
+    reason_sale = sell(request_body(lines=[{"productId": plain, "quantity": 0.5}]))
+    reason_return = request_body(quantity=0.5, reason="Customer returned unopened item")
+    result = call("POST", f"/api/sales/{reason_sale['lines'][0]['id']}/returns",
+                  reason_return, (201,), role="Cashier")
+    assert result["quantity"] == 0.5
     print("PASS: mixed receipt (1,127 AMD), independent stock and returns, atomic rejection, concurrent retry.")
 
 

@@ -76,7 +76,7 @@ public partial class Home
     private string scanBarcode = "";
     private bool requiresMarking;
     private string movementCodes = "";
-    private string returnCodes = "";
+    private string returnCodes = "", returnReason = "";
     private readonly Dictionary<object, Guid> pendingRequests = new();
 
     protected override Task OnInitializedAsync()
@@ -331,9 +331,9 @@ public partial class Home
         if (returnQuantity <= 0 || returnQuantity > Remaining) throw new RetailValidationException(T("Ստուգիր վերադարձի քանակը։"));
 
         var markingCodes = ParseScans(returnCodes);
-        var payload = new { ReturnOrderId, ReturnLineId, quantity = returnQuantity, returnCodes };
+        var payload = new { ReturnOrderId, ReturnLineId, quantity = returnQuantity, returnCodes, returnReason };
         await PostAsync<Operation>($"/api/sales/orders/{ReturnOrderId}/lines/{ReturnLineId}/returns", payload, requestId =>
-            new { requestId, payload.quantity, markingCodes });
+            new { requestId, payload.quantity, markingCodes, reason = payload.returnReason });
         Navigation.NavigateTo("/returns", forceLoad: true);
     });
 

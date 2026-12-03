@@ -5,9 +5,8 @@ var connectionString = builder.Configuration.GetConnectionString("Retail")
     ?? throw new InvalidOperationException("Configure ConnectionStrings__Retail before starting the API.");
 
 builder.Services.AddRetailAccounts(connectionString);
-builder.Services.AddSingleton(sp => new RetailStore(connectionString, sp.GetRequiredService<IHttpContextAccessor>()));
+builder.Services.AddSingleton(new RetailStore(connectionString));
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
 builder.Services.AddSingleton(new ModelEditorAccess(builder.Configuration));
 builder.Services.AddSingleton(new ProductModelEditor(connectionString));
 
@@ -27,9 +26,8 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthentication();
-app.Use(RetailAccounts.AuthorizeOperationalRequest);
 app.UseAuthorization();
-app.MapOpenApi();
+app.Use(RetailAccounts.AuthorizeOperationalRequest);
 app.MapRetailAccounts();
 
 app.MapGet("/api/products", async (RetailStore store, CancellationToken cancellationToken) =>
@@ -75,11 +73,11 @@ app.MapPost("/api/sales", async (HttpContext context, StockRequest request, Reta
 app.MapPost("/api/sales/cart", async (HttpContext context, CartRequest request, RetailStore store, CancellationToken cancellationToken) =>
     Results.Content(await store.CheckoutAsync(request, AccountInfo.Current(context), cancellationToken), "application/json", statusCode: 201));
 
-app.MapPost("/api/sales/{id:guid}/returns", async (Guid id, ReturnRequest request, RetailStore store, CancellationToken cancellationToken) =>
-    Results.Content(await store.ReturnAsync(id, request, cancellationToken), "application/json", statusCode: 201));
+app.MapPost("/api/sales/{id:guid}/returns", async (HttpContext context, Guid id, ReturnRequest request, RetailStore store, CancellationToken cancellationToken) =>
+    Results.Content(await store.ReturnAsync(id, request, cancellationToken, actor: AccountInfo.Current(context)), "application/json", statusCode: 201));
 
-app.MapPost("/api/sales/orders/{orderId:guid}/lines/{id:guid}/returns", async (Guid orderId, Guid id, ReturnRequest request, RetailStore store, CancellationToken token) =>
-    Results.Content(await store.ReturnAsync(id, request, token, orderId), "application/json", statusCode: 201));
+app.MapPost("/api/sales/orders/{orderId:guid}/lines/{id:guid}/returns", async (HttpContext context, Guid orderId, Guid id, ReturnRequest request, RetailStore store, CancellationToken token) =>
+    Results.Content(await store.ReturnAsync(id, request, token, orderId, AccountInfo.Current(context)), "application/json", statusCode: 201));
 
 RetailStore.MapPurchase(app);
 RetailStore.MapDiscounts(app);
