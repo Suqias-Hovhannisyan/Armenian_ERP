@@ -5,8 +5,9 @@ var connectionString = builder.Configuration.GetConnectionString("Retail")
     ?? throw new InvalidOperationException("Configure ConnectionStrings__Retail before starting the API.");
 
 builder.Services.AddRetailAccounts(connectionString);
-builder.Services.AddSingleton(new RetailStore(connectionString));
+builder.Services.AddSingleton(sp => new RetailStore(connectionString, sp.GetRequiredService<IHttpContextAccessor>()));
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
 builder.Services.AddSingleton(new ModelEditorAccess(builder.Configuration));
 builder.Services.AddSingleton(new ProductModelEditor(connectionString));
 
@@ -26,8 +27,9 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthentication();
-app.UseAuthorization();
 app.Use(RetailAccounts.AuthorizeOperationalRequest);
+app.UseAuthorization();
+app.MapOpenApi();
 app.MapRetailAccounts();
 
 app.MapGet("/api/products", async (RetailStore store, CancellationToken cancellationToken) =>
