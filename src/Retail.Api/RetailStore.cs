@@ -107,7 +107,8 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
                 }
             }
             return await GetProductAsync(connection, transaction, id, token);
-        }, token);
+        }, token, async (connection, transaction) =>
+            await GetProductAsync(connection, transaction, id, token));
     }
 
     internal sealed record ImportRow(Guid RequestId, string? Sku, string? Name, long UnitPriceAmd,
@@ -396,7 +397,8 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
     }
 
     private async Task<string> ExecuteWriteAsync<T>(Guid requestId, object input,
-        Func<SqlConnection, SqlTransaction, Task<T>> apply, CancellationToken token)
+        Func<SqlConnection, SqlTransaction, Task<T>> apply, CancellationToken token,
+        Func<SqlConnection, SqlTransaction, Task<object?>>? readOldValue = null)
     {
         if (requestId == Guid.Empty)
         {
@@ -435,19 +437,21 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
             return previous.ResponseJson;
         }
 
+        var oldValue = readOldValue is null ? null : await readOldValue(connection, transaction);
         var response = await apply(connection, transaction);
         var json = JsonSerializer.Serialize(response, ResponseJson);
+        var oldJson = oldValue is null ? null : JsonSerializer.Serialize(oldValue, ResponseJson);
 
         var http = httpContextAccessor.HttpContext;
         var account = http?.Items[typeof(AccountInfo)] as AccountInfo;
-        var entityId = response?.GetType().GetProperty("Id")?.GetValue(response) is Guid id
+        var entityId = response is not null && response.GetType().GetProperty("Id")?.GetValue(response) is Guid id
             ? id
             : requestId;
         var action = $"{http?.Request.Method} {http?.Request.Path.Value}";
         if (action.Length > 200) action = action[..200];
         await using (var audit = new SqlCommand("""
             INSERT INTO dbo.AuditEvents(Id, ActorUserId, ActorEmail, Action, EntityId, OldValue, NewValue)
-            VALUES (@id, @actorUserId, @actorEmail, @action, @entityId, NULL, @newValue);
+            VALUES (@id, @actorUserId, @actorEmail, @action, @entityId, @oldValue, @newValue);
             """, connection, transaction))
         {
             AddId(audit, "@id", Guid.NewGuid());
@@ -455,6 +459,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
             audit.Parameters.Add("@actorEmail", SqlDbType.NVarChar, 256).Value = (object?)account?.Email ?? DBNull.Value;
             audit.Parameters.Add("@action", SqlDbType.NVarChar, 200).Value = action;
             AddId(audit, "@entityId", entityId);
+            audit.Parameters.Add("@oldValue", SqlDbType.NVarChar, -1).Value = (object?)oldJson ?? DBNull.Value;
             audit.Parameters.Add("@newValue", SqlDbType.NVarChar, -1).Value = json;
             await audit.ExecuteNonQueryAsync(token);
         }
