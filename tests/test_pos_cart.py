@@ -73,7 +73,7 @@ def verify(base):
     stocked = call("GET", inventory_path, role="Manager")
     assert stocked["stockedProducts"] - initial_stock["stockedProducts"] == 2
     assert round(stocked["knownCostAmd"] - initial_stock["knownCostAmd"], 6) == 640, (initial_stock, stocked)
-    assert stocked["saleValueAmd"] - initial_stock["saleValueAmd"] == 2105
+    assert round(stocked["saleValueAmd"] - initial_stock["saleValueAmd"], 6) == 2105, (initial_stock, stocked)
     assert round(stocked["estimatedGrossProfitAmd"] - initial_stock["estimatedGrossProfitAmd"], 6) == 1465, (initial_stock, stocked)
 
     def stocks():
