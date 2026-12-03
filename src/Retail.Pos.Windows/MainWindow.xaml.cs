@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private SaleQueue? queue;
     private bool connected;
     private bool busy;
+    private SalePrintReceipt[] lastPrintBatch = [];
     private readonly DispatcherTimer syncTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
     public MainWindow()
@@ -105,8 +106,18 @@ public partial class MainWindow : Window
         if (queue is null) return;
         if (connected)
         {
-            try { await queue.SyncAsync(ShowReceipt); }
+            var confirmed = new List<SalePrintReceipt>();
+            try { await queue.SyncAsync((checkout, receipt) => confirmed.Add(ShowReceipt(checkout, receipt))); }
             catch (Exception ex) when (IsConnectionFailure(ex)) { connected = false; }
+            finally
+            {
+                if (confirmed.Count > 0)
+                {
+                    lastPrintBatch = [.. confirmed];
+                    PrintReceiptButton.Visibility = Visibility.Visible;
+                    PrintConfirmedSales(choosePrinter: false);
+                }
+            }
         }
         UpdateCart();
         var reviews = queue.Reviews.ToArray();
@@ -117,12 +128,35 @@ public partial class MainWindow : Window
         QueueIssues.Visibility = reviews.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ShowReceipt(Checkout checkout, SaleReceipt receipt)
+    private SalePrintReceipt ShowReceipt(Checkout checkout, SaleReceipt receipt)
     {
+        var names = checkout.Items.ToDictionary(item => item.Product.Id, item => item.Product.Name);
+        var lines = receipt.Lines.Select(line => new SalePrintLine(names[line.ProductId], line.Quantity, line.TotalAmd)).ToArray();
         ReceiptText.Text = $"Վաճառք՝ {receipt.Id} · {receipt.TotalAmd} ֏\n" +
             string.Join("\n", receipt.Lines.Select(line =>
-                $"{checkout.Items.First(item => item.Product.Id == line.ProductId).Product.Name} · {line.Quantity:0.###} · {line.TotalAmd} ֏ · {line.Id}"));
+                $"{names[line.ProductId]} · {line.Quantity:0.###} · {line.TotalAmd} ֏ · {line.Id}"));
         ReceiptText.Visibility = Visibility.Visible;
+        return new SalePrintReceipt(receipt.Id, receipt.TotalAmd, lines);
+    }
+
+    private async void OnPrintReceipt(object sender, RoutedEventArgs e) => await Run(() =>
+    {
+        PrintConfirmedSales(choosePrinter: true);
+        return Task.CompletedTask;
+    });
+
+    private void PrintConfirmedSales(bool choosePrinter)
+    {
+        try
+        {
+            SaleReceiptPrinter.Print(lastPrintBatch, choosePrinter);
+            PrintStatus.Text = "";
+        }
+        catch (Exception ex) when (ex is System.Printing.PrintSystemException or System.ComponentModel.Win32Exception
+            or InvalidOperationException or System.IO.IOException or System.UnauthorizedAccessException or ArgumentException)
+        {
+            PrintStatus.Text = "Չհաջողվեց տպել անվանացանկը։ Վաճառքը գրանցված է։ Կարող ես կրկին տպել։";
+        }
     }
 
     private async void OnResume(object sender, RoutedEventArgs e) => await Run(OpenAccount);
@@ -170,6 +204,9 @@ public partial class MainWindow : Window
         QueueIssues.Clear();
         QueueIssues.Visibility = Visibility.Collapsed;
         ReceiptText.Clear();
+        lastPrintBatch = [];
+        PrintReceiptButton.Visibility = Visibility.Collapsed;
+        PrintStatus.Text = "";
         DiscountReasonInput.Clear();
         ReceiptText.Visibility = Visibility.Collapsed;
         Scanner.Clear();
