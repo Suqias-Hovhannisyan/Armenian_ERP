@@ -1,7 +1,13 @@
 using Retail.Api;
 using Microsoft.AspNetCore.DataProtection;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSerilog((_, loggerConfiguration) => loggerConfiguration
+    .MinimumLevel.Information()
+    .Enrich.FromLogContext()
+    .WriteTo.Console());
+
 var connectionString = builder.Configuration.GetConnectionString("Retail")
     ?? throw new InvalidOperationException("Configure ConnectionStrings__Retail before starting the API.");
 
@@ -25,6 +31,7 @@ builder.Services.AddSingleton(new ProductModelEditor(connectionString));
 var app = builder.Build();
 if (app.Environment.IsProduction() && builder.Configuration.GetValue<bool>("EnforceHttps"))
     app.UseHttpsRedirection();
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseRouting();
 app.Use(async (context, next) =>
