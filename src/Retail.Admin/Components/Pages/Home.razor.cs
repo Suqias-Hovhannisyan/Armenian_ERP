@@ -91,7 +91,7 @@ public partial class Home
 
     private Task RefreshAsync() => RunAsync(async () =>
     {
-        if (Section is "products" or "catalogSettings") await LoadViewFieldsAsync();
+        if (Section == "products") await LoadViewFieldsAsync();
         if (CanManageStock && Section is ("new" or "products" or "discounts"))
         {
             using var client = await Sessions.CreateClientAsync(SessionId);

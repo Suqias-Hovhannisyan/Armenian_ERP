@@ -25,6 +25,21 @@ def verify(base):
     finally:
         call("PUT", fields_path, [original], (204,), "Admin")
 
+    views = "/api/list-views/"
+    categories_view = call("GET", views + "categories", role="Cashier")
+    units_view = call("GET", views + "units", role="Cashier")
+    modified = [dict(field, canGroup=not field["canGroup"], canSort=True) for field in categories_view]
+    call("GET", views + "categories", expected=(401,), role=None)
+    call("GET", views + "unspecified", expected=(404,), role="Admin")
+    call("PUT", views + "categories", modified, (403,), "Manager")
+    call("PUT", views + "categories", [dict(modified[0], key="Unknown")], (400,), "Admin")
+    try:
+        call("PUT", views + "categories", modified, (204,), "Admin")
+        assert call("GET", views + "categories", role="Cashier") == modified
+        assert call("GET", views + "units", role="Cashier") == units_view
+    finally:
+        call("PUT", views + "categories", categories_view, (204,), "Admin")
+
     category_data = {"name": "QA goods " + suffix}
     unit_data = {"name": "QA pack " + suffix, "code": "P" + suffix.upper()}
     call("POST", catalog + "/categories", category_data, (403,), "Cashier")

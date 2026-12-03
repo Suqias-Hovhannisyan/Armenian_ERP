@@ -13,23 +13,6 @@
         <p class="notice success" role="status">@message</p>
     }
 
-    @if (Section == "catalogSettings")
-    {
-        <section class="card"><PagedList Items="@(viewFields)" Context="pageRows">
-            <table>
-            <thead><tr><th>@T("Դաշտ")</th><th>@T("Խմբավորել ըստ")</th><th>@T("Դասավորել ըստ")</th></tr></thead>
-            <tbody>
-                @foreach (var f in pageRows)
-                {
-                    <tr><th scope="row">@FieldLabel(f.Key)</th>
-                        <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="f.CanGroup" aria-label="@(T("Խմբավորել ըստ") + " " + FieldLabel(f.Key))" /></td>
-                        <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="f.CanSort" aria-label="@(T("Դասավորել ըստ") + " " + FieldLabel(f.Key))" /></td></tr>
-                }
-            </tbody>
-        </table>
-        </PagedList>
-        <button disabled="@(busy || viewFields.Length == 0)" @onclick="SaveViewFieldsAsync">@T("Պահպանել")</button></section>
-    }
     @if (Section is "products" or "warehouse")
     {
         <section class="card" id="catalog">
@@ -113,7 +96,7 @@
                         <button class="secondary" disabled="@busy" @onclick="ClearSelection">@T("Մաքրել ընտրությունը")</button>
                     </div>
                 }
-                <PagedList Items="@(catalogRows)" Context="pageRows" @key="(query, groupKey, sortKey, descending)">
+                <PagedList Items="@(catalogRows)" ModelKey="@(Section == "warehouse" ? "warehouse" : null)" SessionId="@SessionId" Context="pageRows" @key="(query, groupKey, sortKey, descending)">
                     <div class="table-scroll"><table>
                     <thead><tr>
                         @if (Section == "products")
@@ -248,7 +231,7 @@
                         <button type="button" disabled="@busy" @onclick="() => EditDiscount(null)">@T("Չեղարկել")</button>
                     }
                 </form>
-                <PagedList Items="@(discounts)" Context="pageRows">
+                <PagedList Items="@(discounts)" ModelKey="discounts" SessionId="@SessionId" Context="pageRows">
                     <div class="table-scroll"><table><thead><tr><th scope="col">@T("Զեղչ")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
                     @foreach (var d in pageRows)
                 {
@@ -282,7 +265,7 @@
                         <input id="category-name" @bind="categoryName" maxlength="100" required />
                         <button disabled="@busy">@T("Ավելացնել կատեգորիա")</button>
                     </form>
-                <PagedList Items="@(options.Categories)" Context="pageRows">
+                <PagedList Items="@(options.Categories)" ModelKey="categories" SessionId="@SessionId" Context="pageRows">
                     <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
 
                     @foreach (var category in pageRows)
@@ -306,7 +289,7 @@
                         <input id="unit-code" @bind="unitCode" maxlength="16" pattern="[a-zA-Z0-9_\-]{1,16}" required />
                         <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
                     </form>
-                <PagedList Items="@(options.Units)" Context="pageRows">
+                <PagedList Items="@(options.Units)" ModelKey="units" SessionId="@SessionId" Context="pageRows">
                     <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
 
                     @foreach (var unit in pageRows)

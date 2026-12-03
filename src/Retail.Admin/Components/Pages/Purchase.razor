@@ -15,7 +15,7 @@
                 <input id="supplier-name" maxlength="160" @bind="name" required />
                 <button disabled="@busy">@T("Ավելացնել մատակարար")</button>
             </form>
-            <PagedList Items="@(suppliers)" Context="pageRows">
+            <PagedList Items="@(suppliers)" ModelKey="suppliers" SessionId="@SessionId" Context="pageRows">
                 <div class="table-scroll"><table><thead><tr><th scope="col">@T("Մատակարար")</th></tr></thead><tbody>
                 @foreach (var s in pageRows) { <tr><td>@s.Name</td></tr> }
                 </tbody></table></div>
@@ -58,7 +58,7 @@
                     <option value=""></option>
                     @foreach (var s in suppliers) { <option value="@s.Id">@s.Name</option> }
                 </select>
-                <PagedList Items="@(draft)" Context="pageRows" FocusIndex="@focusedIndex" FocusVersion="@draftVersion">
+                <PagedList Items="@(draft)" ModelKey="purchase-draft" SessionId="@SessionId" Context="pageRows" FocusIndex="@focusedIndex" FocusVersion="@draftVersion">
                     <div class="table-scroll"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
                     @foreach (var row in pageRows)
                 {
@@ -88,7 +88,7 @@
         </section>
         <section class="card">
             <h2>@T("Գնման պատվերներ")</h2>
-            <PagedList Items="@(lines)" Context="pageRows">
+            <PagedList Items="@(lines)" ModelKey="purchase-orders" SessionId="@SessionId" Context="pageRows">
                 <div class="table-scroll"><table><thead><tr><th scope="col">@T("Գնման պատվեր")</th><th scope="col">@T("Մատակարար")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col">@T("Պատվերի գումար")</th><th scope="col">@T("Ստացված քանակ")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
                 @foreach (var line in pageRows)
                 {
