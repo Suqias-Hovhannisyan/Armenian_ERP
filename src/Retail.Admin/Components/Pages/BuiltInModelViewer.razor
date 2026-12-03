@@ -4,9 +4,11 @@
 @inject EditorSessions Sessions
 
 @if (error is not null) { <p role="alert" class="notice error">@error</p> }
-@if (Model.Page is not null) { <a href="@Model.Page">@T("Բացել մոդելի էջը")</a> }
+@if (!RecordsOnly && Model.Page is not null) { <a href="@Model.Page">@T("Բացել մոդելի էջը")</a> }
 @if (result is not null)
 {
+    @if (!RecordsOnly)
+    {
     <h3>@T("Մոդելի դաշտեր")</h3>
     <PagedList Items="@result.Fields" Context="fields">
         <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="model-fields" Title="@(T(Model.Label) + " · " + T("Մոդելի դաշտեր"))"><table>
@@ -21,6 +23,7 @@
         </table></PrintableTable></div>
     </PagedList>
     <h3>@T("Մոդելի գրառումներ")</h3>
+    }
     @if (editing is not null && SelectedField is { } selected)
     {
         <form class="inline-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
@@ -70,16 +73,16 @@
     else
     {
         <PagedList Items="@rows" ModelKey="@(BuiltInViewKeys.Prefix + Model.Key)" SessionId="@SessionId" AlreadyPaged="true" Context="pageRows">
-            <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@Model.Key" Title="@(T(Model.Label) + " · " + T("Մոդելի գրառումներ"))"><table>
+            <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@Model.Key" Title="@(RecordsOnly ? T(Model.Label) : T(Model.Label) + " · " + T("Մոդելի գրառումներ"))"><table>
                 <thead><tr>
-                    @foreach (var field in result.Fields) { <th scope="col" data-print-field="@field.Key">@(field.Label ?? field.Key)</th> }
+                    @foreach (var field in VisibleRecordFields) { <th scope="col" data-print-field="@field.Key">@(RecordsOnly && field.Key == "Name" ? T("Մատակարար") : field.Label ?? field.Key)</th> }
                     @if (result.Fields.Any(field => field.CanEdit)) { <th scope="col" data-print-omit-column>@T("Գործողություն")</th> }
                 </tr></thead>
                 <tbody>
                 @foreach (var row in pageRows)
                 {
                     <tr @key="row.Key">
-                        @foreach (var field in result.Fields) { <td>@Display(field, row.Values.GetValueOrDefault(field.Key))</td> }
+                        @foreach (var field in VisibleRecordFields) { <td>@Display(field, row.Values.GetValueOrDefault(field.Key))</td> }
                         @if (result.Fields.Any(field => field.CanEdit))
                         {
                             <td><button type="button" class="secondary" disabled="@busy" @onclick="() => Edit(row)">@T("Խմբագրել դաշտերը")</button></td>
@@ -103,7 +106,10 @@
 @code {
     [Parameter, EditorRequired] public BuiltInModel Model { get; set; } = default!;
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public bool RecordsOnly { get; set; }
     private BuiltInModelPage? result;
+    private IEnumerable<BuiltInField> VisibleRecordFields => (result?.Fields ?? []).Where(item =>
+        !RecordsOnly || item.Key == "Name" || item.CanEdit);
     private BuiltInViewerRow[] rows = [];
     private readonly Dictionary<string, ModelRecord[]> references = new(StringComparer.Ordinal);
     private BuiltInViewerRow? editing;

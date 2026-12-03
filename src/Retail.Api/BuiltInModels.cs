@@ -21,7 +21,7 @@ internal static class BuiltInModels
         new(new("sales_orders", "Վաճառքի կտրոններ", "/sales"), "PosReceipts", "CreatedAtUtc DESC, Id DESC"),
         new(new("sales_order_lines", "Կտրոնի տողեր", "/sales"), "PosReceiptLines", "ReceiptId, LineNumber"),
         new(new("returns", "Վերադարձներ", "/returns"), "StockMovements", "OccurredAtUtc DESC, Id DESC"),
-        new(new("suppliers", "Մատակարարներ", "/purchase/suppliers"), "PurchaseSuppliers", "Id"),
+        new(new("suppliers", "Մատակարարներ", "/purchase/suppliers"), "PurchaseSuppliers", "Name, Id"),
         new(new("purchase_orders", "Գնման պատվերներ", "/purchase/orders"), "PurchaseOrders", "Number DESC, Id"),
         new(new("purchase_lines", "Գնման պատվերի տողեր", "/purchase/orders"), "PurchaseLines", "OrderId, Id"),
         new(new("purchase_receipts", "Գնման մուտքեր", "/purchase/orders"), "PurchaseReceipts", "MovementId"),

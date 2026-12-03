@@ -23,7 +23,7 @@
                 </select>
             </div>
         }
-        <div><label><input type="checkbox" @bind="showInForm" disabled="@busy" /> @T("Ցուցադրել ձևում")</label></div>
+        <div><label class="catalog-pick"><input type="checkbox" @bind="showInForm" disabled="@busy" /> @T("Ցուցադրել ձևում")</label></div>
         <button type="submit" disabled="@(busy || !loaded)">@T("Ավելացնել դաշտ")</button>
     </form>
     <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="model-fields" Title="@(Model.Label + " · " + T("Մոդելի դաշտեր"))"><table>
