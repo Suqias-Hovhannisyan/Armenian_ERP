@@ -5,7 +5,7 @@ var connectionString = builder.Configuration.GetConnectionString("Retail")
     ?? throw new InvalidOperationException("Configure ConnectionStrings__Retail before starting the API.");
 
 builder.Services.AddRetailAccounts(connectionString);
-builder.Services.AddSingleton(new RetailStore(connectionString));
+builder.Services.AddSingleton(sp => new RetailStore(connectionString, sp.GetRequiredService<IHttpContextAccessor>()));
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(new ModelEditorAccess(builder.Configuration));
 builder.Services.AddSingleton(new ProductModelEditor(connectionString));
