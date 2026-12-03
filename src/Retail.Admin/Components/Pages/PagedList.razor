@@ -1,6 +1,54 @@
 @typeparam TItem
+@using Retail.Contracts
+@inject EditorSessions Sessions
 
-@ChildContent(rows)
+@if (rules.Any(rule => rule.CanGroup || rule.CanSort))
+{
+    <div class="catalog-selection">
+        @if (rules.Any(rule => rule.CanGroup))
+        {
+            <label>@T("Խմբավորել ըստ")
+                <select @bind="groupKey" @bind:after="ApplySelection">
+                    <option value="">@T("Առանց խմբավորման")</option>
+                    @foreach (var field in rules.Where(field => field.CanGroup))
+                    {
+                        <option value="@field.Key">@Label(field.Key)</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (rules.Any(rule => rule.CanSort))
+        {
+            <label>@T("Դասավորել ըստ")
+                <select @bind="sortKey" @bind:after="ApplySelection">
+                    <option value="">@T("Լռելյայն")</option>
+                    @foreach (var field in rules.Where(field => field.CanSort))
+                    {
+                        <option value="@field.Key">@Label(field.Key)</option>
+                    }
+                </select>
+            </label>
+            @if (sortKey.Length > 0)
+            {
+                <button type="button" class="secondary" @onclick="ToggleDirection">@(descending ? T("Նվազման կարգով") : T("Աճման կարգով"))</button>
+            }
+        }
+    </div>
+}
+@if (groupKey.Length == 0 || rows.Length == 0)
+{
+    @ChildContent(rows)
+}
+else
+{
+    @foreach (var group in rows.GroupBy(row => Read(row, groupKey)))
+    {
+        <details open @key="(groupKey, group.Key)">
+            <summary>@Label(groupKey) · @(group.Key?.ToString() ?? "—") (@groupCounts[group.Key ?? EmptyGroup])</summary>
+            @ChildContent(group.ToArray())
+        </details>
+    }
+}
 @if (pages > 1)
 {
     <nav class="list-pager" aria-label="@T("Էջեր")">
@@ -15,15 +63,118 @@
     [Parameter, EditorRequired] public RenderFragment<TItem[]> ChildContent { get; set; } = default!;
     [Parameter] public int? FocusIndex { get; set; }
     [Parameter] public int FocusVersion { get; set; }
+    [Parameter] public string? ModelKey { get; set; }
+    [Parameter] public string? SessionId { get; set; }
+    [Parameter] public bool AlreadyPaged { get; set; }
+
     private const int Size = 20;
+    private static readonly object EmptyGroup = new();
     private int page = 1, pages = 1, lastFocusVersion;
     private TItem[] all = [], rows = [];
+    private Dictionary<object, int> groupCounts = [];
+    private readonly Dictionary<string, System.Reflection.PropertyInfo[]> accessors = new(StringComparer.Ordinal);
+    private string groupKey = "", sortKey = "";
+    private string? loadedModel, loadedSession;
+    private bool descending;
+    private ListViewRule[] rules = [];
+    private ListViewDefinition? definition;
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
-        all = Items.ToArray();
-        pages = Math.Max(1, (all.Length + Size - 1) / Size);
-        if (FocusIndex is int index && FocusVersion != lastFocusVersion) page = index / Size + 1;
+        if (loadedModel != ModelKey || loadedSession != SessionId)
+        {
+            loadedModel = ModelKey;
+            loadedSession = SessionId;
+            groupKey = sortKey = "";
+            descending = false;
+            page = 1;
+            rules = [];
+            accessors.Clear();
+            definition = ListViews.BuiltIn.FirstOrDefault(view => view.Key == ModelKey);
+            if (ModelKey is not null && ModelKey.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal))
+                definition = ListViews.Custom(ModelKey[ListViews.CustomPrefix.Length..], "");
+            ApplySelection();
+            if (definition is not null && SessionId is not null)
+            {
+                var key = ModelKey;
+                var session = SessionId;
+                try
+                {
+                    using var client = await Sessions.CreateClientAsync(session);
+                    var loaded = await client.GetFromJsonAsync<ListViewRule[]>($"/api/list-views/{Uri.EscapeDataString(key!)}") ?? [];
+                    if (key != ModelKey || session != SessionId) return;
+
+                    foreach (var field in definition.Fields)
+                    {
+                        var properties = Resolve(field.Key);
+                        if (properties is not null) accessors[field.Key] = properties;
+                    }
+                    rules = loaded.Where(rule => accessors.ContainsKey(rule.Key)).ToArray();
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+                {
+                    // List actions remain available while configuration cannot be loaded.
+                }
+            }
+        }
+        Rebuild();
+    }
+
+    private static System.Reflection.PropertyInfo[]? Resolve(string key)
+    {
+        var type = typeof(TItem);
+        var path = new List<System.Reflection.PropertyInfo>();
+        foreach (var part in key.Split('.'))
+        {
+            var property = type.GetProperty(part);
+            if (property is null) return null;
+            path.Add(property);
+            type = property.PropertyType;
+        }
+        return typeof(IComparable).IsAssignableFrom(Nullable.GetUnderlyingType(type) ?? type) ? path.ToArray() : null;
+    }
+
+    private IComparable? Read(TItem item, string key)
+    {
+        object? value = item;
+        foreach (var property in accessors[key])
+        {
+            if (value is null) return null;
+            value = property.GetValue(value);
+        }
+        return value as IComparable;
+    }
+
+    private string Label(string key) => T(definition?.Fields.FirstOrDefault(field => field.Key == key)?.Label ?? key);
+
+    private void ApplySelection()
+    {
+        page = 1;
+        Rebuild();
+    }
+
+    private void ToggleDirection()
+    {
+        descending = !descending;
+        ApplySelection();
+    }
+
+    private void Rebuild()
+    {
+        var original = Items.ToArray();
+        IEnumerable<TItem> ordered = original;
+        if (sortKey.Length > 0)
+            ordered = descending ? ordered.OrderByDescending(item => Read(item, sortKey)) : ordered.OrderBy(item => Read(item, sortKey));
+        if (groupKey.Length > 0)
+        {
+            var groups = ordered.GroupBy(item => Read(item, groupKey)).ToArray();
+            groupCounts = groups.ToDictionary(group => (object?)group.Key ?? EmptyGroup, group => group.Count());
+            ordered = groups.SelectMany(group => group);
+        }
+        all = ordered.ToArray();
+        pages = AlreadyPaged ? 1 : Math.Max(1, (all.Length + Size - 1) / Size);
+        if (FocusIndex is int index && FocusVersion != lastFocusVersion && index >= 0 && index < original.Length)
+            page = Array.IndexOf(all, original[index]) / Size + 1;
         lastFocusVersion = FocusVersion;
         Go(page);
     }
@@ -31,6 +182,6 @@
     private void Go(int number)
     {
         page = Math.Clamp(number, 1, pages);
-        rows = all.Skip((page - 1) * Size).Take(Size).ToArray();
+        rows = AlreadyPaged ? all : all.Skip((page - 1) * Size).Take(Size).ToArray();
     }
 }

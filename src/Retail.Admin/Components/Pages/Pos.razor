@@ -46,7 +46,7 @@
         }
         else
         {
-            <PagedList Items="@(cart)" Context="pageRows">
+            <PagedList Items="@(cart)" ModelKey="pos-cart" SessionId="@SessionId" Context="pageRows">
                 <div class="table-scroll">
                 <table class="cart-lines">
                     <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Գործողություն")</th></tr></thead>
@@ -78,7 +78,7 @@
             <p>@T("Վաճառքի ID՝ {0}", receipt.Id)<br />@T("Ընդհանուր գումար՝ {0} ֏", receipt.TotalAmd)</p>
             <details>
                 <summary>@T("Վաճառքի տողեր և վերադարձի ID-ներ")</summary>
-                <PagedList Items="@(receipt.Lines)" Context="pageRows" @key="receipt.Id">
+                <PagedList Items="@(receipt.Lines)" ModelKey="pos-receipt" SessionId="@SessionId" Context="pageRows" @key="receipt.Id">
                     <div class="table-scroll"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Վաճառքի տողի ID")</th></tr></thead><tbody>
                     @foreach (var line in pageRows) { <tr><td>@ProductName(line.ProductId)</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td><td>@line.Id</td></tr> }
                     </tbody></table></div>

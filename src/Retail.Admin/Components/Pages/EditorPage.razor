@@ -130,23 +130,7 @@ else if (Page == "accounts")
                 @if (Saved == true) { <p role="status" class="notice success">@T("Դերը պահպանվել է։")</p> }
                 @if (Error is not null) { <p role="alert" class="notice error">@T("Դերի փոփոխությունը մերժվեց։ Թարմացրու էջը և ստուգիր տվյալները։")</p> }
                 @if (accounts.Length == 0) { <p>@T("Գրանցված հաշիվներ դեռ չկան։")</p> }
-                <div class="table-scroll"><table><thead><tr><th scope="col">@T("Էլ․ հասցե")</th><th scope="col">@T("Դեր")</th></tr></thead><tbody>
-@foreach (var user in accounts.Skip((AccountPage - 1) * 20).Take(20))
-                {
-                    <tr><td>@user.Email</td><td><form class="role-row" action="/account/role" method="post">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="id" value="@user.Id" />
-                        <label class="visually-hidden" for="@user.Id">@user.Email</label>
-                        <select id="@user.Id" name="role">
-                            <option selected="@(user.Role is null)" value="">@T("Առանց հասանելիության")</option>
-                            <option selected="@(user.Role == "Cashier")" value="Cashier">@T("Գանձապահ")</option>
-                            <option selected="@(user.Role == "Manager")" value="Manager">@T("Մենեջեր")</option>
-                            <option selected="@(user.Role == "Admin")" value="Admin">@T("Ադմինիստրատոր")</option>
-                        </select>
-                        <button type="submit">@T("Պահպանել")</button>
-                    </form></td></tr>
-                }
-</tbody></table></div>
+                <AccountList Rows="@(accounts.Skip((AccountPage - 1) * 20).Take(20).ToArray())" SessionId="@(sessionId!)" />
                 @if (AccountPages > 1)
                 {
                     <nav class="list-pager">
@@ -177,19 +161,19 @@ else if (Page is "purchase" or "suppliers" or "settings")
 }
 else if (Page == "returns")
 {
-    <ReturnsHistory SessionId="@(sessionId!)" />
+    <ReturnsHistory SessionId="@(sessionId!)" Page="@AccountPageQuery" />
 }
 else if (Page == "catalogSettings")
 {
     if (account.Role == "Admin")
     {
-        <Home Section="catalogSettings" SessionId="@(sessionId!)" />
+        <ListSettings SessionId="@(sessionId!)" />
     }
     else { <main id="main-content"><p>@T("Անհրաժեշտ է ադմինիստրատորի դեր։")</p></main> }
 }
 else if (Page == "sales")
 {
-    <SalesHistory SessionId="@(sessionId!)" />
+    <SalesHistory SessionId="@(sessionId!)" Page="@AccountPageQuery" ReturnOrder="@ReturnOrder" ReturnLine="@ReturnLine" />
 }
 else if (Page == "editor" && ProductId is null)
 {
@@ -226,7 +210,7 @@ else
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + ((Page is "editor" or "new") && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
     private string Title => Page switch {
-        "catalogSettings" => T("Ապրանքացանկի կարգավորումներ"), "discounts" => T("Զեղչեր"), "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
+        "catalogSettings" => T("Ցուցակների կարգավորումներ"), "discounts" => T("Զեղչեր"), "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
         "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),
         "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),
@@ -235,11 +219,12 @@ else
     private RetailAccount? account;
     private string? sessionId;
     private bool unavailable;
+    [SupplyParameterFromQuery] public Guid? ReturnOrder { get; set; }
+    [SupplyParameterFromQuery] public Guid? ReturnLine { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public string? AccountPageQuery { get; set; }
     private int AccountPages => Math.Max(1, (accounts.Length + 19) / 20);
     private int AccountPage => int.TryParse(AccountPageQuery, out var number) ? Math.Clamp(number, 1, AccountPages) : 1;
-    private AccountRow[] accounts = [];
-    private sealed record AccountRow(string Id, string Email, string? Role);
+    private AccountList.AccountRow[] accounts = [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -251,7 +236,7 @@ else
             using var api = await Sessions.CreateClientAsync(sessionId);
             account = await api.GetFromJsonAsync<RetailAccount>("/api/auth/me") ?? throw new System.Text.Json.JsonException();
             if (Page == "accounts" && account.Role == "Admin")
-                accounts = await api.GetFromJsonAsync<AccountRow[]>("/api/auth/accounts") ?? [];
+                accounts = await api.GetFromJsonAsync<AccountList.AccountRow[]>("/api/auth/accounts") ?? [];
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {

@@ -1,0 +1,101 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    <section class="card">
+        <label for="list-model">@T("Մոդել")</label>
+        <select id="list-model" value="@model" @onchange="ChangeModelAsync" disabled="@busy">
+            <option value="products">@T("Ապրանքացանկ")</option>
+            @foreach (var view in ListViews.BuiltIn)
+            {
+                <option value="@view.Key">@T(view.Label)</option>
+            }
+            @foreach (var view in customViews)
+            {
+                <option value="@view.Key">@view.Label</option>
+            }
+        </select>
+        @if (error is not null) { <p class="notice error" role="alert">@error</p> }
+        @if (saved) { <p class="notice success" role="status">@T("Պահպանվել է։")</p> }
+        @if (fields.Length > 0)
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">@T("Դաշտ")</th><th scope="col">@T("Խմբավորել ըստ")</th><th scope="col">@T("Դասավորել ըստ")</th></tr></thead>
+                <tbody>
+                @foreach (var field in fields)
+                {
+                    <tr @key="field.Key">
+                        <th scope="row">@Label(field.Key)</th>
+                        <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="field.CanGroup" aria-label="@(T("Խմբավորել ըստ") + " " + Label(field.Key))" /></td>
+                        <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="field.CanSort" aria-label="@(T("Դասավորել ըստ") + " " + Label(field.Key))" /></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+            <button type="button" disabled="@busy" @onclick="SaveAsync">@T("Պահպանել")</button>
+        }
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private sealed record CustomModel(string Key, string Label);
+    private sealed class Field
+    {
+        public string Key { get; init; } = "";
+        public bool CanGroup { get; set; }
+        public bool CanSort { get; set; }
+    }
+
+    private ListViewDefinition[] customViews = [];
+    private Field[] fields = [];
+    private string model = "products";
+    private bool busy, saved;
+    private string? error;
+
+    private string Path => model == "products" ? "/api/catalog/view-fields" : $"/api/list-views/{Uri.EscapeDataString(model)}";
+
+    private string Label(string key) => model == "products" ? Home.FieldLabel(key) :
+        T(ListViews.BuiltIn.Concat(customViews).FirstOrDefault(view => view.Key == model)?
+            .Fields.FirstOrDefault(field => field.Key == key)?.Label ?? key);
+
+    protected override Task OnInitializedAsync() => RunAsync(async client =>
+    {
+        fields = await client.GetFromJsonAsync<Field[]>(Path) ?? [];
+        var models = await client.GetFromJsonAsync<CustomModel[]>("/api/model-editor/models/") ?? [];
+        customViews = models.Select(item => ListViews.Custom(item.Key, item.Label)).ToArray();
+    });
+
+    private Task ChangeModelAsync(ChangeEventArgs args) => RunAsync(async client =>
+    {
+        model = args.Value?.ToString() ?? "products";
+        fields = [];
+        fields = await client.GetFromJsonAsync<Field[]>(Path) ?? [];
+    });
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        using var response = await client.PutAsJsonAsync(Path, fields);
+        response.EnsureSuccessStatusCode();
+        saved = true;
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        saved = false;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            await action(client);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+        }
+        finally { busy = false; }
+    }
+}

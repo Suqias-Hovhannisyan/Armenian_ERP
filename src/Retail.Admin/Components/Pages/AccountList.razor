@@ -1,0 +1,28 @@
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components.Forms
+
+<PagedList Items="@Rows" Context="pageRows" ModelKey="accounts" SessionId="@SessionId" AlreadyPaged="true">
+<div class="table-scroll"><table><thead><tr><th scope="col">@T("Էլ․ հասցե")</th><th scope="col">@T("Դեր")</th></tr></thead><tbody>
+@foreach (var user in pageRows)
+                {
+                    <tr><td>@user.Email</td><td><form class="role-row" action="/account/role" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="id" value="@user.Id" />
+                        <label class="visually-hidden" for="@user.Id">@user.Email</label>
+                        <select id="@user.Id" name="role">
+                            <option selected="@(user.Role is null)" value="">@T("Առանց հասանելիության")</option>
+                            <option selected="@(user.Role == "Cashier")" value="Cashier">@T("Գանձապահ")</option>
+                            <option selected="@(user.Role == "Manager")" value="Manager">@T("Մենեջեր")</option>
+                            <option selected="@(user.Role == "Admin")" value="Admin">@T("Ադմինիստրատոր")</option>
+                        </select>
+                        <button type="submit">@T("Պահպանել")</button>
+                    </form></td></tr>
+                }
+</tbody></table></div>
+</PagedList>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter, EditorRequired] public AccountRow[] Rows { get; set; } = [];
+    public sealed record AccountRow(string Id, string Email, string? Role);
+}

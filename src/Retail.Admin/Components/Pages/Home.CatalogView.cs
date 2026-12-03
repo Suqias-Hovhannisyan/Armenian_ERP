@@ -15,7 +15,7 @@ public partial class Home
     private string groupKey = "", sortKey = "";
     private bool descending;
 
-    private static string FieldLabel(string key) => T(key switch
+    internal static string FieldLabel(string key) => T(key switch
     {
         "sku" => "Կոդ", "name" => "Ապրանք", "category" => "Կատեգորիա", "unit" => "Չափման միավոր",
         "price" => "Վաճառքի գին, ֏", "cost" => "Ինքնարժեք, ֏", "stock" => "Մնացորդ",
@@ -49,11 +49,4 @@ public partial class Home
         if (!viewFields.Any(f => f.CanSort && f.Key == sortKey)) sortKey = "";
     }
 
-    private Task SaveViewFieldsAsync() => RunAsync(async () =>
-    {
-        using var client = await Sessions.CreateClientAsync(SessionId);
-        using var response = await client.PutAsJsonAsync(ViewFieldsPath, viewFields);
-        await EnsureSuccessAsync(response);
-        message = T("Պահպանվել է։");
-    });
 }

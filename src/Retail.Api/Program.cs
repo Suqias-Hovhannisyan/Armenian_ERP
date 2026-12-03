@@ -116,6 +116,7 @@ app.MapPost("/api/sales/orders/{orderId:guid}/lines/{id:guid}/returns", async (H
 RetailStore.PurchasingService.MapPurchase(app);
 RetailStore.MapDiscounts(app);
 app.MapCatalogView(connectionString);
+app.MapListViews(connectionString);
 app.MapSalesHistory(connectionString);
 app.MapModelEditor();
 CatalogModels.MapEndpoints(app, connectionString);

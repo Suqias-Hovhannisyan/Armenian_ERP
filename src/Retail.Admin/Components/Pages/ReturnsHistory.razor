@@ -1,3 +1,4 @@
+@rendermode InteractiveServer
 @inject EditorSessions Sessions
 
 <main id="main-content" class="wrap editor">
@@ -11,10 +12,11 @@
     }
     else
     {
+        <PagedList Items="@(result.Items)" Context="pageRows" ModelKey="returns" SessionId="@SessionId" AlreadyPaged="true">
         <div class="card table-scroll"><table>
             <thead><tr><th>@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th>@T("Պատվերի ID")</th><th>@T("Վաճառքի տողի ID")</th><th>@T("Ապրանք")</th><th>@T("Վերադարձի քանակ")</th><th>@T("Գումար, ֏")</th></tr></thead>
             <tbody>
-                @foreach (var item in result.Items)
+                @foreach (var item in pageRows)
                 {
                     <tr @key="item.Id"><td>@item.CreatedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("g")</td>
                         <td><code>@item.OrderId</code></td><td><code>@item.SaleId</code></td>
@@ -25,6 +27,7 @@
                 }
             </tbody>
         </table></div>
+        </PagedList>
     }
     <nav>
         @if (Number > 1) { <a href="@($"/returns?page={Number - 1}")">@T("Նախորդ էջ")</a> }
@@ -35,7 +38,7 @@
 
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
-    [SupplyParameterFromQuery(Name = "page")] public string? Page { get; set; }
+    [Parameter] public string? Page { get; set; }
     private int Number => int.TryParse(Page, out var n) && n > 0 ? n : 1;
     private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd, string? Unit);
     private sealed record History(Entry[] Items, bool HasMore);
