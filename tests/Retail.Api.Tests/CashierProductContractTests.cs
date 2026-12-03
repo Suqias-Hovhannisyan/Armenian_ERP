@@ -20,10 +20,10 @@ public sealed class CashierProductContractTests
     [Fact]
     public async Task CashierListAndBarcodeLookupDoNotExposeCost()
     {
-        await using var container = new MsSqlBuilder()
-            .WithImage("mcr.microsoft.com/mssql/server:2022-latest")
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
             .Build();
-        await container.StartAsync();
+        await container.StartAsync(cancellationToken);
 
         var masterConnection = new SqlConnectionStringBuilder(container.GetConnectionString())
         {
@@ -31,9 +31,9 @@ public sealed class CashierProductContractTests
         };
         await using (var connection = new SqlConnection(masterConnection.ConnectionString))
         {
-            await connection.OpenAsync();
+            await connection.OpenAsync(cancellationToken);
             await using var createDatabase = new SqlCommand("CREATE DATABASE RetailContractTests;", connection);
-            await createDatabase.ExecuteNonQueryAsync();
+            await createDatabase.ExecuteNonQueryAsync(cancellationToken);
         }
 
         var databaseConnection = new SqlConnectionStringBuilder(container.GetConnectionString())
@@ -50,7 +50,7 @@ public sealed class CashierProductContractTests
         using var factory = new WebApplicationFactory<Program>();
         using var client = factory.CreateClient();
 
-        using var anonymousResponse = await client.GetAsync("/api/products");
+        using var anonymousResponse = await client.GetAsync("/api/products", cancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
 
         using var create = Authorized(HttpMethod.Post, "/api/products", ManagerToken);
@@ -62,9 +62,9 @@ public sealed class CashierProductContractTests
             unitPriceAmd = 250,
             costPriceAmd = 80
         });
-        using var createResponse = await client.SendAsync(create);
+        using var createResponse = await client.SendAsync(create, cancellationToken);
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var product = await createResponse.Content.ReadFromJsonAsync<Product>();
+        var product = await createResponse.Content.ReadFromJsonAsync<Product>(cancellationToken);
         Assert.NotNull(product);
 
         var barcode = "CONTRACT" + Guid.NewGuid().ToString("N");
@@ -77,21 +77,21 @@ public sealed class CashierProductContractTests
             atgCode = (string?)null,
             requiresMarking = false
         });
-        using var updateResponse = await client.SendAsync(updateIdentifiers);
+        using var updateResponse = await client.SendAsync(updateIdentifiers, cancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, updateResponse.StatusCode);
 
         using var managerRequest = Authorized(HttpMethod.Get, "/api/products", ManagerToken);
-        using var managerResponse = await client.SendAsync(managerRequest);
+        using var managerResponse = await client.SendAsync(managerRequest, cancellationToken);
         managerResponse.EnsureSuccessStatusCode();
-        using var managerJson = JsonDocument.Parse(await managerResponse.Content.ReadAsStringAsync());
+        using var managerJson = JsonDocument.Parse(await managerResponse.Content.ReadAsStringAsync(cancellationToken));
         var managerProduct = managerJson.RootElement.EnumerateArray()
             .Single(item => item.GetProperty("id").GetGuid() == product.Id);
         Assert.Equal(80, managerProduct.GetProperty("costPriceAmd").GetDecimal());
 
         using var cashierListRequest = Authorized(HttpMethod.Get, "/api/products", CashierToken);
-        using var cashierListResponse = await client.SendAsync(cashierListRequest);
+        using var cashierListResponse = await client.SendAsync(cashierListRequest, cancellationToken);
         cashierListResponse.EnsureSuccessStatusCode();
-        using var cashierListJson = JsonDocument.Parse(await cashierListResponse.Content.ReadAsStringAsync());
+        using var cashierListJson = JsonDocument.Parse(await cashierListResponse.Content.ReadAsStringAsync(cancellationToken));
         var cashierProduct = cashierListJson.RootElement.EnumerateArray()
             .Single(item => item.GetProperty("id").GetGuid() == product.Id);
         Assert.False(cashierProduct.TryGetProperty("costPriceAmd", out _));
@@ -99,9 +99,9 @@ public sealed class CashierProductContractTests
 
         using var cashierLookupRequest = Authorized(
             HttpMethod.Get, $"/api/products/by-barcode/{barcode}", CashierToken);
-        using var cashierLookupResponse = await client.SendAsync(cashierLookupRequest);
+        using var cashierLookupResponse = await client.SendAsync(cashierLookupRequest, cancellationToken);
         cashierLookupResponse.EnsureSuccessStatusCode();
-        using var cashierLookupJson = JsonDocument.Parse(await cashierLookupResponse.Content.ReadAsStringAsync());
+        using var cashierLookupJson = JsonDocument.Parse(await cashierLookupResponse.Content.ReadAsStringAsync(cancellationToken));
         Assert.False(cashierLookupJson.RootElement.TryGetProperty("costPriceAmd", out _));
         Assert.Equal(product.Id, cashierLookupJson.RootElement.GetProperty("id").GetGuid());
     }
