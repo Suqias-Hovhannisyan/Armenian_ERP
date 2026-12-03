@@ -8,7 +8,7 @@
 {
     <h3>@T("Մոդելի դաշտեր")</h3>
     <PagedList Items="@result.Fields" Context="fields">
-        <div class="table-scroll"><table>
+        <div class="table-scroll"><PrintableTable Title="@(T(Model.Label) + " · " + T("Մոդելի դաշտեր"))"><table>
             <thead><tr><th scope="col">@T("Դաշտ")</th><th scope="col">@T("Տեսակ")</th><th scope="col">@T("Կարող է դատարկ լինել")</th></tr></thead>
             <tbody>
                 @foreach (var field in fields)
@@ -24,13 +24,13 @@
                     }
                 }
             </tbody>
-        </table></div>
+        </table></PrintableTable></div>
     </PagedList>
     <h3>@T("Մոդելի գրառումներ")</h3>
     @if (result.Records.Length == 0) { <p>@T("Գրառումներ չկան։")</p> }
     else
     {
-        <div class="table-scroll"><table>
+        <div class="table-scroll"><PrintableTable Title="@(T(Model.Label) + " · " + T("Մոդելի գրառումներ"))"><table>
             <thead><tr>@foreach (var field in result.Fields) { <th scope="col">@field.Key</th> }</tr></thead>
             <tbody>
             @foreach (var row in result.Records)
@@ -38,7 +38,7 @@
                 <tr>@foreach (var field in result.Fields) { <td>@Display(row.GetValueOrDefault(field.Key))</td> }</tr>
             }
             </tbody>
-        </table></div>
+        </table></PrintableTable></div>
     }
     @if (page > 1 || result.HasMore)
     {

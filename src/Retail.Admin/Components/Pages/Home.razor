@@ -97,7 +97,7 @@
                     </div>
                 }
                 <PagedList Items="@(catalogRows)" ModelKey="@(Section == "warehouse" ? "warehouse" : null)" SessionId="@SessionId" Context="pageRows" @key="(query, groupKey, sortKey, descending)">
-                    <div class="table-scroll"><table>
+                    <div class="table-scroll"><PrintableTable Title="@(Section == "warehouse" ? T("Պահեստի մնացորդներ") : T("Ապրանքացանկ"))"><table>
                     <thead><tr>
                         @if (Section == "products")
                         {
@@ -161,7 +161,7 @@
                         </tr>
                     }
                     </tbody>
-                </table></div>
+                </table></PrintableTable></div>
                 </PagedList>
             }
         </section>
@@ -232,7 +232,7 @@
                     }
                 </form>
                 <PagedList Items="@(discounts)" ModelKey="discounts" SessionId="@SessionId" Context="pageRows">
-                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Զեղչ")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable Title="@T("Զեղչեր")"><table><thead><tr><th scope="col">@T("Զեղչ")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
                     @foreach (var d in pageRows)
                 {
                     <tr @key="d.Id"><td>
@@ -242,7 +242,7 @@
                     </td></tr>
                 }
 
-                    </tbody></table></div>
+                    </tbody></table></PrintableTable></div>
                 </PagedList>
                 </section>
         }
@@ -266,7 +266,7 @@
                         <button disabled="@busy">@T("Ավելացնել կատեգորիա")</button>
                     </form>
                 <PagedList Items="@(options.Categories)" ModelKey="categories" SessionId="@SessionId" Context="pageRows">
-                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable Title="@T("Կատեգորիաներ")"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
 
                     @foreach (var category in pageRows)
                     {
@@ -275,7 +275,7 @@
                         </td></tr>
                     }
 
-                    </tbody></table></div>
+                    </tbody></table></PrintableTable></div>
                 </PagedList>
             </section>
         }
@@ -290,7 +290,7 @@
                         <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
                     </form>
                 <PagedList Items="@(options.Units)" ModelKey="units" SessionId="@SessionId" Context="pageRows">
-                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable Title="@T("Չափման միավորներ")"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
 
                     @foreach (var unit in pageRows)
                     {
@@ -302,7 +302,7 @@
                         </td></tr>
                     }
 
-                    </tbody></table></div>
+                    </tbody></table></PrintableTable></div>
                 </PagedList>
             </section>
         }

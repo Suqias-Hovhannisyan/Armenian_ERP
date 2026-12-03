@@ -16,9 +16,9 @@
                 <button disabled="@busy">@T("Ավելացնել մատակարար")</button>
             </form>
             <PagedList Items="@(suppliers)" ModelKey="suppliers" SessionId="@SessionId" Context="pageRows">
-                <div class="table-scroll"><table><thead><tr><th scope="col">@T("Մատակարար")</th></tr></thead><tbody>
+                <div class="table-scroll"><PrintableTable Title="@T("Մատակարարներ")"><table><thead><tr><th scope="col">@T("Մատակարար")</th></tr></thead><tbody>
                 @foreach (var s in pageRows) { <tr><td>@s.Name</td></tr> }
-                </tbody></table></div>
+                </tbody></table></PrintableTable></div>
             </PagedList>
         </section>
     }
@@ -59,7 +59,7 @@
                     @foreach (var s in suppliers) { <option value="@s.Id">@s.Name</option> }
                 </select>
                 <PagedList Items="@(draft)" ModelKey="purchase-draft" SessionId="@SessionId" Context="pageRows" FocusIndex="@focusedIndex" FocusVersion="@draftVersion">
-                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable Title="@T("Նոր գնման պատվեր")"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
                     @foreach (var row in pageRows)
                 {
                     var selected = products.FirstOrDefault(p => p.Id == row.ProductId);
@@ -79,7 +79,7 @@
                     </td></tr>
                 }
 
-                    </tbody></table></div>
+                    </tbody></table></PrintableTable></div>
                 </PagedList>
                 <p><strong>@T("Պատվերի գումար") · @draft.Sum(r => Total(r.Quantity, r.UnitPriceAmd, r.DiscountPercent)) ֏</strong></p>
                 <button type="button" class="secondary" disabled="@busy" @onclick="AppendLine">@T("Ավելացնել տող")</button>
@@ -89,7 +89,7 @@
         <section class="card">
             <h2>@T("Գնման պատվերներ")</h2>
             <PagedList Items="@(lines)" ModelKey="purchase-orders" SessionId="@SessionId" Context="pageRows">
-                <div class="table-scroll"><table><thead><tr><th scope="col">@T("Գնման պատվեր")</th><th scope="col">@T("Մատակարար")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col">@T("Պատվերի գումար")</th><th scope="col">@T("Ստացված քանակ")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                <div class="table-scroll"><PrintableTable Title="@T("Գնման պատվերներ")"><table><thead><tr><th scope="col">@T("Գնման պատվեր")</th><th scope="col">@T("Մատակարար")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col">@T("Պատվերի գումար")</th><th scope="col">@T("Ստացված քանակ")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
                 @foreach (var line in pageRows)
                 {
                     <tr @key="line.LineId"><td>PO-@line.Number</td><td>@line.Supplier</td><td>@line.Product</td>
@@ -118,7 +118,7 @@
                         }
                 </td></tr>
                 }
-                </tbody></table></div>
+                </tbody></table></PrintableTable></div>
             </PagedList>
         </section>
     }

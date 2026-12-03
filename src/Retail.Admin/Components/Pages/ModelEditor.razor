@@ -73,12 +73,12 @@
                         @if (catalogRecords.Length > 0)
                         {
                             <PagedList Items="@(catalogRecords)" ModelKey="@("custom-" + catalogModelKey)" SessionId="@SessionId" Context="pageRows" @key="(typeof(ModelRecord), catalogModelKey)">
-    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+    <div class="table-scroll"><PrintableTable Title="@(activeModel.Label + " · " + T("Մոդելի գրառումներ"))"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
     @foreach (var record in pageRows)
     {
         <tr @key="record.Id"><td>@record.Name</td><td><button type="button" class="secondary" @onclick="() => DeleteCatalogRecordAsync(record)" disabled="@busy">@T("Ջնջել")</button></td></tr>
     }
-    </tbody></table></div>
+    </tbody></table></PrintableTable></div>
                             </PagedList>
                         }
                     }
@@ -144,7 +144,7 @@
             {
                 <PagedList Items="@(editor.Fields)" ModelKey="model-fields" SessionId="@SessionId" Context="fieldRows">
                 <div class="table-scroll">
-                    <table>
+                    <PrintableTable Title="@T("Ապրանքի մոդել")"><table>
                         <thead>
                             <tr>
                                 <th scope="col">@T("Դաշտ")</th>
@@ -195,7 +195,7 @@
                                 </tr>
                             }
                         </tbody>
-                    </table>
+                    </table></PrintableTable>
                 </div>
                 </PagedList>
             }

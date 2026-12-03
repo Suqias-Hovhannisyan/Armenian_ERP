@@ -18,7 +18,7 @@
         @if (rows is not null)
         {
             <p>@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)</p>
-            <div class="table-scroll"><table>
+            <div class="table-scroll"><PrintableTable Title="@T("Աշխատակիցների վաճառքներ")" Subtitle="@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)"><table>
                 <thead><tr><th>@T("Աշխատակից")</th><th>@T("Կտրոնների քանակ")</th><th>@T("Վաճառքներ")</th><th>@T("Վերադարձներ")</th><th>@T("Մաքուր վաճառք")</th></tr></thead>
                 <tbody>
                 @foreach (var row in rows)
@@ -30,7 +30,7 @@
                 <tfoot><tr><th scope="row">@T("Ընդամենը")</th><td>@rows.Sum(row => row.ReceiptCount)</td>
                     <td>@Money(rows.Sum(row => row.SalesAmd))</td><td>@Money(rows.Sum(row => row.ReturnsAmd))</td>
                     <td>@Money(rows.Sum(row => row.NetAmd))</td></tr></tfoot>
-            </table></div>
+            </table></PrintableTable></div>
             <p>@T("Սա գրանցված վաճառքների հաշվետվություն է։ Կանխիկի, քարտի և դրամարկղի այլ շարժերի առանձին հաշվառում չի ներկայացվում։")</p>
         }
     </section>
