@@ -108,7 +108,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
             }
             return await GetProductAsync(connection, transaction, id, token);
         }, token, async (connection, transaction) =>
-            await GetProductAsync(connection, transaction, id, token));
+            await GetProductAsync(connection, transaction, id, token, forUpdate: true));
     }
 
     internal sealed record ImportRow(Guid RequestId, string? Sku, string? Name, long UnitPriceAmd,
@@ -238,7 +238,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         return ExecuteWriteAsync(request.RequestId, MarkingLedger.Fingerprint(receipt, codes),
             async (connection, transaction) =>
             {
-                var product = await GetProductAsync(connection, transaction, request.ProductId, token);
+                var product = await GetProductAsync(connection, transaction, request.ProductId, token, forUpdate: true);
                 var movement = new StockMovement(Guid.NewGuid(), product.Id, request.Quantity, product.Stock + request.Quantity);
                 await SetStockAsync(connection, transaction, movement.ProductId, movement.Stock, token);
                 await AddMovementAsync(connection, transaction, movement.Id, product.Id, null, "receipt",
@@ -293,6 +293,9 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         object cartInput = lines.Any(l => l.DiscountPercent != 0) ? new { Cart = fingerprint, Discounts = lines.Select(l => l.DiscountPercent.ToString("0.##", CultureInfo.InvariantCulture)) } : (object)fingerprint;
         return ExecuteWriteAsync(request.RequestId, cartInput, async (connection, transaction) =>
         {
+            foreach (var productId in lines.Select(line => line.ProductId).OrderBy(id => id))
+                await GetProductAsync(connection, transaction, productId, token, forUpdate: true);
+
             var receiptId = Guid.NewGuid();
             await using var header = new SqlCommand(
                 "INSERT INTO dbo.PosReceipts(Id) VALUES (@receiptId);", connection, transaction);
@@ -322,7 +325,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
     private static async Task<SaleMovement> SellLineAsync(SqlConnection connection, SqlTransaction transaction,
         Guid productId, decimal quantity, ScannedUnit[] codes, AccountInfo cashier, CancellationToken token, decimal discountPercent = 0)
     {
-        var product = await GetProductAsync(connection, transaction, productId, token);
+        var product = await GetProductAsync(connection, transaction, productId, token, forUpdate: true);
         if (product.Stock < quantity)
         {
             throw RetailException.Conflict("Insufficient stock for this sale.");
@@ -377,7 +380,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
                     throw RetailException.Conflict("The requested quantity exceeds the remaining returnable quantity.");
                 }
 
-                var product = await GetProductAsync(connection, transaction, sale.ProductId, token);
+                var product = await GetProductAsync(connection, transaction, sale.ProductId, token, forUpdate: true);
                 var totalAmd = CalculateTotal(returnedQuantity, sale.UnitPriceAmd, sale.DiscountPercent)
                     - CalculateTotal(sale.ReturnedQuantity, sale.UnitPriceAmd, sale.DiscountPercent);
                 var movement = new SaleMovement(Guid.NewGuid(), product.Id, request.Quantity,
@@ -409,21 +412,6 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(token);
-
-        // Serialize this single-store pilot's writes across processes and connections.
-        await using var lockCommand = new SqlCommand("""
-            DECLARE @status int;
-            EXEC @status = sys.sp_getapplock
-                @Resource = N'ArmeniaRetailERP.RetailWrites.v1',
-                @LockMode = N'Exclusive',
-                @LockOwner = N'Transaction',
-                @LockTimeout = 10000;
-            SELECT @status;
-            """, connection, transaction);
-        if (await lockCommand.ExecuteScalarAsync(token) is not int lockStatus || lockStatus < 0)
-        {
-            throw new RetailException(503, "The inventory writer is busy. Retry with the same requestId.");
-        }
 
         var existing = await GetWriteRequestAsync(connection, transaction, requestId, token);
         if (existing is { } previous)
@@ -479,7 +467,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         SqlConnection connection, SqlTransaction transaction, Guid requestId, CancellationToken token)
     {
         await using var command = new SqlCommand(
-            "SELECT Fingerprint, ResponseJson FROM dbo.WriteRequests WHERE RequestId = @requestId;",
+            "SELECT Fingerprint, ResponseJson FROM dbo.WriteRequests WITH (UPDLOCK, HOLDLOCK) WHERE RequestId = @requestId;",
             connection, transaction);
         AddId(command, "@requestId", requestId);
         await using var reader = await command.ExecuteReaderAsync(token);
@@ -492,10 +480,13 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
     }
 
     private static async Task<Product> GetProductAsync(SqlConnection connection, SqlTransaction? transaction,
-        Guid id, CancellationToken token)
+        Guid id, CancellationToken token, bool forUpdate = false)
     {
+        var projection = forUpdate
+            ? ProductProjection.Replace("FROM dbo.Products p", "FROM dbo.Products p WITH (UPDLOCK, ROWLOCK)")
+            : ProductProjection;
         await using var command = new SqlCommand(
-            ProductProjection + " WHERE p.Id = @id;", connection, transaction);
+            projection + " WHERE p.Id = @id;", connection, transaction);
         AddId(command, "@id", id);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (await reader.ReadAsync(token))
@@ -519,7 +510,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         SqlConnection connection, SqlTransaction transaction, Guid id, CancellationToken token)
     {
         await using var command = new SqlCommand("""
-            SELECT ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, DiscountPercent FROM dbo.Sales WHERE Id = @id;
+            SELECT ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, DiscountPercent FROM dbo.Sales WITH (UPDLOCK, ROWLOCK) WHERE Id = @id;
             """, connection, transaction);
         AddId(command, "@id", id);
         await using var reader = await command.ExecuteReaderAsync(token);

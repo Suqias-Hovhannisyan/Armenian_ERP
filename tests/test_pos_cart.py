@@ -112,7 +112,19 @@ def verify(base):
     result = call("POST", f"/api/sales/{reason_sale['lines'][0]['id']}/returns",
                   reason_return, (201,), role="Cashier")
     assert result["quantity"] == 0.5
-    print("PASS: mixed receipt (1,127 AMD), independent stock and returns, atomic rejection, concurrent retry.")
+    competing = product("Competing stock item", 100)
+    call("POST", "/api/receipts", request_body(productId=competing, quantity=1), (201,))
+    competing_sales = [
+        request_body(productId=competing, quantity=1),
+        request_body(productId=competing, quantity=1),
+    ]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        competing_results = list(pool.map(
+            lambda body: call("POST", "/api/sales", body, (201, 409)), competing_sales))
+    assert sum("id" in result for result in competing_results) == 1
+    assert call("GET", f"/api/products/{competing}/stock")["quantity"] == 0
+
+    print("PASS: mixed receipt, returns, atomic rejection, idempotent retry, and competing stock sales.")
 
 
 if __name__ == "__main__":
