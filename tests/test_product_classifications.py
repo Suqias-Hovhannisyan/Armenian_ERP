@@ -123,6 +123,14 @@ def verify(base):
         call("DELETE", path, expected=(403,), role="Cashier")
         call("DELETE", path, expected=(409,))
 
+    scanned_path = "/api/purchase/scanned-products"
+    scanned_input = {"requestId": str(uuid.uuid4()), "sku": "SCAN-" + suffix, "name": "Scanned item",
+                     "barcode": "000" + suffix, "unitPriceAmd": 300, "costPriceAmd": 200}
+    call("POST", scanned_path, scanned_input, (403,), "Cashier")
+    scanned = call("POST", scanned_path, scanned_input, (201,), "Manager")
+    assert scanned["barcode"] == scanned_input["barcode"]
+    assert call("POST", scanned_path, scanned_input, (201,), "Manager")["id"] == scanned["id"]
+    assert call("GET", "/api/products/by-barcode/" + scanned_input["barcode"])["id"] == scanned["id"]
     plain_path = f"/api/products/{plain['id']}"
     discounts = catalog + "/discounts"
     discount_input = {"name": "Retail " + suffix, "percent": 12.5}

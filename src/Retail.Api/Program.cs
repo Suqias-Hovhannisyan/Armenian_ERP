@@ -36,6 +36,14 @@ app.MapGet("/api/products", async (RetailStore store, CancellationToken cancella
 app.MapGet("/api/products/{id:guid}/stock", async (Guid id, RetailStore store, CancellationToken cancellationToken) =>
     Results.Ok(await store.GetStockAsync(id, cancellationToken)));
 
+app.MapPost("/api/purchase/scanned-products", async (ScannedProductRequest input, RetailStore store, CancellationToken token) =>
+{
+    if (string.IsNullOrWhiteSpace(input.Barcode)) throw RetailException.Invalid("Barcode is required.");
+    var request = new CreateProductRequest(input.RequestId, input.Sku, input.Name, input.UnitPriceAmd,
+        CostPriceAmd: input.CostPriceAmd, Identifiers: new ProductCodes(input.Barcode, null, null, null, false));
+    return Results.Content(await store.CreateProductAsync(request, token), "application/json", statusCode: 201);
+}).WithMetadata(new InventoryManagement());
+
 app.MapPost("/api/products", async (CreateProductRequest request, RetailStore store, HttpContext context, CancellationToken cancellationToken) =>
 {
     if (request.Identifiers is not null && context.Items[typeof(RetailRole)] is not RetailRole.Admin)

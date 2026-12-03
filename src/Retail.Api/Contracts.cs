@@ -8,6 +8,7 @@ public sealed record CreateProductRequest(Guid RequestId, string? Sku, string? N
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProductCodes? Identifiers = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiscountAssignment? Discount = null);
 public sealed record DiscountAssignment([property: JsonRequired] Guid? Id);
+public sealed record ScannedProductRequest(Guid RequestId, string? Barcode, string? Sku, string? Name, long UnitPriceAmd, decimal? CostPriceAmd);
 public sealed record ProductCodes(string? Barcode, string? Gtin, string? AtgCode, string? DataMatrix, bool RequiresMarking);
 public sealed record StockRequest(Guid RequestId, Guid ProductId, decimal Quantity, string[]? MarkingCodes = null);
 public sealed record CartRequest(Guid RequestId, CartLineRequest?[]? Lines);
