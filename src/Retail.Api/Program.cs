@@ -13,6 +13,10 @@ var connectionString = builder.Configuration.GetConnectionString("Retail")
 
 builder.Services.AddRetailAccounts(connectionString);
 builder.Services.AddSingleton(sp => new RetailStore(connectionString, sp.GetRequiredService<IHttpContextAccessor>()));
+builder.Services.AddSingleton<RetailStore.CatalogService>();
+builder.Services.AddSingleton<RetailStore.InventoryService>();
+builder.Services.AddSingleton<RetailStore.SalesService>();
+builder.Services.AddSingleton<RetailStore.PurchasingService>();
 builder.Services.AddHostedService(sp => new WriteRequestRetentionService(
     connectionString, sp.GetRequiredService<ILogger<WriteRequestRetentionService>>()));
 
@@ -25,10 +29,13 @@ if (!string.IsNullOrWhiteSpace(dataProtectionKeyPath))
         .SetApplicationName("ArmenianERP");
 }
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
 builder.Services.AddSingleton(new ModelEditorAccess(builder.Configuration));
 builder.Services.AddSingleton(new ProductModelEditor(connectionString));
 
 var app = builder.Build();
+if (app.Environment.IsDevelopment())
+    app.MapOpenApi();
 if (app.Environment.IsProduction() && builder.Configuration.GetValue<bool>("EnforceHttps"))
     app.UseHttpsRedirection();
 app.UseSerilogRequestLogging();
@@ -52,7 +59,7 @@ app.UseAuthorization();
 app.MapRetailAccounts();
 
 app.MapGet("/api/products", async Task<IResult> (
-    HttpContext context, RetailStore store, CancellationToken cancellationToken) =>
+    HttpContext context, RetailStore.CatalogService store, CancellationToken cancellationToken) =>
 {
     var products = await store.ListProductsAsync(cancellationToken);
     if (context.Items[typeof(RetailRole)] is RetailRole.Cashier)
@@ -60,10 +67,10 @@ app.MapGet("/api/products", async Task<IResult> (
     return Results.Ok(products);
 });
 
-app.MapGet("/api/products/{id:guid}/stock", async (Guid id, RetailStore store, CancellationToken cancellationToken) =>
+app.MapGet("/api/products/{id:guid}/stock", async (Guid id, RetailStore.InventoryService store, CancellationToken cancellationToken) =>
     Results.Ok(await store.GetStockAsync(id, cancellationToken)));
 
-app.MapPost("/api/purchase/scanned-products", async (ScannedProductRequest input, RetailStore store, CancellationToken token) =>
+app.MapPost("/api/purchase/scanned-products", async (ScannedProductRequest input, RetailStore.CatalogService store, CancellationToken token) =>
 {
     if (string.IsNullOrWhiteSpace(input.Barcode)) throw RetailException.Invalid("Barcode is required.");
     var request = new CreateProductRequest(input.RequestId, input.Sku, input.Name, input.UnitPriceAmd,
@@ -71,7 +78,7 @@ app.MapPost("/api/purchase/scanned-products", async (ScannedProductRequest input
     return Results.Content(await store.CreateProductAsync(request, token), "application/json", statusCode: 201);
 }).WithMetadata(new InventoryManagement());
 
-app.MapPost("/api/products", async (CreateProductRequest request, RetailStore store, HttpContext context, CancellationToken cancellationToken) =>
+app.MapPost("/api/products", async (CreateProductRequest request, RetailStore.CatalogService store, HttpContext context, CancellationToken cancellationToken) =>
 {
     if (request.Identifiers is not null && context.Items[typeof(RetailRole)] is not RetailRole.Admin)
         throw new RetailException(403, "Administrator access is required to set product identifiers.");
@@ -79,34 +86,34 @@ app.MapPost("/api/products", async (CreateProductRequest request, RetailStore st
 })
     .WithMetadata(new InventoryManagement());
 
-app.MapPut("/api/products/{id:guid}", async (Guid id, CreateProductRequest request, RetailStore store, HttpContext context, CancellationToken token) =>
+app.MapPut("/api/products/{id:guid}", async (Guid id, CreateProductRequest request, RetailStore.CatalogService store, HttpContext context, CancellationToken token) =>
 {
     if (request.Identifiers is not null && context.Items[typeof(RetailRole)] is not RetailRole.Admin)
         throw new RetailException(403, "Administrator access is required to set product identifiers.");
     return Results.Content(await store.UpdateProductAsync(id, request, token), "application/json");
 }).WithMetadata(new InventoryManagement());
 
-app.MapPost("/api/products/import", async (RetailStore.ProductImport request, RetailStore store, HttpContext context, CancellationToken token) =>
+app.MapPost("/api/products/import", async (RetailStore.CatalogService.ProductImport request, RetailStore.CatalogService store, HttpContext context, CancellationToken token) =>
     Results.Content(await store.ImportProductsAsync(request, context.Items[typeof(RetailRole)] is RetailRole.Admin, token), "application/json"))
     .WithMetadata(new InventoryManagement());
 
-app.MapPost("/api/receipts", async (StockRequest request, RetailStore store, CancellationToken cancellationToken) =>
+app.MapPost("/api/receipts", async (StockRequest request, RetailStore.InventoryService store, CancellationToken cancellationToken) =>
     Results.Content(await store.ReceiveAsync(request, cancellationToken), "application/json", statusCode: 201))
     .WithMetadata(new InventoryManagement());
 
-app.MapPost("/api/sales", async (HttpContext context, StockRequest request, RetailStore store, CancellationToken cancellationToken) =>
+app.MapPost("/api/sales", async (HttpContext context, StockRequest request, RetailStore.SalesService store, CancellationToken cancellationToken) =>
     Results.Content(await store.SellAsync(request, AccountInfo.Current(context), cancellationToken), "application/json", statusCode: 201));
 
-app.MapPost("/api/sales/cart", async (HttpContext context, CartRequest request, RetailStore store, CancellationToken cancellationToken) =>
+app.MapPost("/api/sales/cart", async (HttpContext context, CartRequest request, RetailStore.SalesService store, CancellationToken cancellationToken) =>
     Results.Content(await store.CheckoutAsync(request, AccountInfo.Current(context), cancellationToken), "application/json", statusCode: 201));
 
-app.MapPost("/api/sales/{id:guid}/returns", async (HttpContext context, Guid id, ReturnRequest request, RetailStore store, CancellationToken cancellationToken) =>
+app.MapPost("/api/sales/{id:guid}/returns", async (HttpContext context, Guid id, ReturnRequest request, RetailStore.SalesService store, CancellationToken cancellationToken) =>
     Results.Content(await store.ReturnAsync(id, request, cancellationToken, actor: AccountInfo.Current(context)), "application/json", statusCode: 201));
 
-app.MapPost("/api/sales/orders/{orderId:guid}/lines/{id:guid}/returns", async (HttpContext context, Guid orderId, Guid id, ReturnRequest request, RetailStore store, CancellationToken token) =>
+app.MapPost("/api/sales/orders/{orderId:guid}/lines/{id:guid}/returns", async (HttpContext context, Guid orderId, Guid id, ReturnRequest request, RetailStore.SalesService store, CancellationToken token) =>
     Results.Content(await store.ReturnAsync(id, request, token, orderId, AccountInfo.Current(context)), "application/json", statusCode: 201));
 
-RetailStore.MapPurchase(app);
+RetailStore.PurchasingService.MapPurchase(app);
 RetailStore.MapDiscounts(app);
 app.MapCatalogView(connectionString);
 app.MapSalesHistory(connectionString);
