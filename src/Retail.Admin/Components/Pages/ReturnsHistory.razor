@@ -18,7 +18,10 @@
                 {
                     <tr @key="item.Id"><td>@item.CreatedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("g")</td>
                         <td><code>@item.OrderId</code></td><td><code>@item.SaleId</code></td>
-                        <td>@item.Name · @item.Sku</td><td>@item.Quantity.ToString("0.###")</td><td>@item.TotalAmd</td></tr>
+                            <td>@item.Name · @item.Sku</td>
+                            <td>@item.Quantity.ToString("0.###") @item.Unit</td>
+                            <td>@item.TotalAmd</td>
+                        </tr>
                 }
             </tbody>
         </table></div>
@@ -34,7 +37,7 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [SupplyParameterFromQuery(Name = "page")] public string? Page { get; set; }
     private int Number => int.TryParse(Page, out var n) && n > 0 ? n : 1;
-    private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd);
+    private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd, string? Unit);
     private sealed record History(Entry[] Items, bool HasMore);
     private History? result;
 
