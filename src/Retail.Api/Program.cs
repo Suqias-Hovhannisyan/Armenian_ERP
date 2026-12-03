@@ -30,8 +30,14 @@ app.Use(RetailAccounts.AuthorizeOperationalRequest);
 app.UseAuthorization();
 app.MapRetailAccounts();
 
-app.MapGet("/api/products", async (RetailStore store, CancellationToken cancellationToken) =>
-    Results.Ok(await store.ListProductsAsync(cancellationToken)));
+app.MapGet("/api/products", async Task<IResult> (
+    HttpContext context, RetailStore store, CancellationToken cancellationToken) =>
+{
+    var products = await store.ListProductsAsync(cancellationToken);
+    if (context.Items[typeof(RetailRole)] is RetailRole.Cashier)
+        return Results.Ok(products.Select(CashierProduct.From));
+    return Results.Ok(products);
+});
 
 app.MapGet("/api/products/{id:guid}/stock", async (Guid id, RetailStore store, CancellationToken cancellationToken) =>
     Results.Ok(await store.GetStockAsync(id, cancellationToken)));
