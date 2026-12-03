@@ -440,7 +440,7 @@ internal sealed class ProductModelEditor(string connectionString)
         }
     }
 
-    private static string? ValidateValue(string type, JsonElement value) => value.ValueKind switch
+    internal static string? ValidateValue(string type, JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Null => null,
         JsonValueKind.String when type is ("text" or "multiline") && value.GetString()!.Length <= 2000 => value.GetRawText(),

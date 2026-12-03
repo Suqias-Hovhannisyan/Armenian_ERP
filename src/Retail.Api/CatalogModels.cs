@@ -6,7 +6,7 @@ namespace Retail.Api;
 
 internal sealed record ModelMenuSettings([property: System.Text.Json.Serialization.JsonRequired] bool ShowInMenu);
 internal sealed record NewCatalogModel(string? Key, string? Label);
-internal sealed record NewCatalogRecord(string? Name);
+
 
 internal sealed class CatalogModels(string connectionString)
 {
@@ -31,8 +31,7 @@ internal sealed class CatalogModels(string connectionString)
         models.MapPost("/", async (NewCatalogModel request, CancellationToken token) =>
             Results.Json(await catalog.CreateModelAsync(request, token), statusCode: 201));
         models.MapGet("/{key}/records", (string key, CancellationToken token) => catalog.ListRecordsAsync(key, token));
-        models.MapPost("/{key}/records", async (string key, NewCatalogRecord request, CancellationToken token) =>
-            Results.Json(await catalog.CreateRecordAsync(key, request, token), statusCode: 201));
+        new CustomModelForms(connectionString).MapEndpoints(models);
     }
 
     private async Task<List<ConfigurableModel>> ListModelsAsync(CancellationToken token)
@@ -92,24 +91,6 @@ internal sealed class CatalogModels(string connectionString)
         return records;
     }
 
-    private async Task<ModelRecord> CreateRecordAsync(string key, NewCatalogRecord request, CancellationToken token)
-    {
-        key = ValidateKey(key);
-        var record = new ModelRecord(Guid.NewGuid(), ValidateName(request.Name));
-        using var connection = new SqlConnection(connectionString);
-        await connection.OpenAsync(token);
-        using var command = new SqlCommand("""
-            INSERT INTO dbo.CustomModelRecords(ModelKey, Id, Name)
-            SELECT ModelKey, @id, @name FROM dbo.CustomModels WHERE ModelKey = @key;
-            """, connection);
-        command.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = key;
-        command.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = record.Id;
-        command.Parameters.Add("@name", SqlDbType.NVarChar, 200).Value = record.Name;
-        if (await InsertAsync(command, "This record name is already in use in this model.", token) == 0)
-            throw RetailException.Missing("Model was not found.");
-        return record;
-    }
-
     private static async Task<int> InsertAsync(SqlCommand command, string duplicateMessage, CancellationToken token)
     {
         try
@@ -122,14 +103,14 @@ internal sealed class CatalogModels(string connectionString)
         }
     }
 
-    private static string ValidateKey(string? key)
+    internal static string ValidateKey(string? key)
     {
         if (key is null || key == "products" || !Regex.IsMatch(key, @"\A[a-z][a-z0-9_]{0,63}\z", RegexOptions.CultureInvariant))
             throw RetailException.Invalid("Use a new model key starting with a lowercase letter, followed by up to 63 lowercase letters, digits or underscores.");
         return key;
     }
 
-    private static string ValidateName(string? value)
+    internal static string ValidateName(string? value)
     {
         var name = value?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 200)

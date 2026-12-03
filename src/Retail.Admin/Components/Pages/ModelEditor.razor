@@ -51,6 +51,7 @@
                             @(activeModel.ShowInMenu ? T("Հեռացնել մենյուից") : T("Ավելացնել մենյուում"))
                         </button>
                         <a href="@($"/models/{activeModel.Key}")">@T("Բացել մոդելի էջը")</a>
+                        <CustomModelFieldEditor @key="activeModel.Key" Model="@activeModel" Models="@catalogModels" SessionId="@SessionId" />
                         <a href="#field-key" @onclick="PrepareReferenceField">@T("Այս ցանկից ստեղծել ապրանքի դաշտ")</a>
                         <form class="inline-form" @onsubmit="CreateRecordAsync" @onsubmit:preventDefault>
                             <div>

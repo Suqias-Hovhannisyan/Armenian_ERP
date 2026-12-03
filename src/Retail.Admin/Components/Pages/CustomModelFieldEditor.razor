@@ -1,0 +1,120 @@
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<section class="card">
+    <h3>@Model.Label · @T("Մոդելի դաշտեր")</h3>
+    @if (error is not null) { <p role="alert" class="notice error">@error</p> }
+    <form class="editor-create" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <div><label for="custom-field-key">@T("Կոդ")</label><input id="custom-field-key" @bind="key" maxlength="64" pattern="[a-z][a-z0-9_]*" required disabled="@busy" /></div>
+        <div><label for="custom-field-label">@T("Անվանում")</label><input id="custom-field-label" @bind="label" maxlength="200" required disabled="@busy" /></div>
+        <div>
+            <label for="custom-field-type">@T("Տեսակ")</label>
+            <select id="custom-field-type" @bind="typeKey" disabled="@busy">
+                @foreach (var type in types) { <option value="@type.Key">@T(type.Label)</option> }
+            </select>
+        </div>
+        @if (IsReference)
+        {
+            <div>
+                <label for="custom-field-target">@T("Մոդել")</label>
+                <select id="custom-field-target" @bind="targetModelKey" required disabled="@busy">
+                    <option value="">—</option>
+                    @foreach (var target in Models) { <option value="@target.Key">@target.Label</option> }
+                </select>
+            </div>
+        }
+        <div><label><input type="checkbox" @bind="showInForm" disabled="@busy" /> @T("Ցուցադրել ձևում")</label></div>
+        <button type="submit" disabled="@(busy || types.Length == 0)">@T("Ավելացնել դաշտ")</button>
+    </form>
+    @if (fields.Length > 0)
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Անվանում")</th><th scope="col">@T("Տեսակ")</th><th scope="col">@T("Ձևում")</th></tr></thead>
+            <tbody>
+                @foreach (var field in fields)
+                {
+                    <tr @key="field.Key"><td><code>@field.Key</code></td><td>@field.Label</td>
+                        <td>@T(types.FirstOrDefault(item => item.Key == field.TypeKey)?.Label ?? field.TypeKey)</td>
+                        <td>
+                            <form class="inline-form" @onsubmit="() => PlaceAsync(field, positions[field.Key])" @onsubmit:preventDefault>
+                                <input type="number" min="0" max="10000" @bind="positions[field.Key]" aria-label="@T("Դիրք")" required disabled="@busy" />
+                                <button type="submit" disabled="@busy">@T("Պահպանել")</button>
+                                @if (field.Position.HasValue)
+                                {
+                                    <button type="button" class="secondary" @onclick="() => PlaceAsync(field, null)" disabled="@busy">@T("Հեռացնել ձևից")</button>
+                                }
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ConfigurableModel Model { get; set; } = default!;
+    [Parameter, EditorRequired] public ConfigurableModel[] Models { get; set; } = [];
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private CustomModelField[] fields = [];
+    private FieldTypeDefinition[] types = [];
+    private readonly Dictionary<string, int> positions = new(StringComparer.Ordinal);
+    private string key = "", label = "", typeKey = "text", targetModelKey = "";
+    private bool busy, showInForm = true;
+    private string? error;
+    private string Path => $"/api/model-editor/models/{Uri.EscapeDataString(Model.Key)}/fields";
+    private bool IsReference => types.FirstOrDefault(type => type.Key == typeKey)?.BaseType == "reference";
+    private int NextPosition => Math.Min(10000, fields.Where(item => item.Position.HasValue)
+        .Select(item => item.Position!.Value).DefaultIfEmpty(0).Max() + 10);
+
+    protected override Task OnInitializedAsync() => RunAsync(async client =>
+    {
+        types = await client.GetFromJsonAsync<FieldTypeDefinition[]>("/api/model-editor/field-types") ?? [];
+        await ReloadAsync(client);
+    });
+
+    private async Task ReloadAsync(HttpClient client)
+    {
+        fields = await client.GetFromJsonAsync<CustomModelField[]>(Path) ?? [];
+        positions.Clear();
+        foreach (var field in fields) positions[field.Key] = field.Position ?? NextPosition;
+    }
+
+    private Task CreateAsync() => RunAsync(async client =>
+    {
+        using var response = await client.PostAsJsonAsync(Path, new
+        {
+            key = key.Trim(), label = label.Trim(), typeKey, position = showInForm ? (int?)NextPosition : null,
+            targetModelKey = IsReference ? targetModelKey : null
+        });
+        response.EnsureSuccessStatusCode();
+        key = label = "";
+        await ReloadAsync(client);
+    });
+
+    private Task PlaceAsync(CustomModelField field, int? position) => RunAsync(async client =>
+    {
+        using var response = await client.PutAsJsonAsync($"{Path}/{field.Key}/placement", new { position });
+        response.EnsureSuccessStatusCode();
+        await ReloadAsync(client);
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> work)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            await work(client);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict }
+                ? T("Տվյալ կոդը կամ անվանումն արդեն օգտագործվում է։")
+                : T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+        }
+        finally { busy = false; }
+    }
+}

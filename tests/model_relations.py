@@ -97,6 +97,28 @@ def main():
     finally:
         request("PUT", manager_grant, body={"canEdit": prior_grant}, expected=204)
 
+    discount_model = f"discount_{suffix}"
+    request("POST", models, body={"key": discount_model, "label": "Discount"}, expected=201)
+    discount_fields = f"{models}/{discount_model}/fields"
+    discount_records = f"{models}/{discount_model}/records"
+    field_input = {"key": "percent", "label": "Percentage", "typeKey": "decimal", "position": 10}
+    request("POST", discount_fields, "Manager", field_input, 403)
+    request("POST", discount_fields, body=field_input, expected=201)
+    request("POST", f"{models}/{other}/fields", body=field_input, expected=201)
+    assert request("GET", f"{models}/{key}/fields") == []
+    request("POST", discount_records, body={"name": "Wrong value", "values": {"percent": "wrong"}}, expected=400)
+    assert request("GET", discount_records) == []
+    discount = request("POST", discount_records, body={"name": "Seasonal", "values": {"percent": 12.5}}, expected=201)
+    entries = f"{models}/{discount_model}/entries"
+    assert request("GET", entries)[0]["values"] == {"percent": 12.5}
+    update = f"{discount_records}/{discount['id']}"
+    request("PUT", update, body={"name": "Seasonal", "values": {"percent": 15}})
+    request("PUT", discount_fields + "/percent/placement", body={"position": None}, expected=204)
+    request("PUT", update, body={"name": "Seasonal", "values": {"percent": 20}}, expected=400)
+    request("PUT", update, body={"name": "Seasonal sale"})
+    assert request("GET", entries)[0]["values"] == {"percent": 15}
+    assert request("GET", f"{models}/{other}/entries")[0]["values"] == {}
+
     field = request("POST", fields, body=reference, expected=201)
     try:
         assert field["targetModelKey"] == key
