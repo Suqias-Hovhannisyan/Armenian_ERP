@@ -1,0 +1,82 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    <section class="card">
+        <div class="editor-actions">
+            <button type="button" class="secondary" disabled="@busy" @onclick='() => PresetAsync("day")'>@T("Այսօր")</button>
+            <button type="button" class="secondary" disabled="@busy" @onclick='() => PresetAsync("month")'>@T("Այս ամիս")</button>
+            <button type="button" class="secondary" disabled="@busy" @onclick='() => PresetAsync("year")'>@T("Այս տարի")</button>
+        </div>
+        <form class="inline-form" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+            <div><label for="sales-from">@T("Սկիզբ")</label><input id="sales-from" type="date" @bind="from" required disabled="@busy" /></div>
+            <div><label for="sales-to">@T("Ավարտ")</label><input id="sales-to" type="date" @bind="to" required disabled="@busy" /></div>
+            <button type="submit" disabled="@busy">@T("Ցուցադրել")</button>
+        </form>
+        @if (error is not null) { <p role="alert" class="notice error">@error</p> }
+        @if (rows is not null)
+        {
+            <p>@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)</p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>@T("Աշխատակից")</th><th>@T("Կտրոնների քանակ")</th><th>@T("Վաճառքներ")</th><th>@T("Վերադարձներ")</th><th>@T("Մաքուր վաճառք")</th></tr></thead>
+                <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr><th scope="row">@(row.Employee ?? T("Չհաստատված աշխատակից"))</th><td>@row.ReceiptCount</td>
+                        <td>@Money(row.SalesAmd)</td><td>@Money(row.ReturnsAmd)</td><td>@Money(row.NetAmd)</td></tr>
+                }
+                </tbody>
+                <tfoot><tr><th scope="row">@T("Ընդամենը")</th><td>@rows.Sum(row => row.ReceiptCount)</td>
+                    <td>@Money(rows.Sum(row => row.SalesAmd))</td><td>@Money(rows.Sum(row => row.ReturnsAmd))</td>
+                    <td>@Money(rows.Sum(row => row.NetAmd))</td></tr></tfoot>
+            </table></div>
+            <p>@T("Սա գրանցված վաճառքների հաշվետվություն է։ Կանխիկի, քարտի և դրամարկղի այլ շարժերի առանձին հաշվառում չի ներկայացվում։")</p>
+        }
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private DateOnly from, to, shownFrom, shownTo;
+    private EmployeeSalesTotal[]? rows;
+    private bool busy;
+    private string? error;
+    protected override Task OnInitializedAsync() => PresetAsync("day");
+
+    private Task PresetAsync(string period)
+    {
+        to = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
+        from = period switch
+        {
+            "month" => new DateOnly(to.Year, to.Month, 1),
+            "year" => new DateOnly(to.Year, 1, 1),
+            _ => to
+        };
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        rows = null;
+        if (from > to) { error = T("Ընտրիր վավեր ժամանակահատված։"); return; }
+        busy = true;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            rows = await client.GetFromJsonAsync<EmployeeSalesTotal[]>(
+                FormattableString.Invariant($"/api/reports/employee-sales?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}")) ?? [];
+            shownFrom = from;
+            shownTo = to;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = T("Հաշվետվությունը չհաջողվեց բեռնել։");
+        }
+        finally { busy = false; }
+    }
+
+    private static string Money(decimal amount) => $"{amount:N0} ֏";
+}

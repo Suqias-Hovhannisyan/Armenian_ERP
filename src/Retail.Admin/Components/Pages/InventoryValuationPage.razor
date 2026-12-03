@@ -1,0 +1,51 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    <section class="card">
+        <button type="button" class="secondary" disabled="@busy" @onclick="LoadAsync">@T("Թարմացնել")</button>
+        @if (error) { <p role="alert" class="notice error">@T("Հաշվետվությունը չհաջողվեց բեռնել։")</p> }
+        @if (report is not null)
+        {
+            <dl class="product-details">
+                <div><dt>@T("Առկա ապրանքատեսակներ")</dt><dd>@report.StockedProducts</dd></div>
+                <div><dt>@T("Պահեստի հայտնի ինքնարժեքը")</dt><dd>@Money(report.KnownCostAmd)</dd></div>
+                <div><dt>@T("Վաճառքի ընդհանուր արժեքը ցուցակային գներով")</dt><dd>@Money(report.SaleValueAmd)</dd></div>
+                <div><dt>@T("Սպասվող համախառն շահույթը հայտնի ինքնարժեքով ապրանքներից")</dt><dd>@Money(report.EstimatedGrossProfitAmd)</dd></div>
+            </dl>
+            @if (report.ProductsWithoutCost > 0)
+            {
+                <p class="notice">@T("{0} ապրանքատեսակի ինքնարժեքը լրացված չէ։ Դրանք ներառված են վաճառքի արժեքում։", report.ProductsWithoutCost)</p>
+            }
+            <p>@T("Գնահատումը հիմնված է ընթացիկ մնացորդների և ցուցակային գների վրա։ Զեղչերը և ծախսերը հաշվարկում ներառված չեն։")</p>
+        }
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private InventoryValuation? report;
+    private bool busy, error;
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        error = false;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            report = await client.GetFromJsonAsync<InventoryValuation>("/api/reports/inventory-valuation");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            report = null;
+            error = true;
+        }
+        finally { busy = false; }
+    }
+
+    private static string Money(decimal amount) => $"{amount:N2} ֏";
+}

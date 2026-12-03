@@ -1,0 +1,83 @@
+@using Retail.Contracts
+@using System.Text.Json
+@inject EditorSessions Sessions
+
+@if (error) { <p role="alert" class="notice error">@T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p> }
+@if (Model.Page is not null) { <a href="@Model.Page">@T("Բացել մոդելի էջը")</a> }
+@if (result is not null)
+{
+    <h3>@T("Մոդելի դաշտեր")</h3>
+    <PagedList Items="@result.Fields" Context="fields">
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">@T("Դաշտ")</th><th scope="col">@T("Տեսակ")</th><th scope="col">@T("Կարող է դատարկ լինել")</th></tr></thead>
+            <tbody>
+                @foreach (var field in fields)
+                {
+                    <tr @key="field.Key"><th scope="row"><code>@field.Key</code></th><td>@field.Type</td>
+                        <td>@(field.Nullable ? T("Այո") : T("Ոչ"))</td></tr>
+                }
+                @if (Model.Key == "products")
+                {
+                    @foreach (var field in ProductFields)
+                    {
+                        <tr @key="(typeof(BuiltInFieldLabel), field.Key)"><th scope="row">@field.Label <code>@field.Key</code></th><td>@field.Type</td><td>@T("Այո")</td></tr>
+                    }
+                }
+            </tbody>
+        </table></div>
+    </PagedList>
+    <h3>@T("Մոդելի գրառումներ")</h3>
+    @if (result.Records.Length == 0) { <p>@T("Գրառումներ չկան։")</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr>@foreach (var field in result.Fields) { <th scope="col">@field.Key</th> }</tr></thead>
+            <tbody>
+            @foreach (var row in result.Records)
+            {
+                <tr>@foreach (var field in result.Fields) { <td>@Display(row.GetValueOrDefault(field.Key))</td> }</tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (page > 1 || result.HasMore)
+    {
+        <nav class="list-pager">
+            <button type="button" class="secondary" disabled="@(busy || page == 1)" @onclick="() => LoadAsync(page - 1)">@T("Նախորդ էջ")</button>
+            <span>@(page)</span>
+            <button type="button" class="secondary" disabled="@(busy || !result.HasMore)" @onclick="() => LoadAsync(page + 1)">@T("Հաջորդ էջ")</button>
+        </nav>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public BuiltInModel Model { get; set; } = default!;
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public BuiltInFieldLabel[] ProductFields { get; set; } = [];
+    public sealed record BuiltInFieldLabel(string Key, string Label, string Type);
+    private BuiltInModelPage? result;
+    private int page = 1;
+    private bool busy, error;
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int number)
+    {
+        if (busy) return;
+        busy = true;
+        error = false;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            result = await client.GetFromJsonAsync<BuiltInModelPage>($"/api/model-editor/built-in-models/{Uri.EscapeDataString(Model.Key)}?page={number}");
+            page = number;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            error = true;
+        }
+        finally { busy = false; }
+    }
+
+    private static string Display(JsonElement value) => value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
+        ? "—" : value.ToString();
+}
