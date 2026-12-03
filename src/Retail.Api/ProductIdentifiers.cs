@@ -35,7 +35,7 @@ internal sealed class ProductIdentifiers(string connectionString)
         return new(ReadOptional(reader, 0), ReadOptional(reader, 1), ReadOptional(reader, 2), reader.GetBoolean(3));
     }
 
-    private async Task<Product> LookupAsync(string barcode, CancellationToken token)
+    private async Task<IResult> LookupAsync(string barcode, HttpContext context, CancellationToken token)
     {
         var lookup = LookupKey(ValidateBarcode(barcode) ?? throw RetailException.Invalid("Barcode is required."));
         await using var connection = new SqlConnection(connectionString);
@@ -44,7 +44,10 @@ internal sealed class ProductIdentifiers(string connectionString)
         cmd.Parameters.Add("@lookup", SqlDbType.VarChar, 64).Value = lookup;
         using var reader = await cmd.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) throw RetailException.Missing("Barcode not found.");
-        return RetailStore.ReadProduct(reader);
+        var product = RetailStore.ReadProduct(reader);
+        return context.Items[typeof(RetailRole)] is RetailRole.Cashier
+            ? Results.Ok(CashierProduct.From(product))
+            : Results.Ok(product);
     }
 
     private async Task SaveAsync(Guid id, IdentifierProfile input, CancellationToken token)

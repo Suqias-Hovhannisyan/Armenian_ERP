@@ -32,10 +32,14 @@ def verify(base):
     assert "costPriceAmd" not in cashier_plain
     assert cashier_plain["unitPriceAmd"] == 151
     marked_gtin = gtin()
+    marked_barcode = "POS" + uuid.uuid4().hex
     call("PUT", f"/api/products/{marked}/identifiers", {
-        "barcode": "POS" + uuid.uuid4().hex, "gtin": marked_gtin,
+        "barcode": marked_barcode, "gtin": marked_gtin,
         "atgCode": "2201100000", "requiresMarking": True,
     }, (200, 204), "Admin")
+    cashier_lookup = call("GET", f"/api/products/by-barcode/{marked_barcode}", role="Cashier")
+    assert "costPriceAmd" not in cashier_lookup
+    assert cashier_lookup["unitPriceAmd"] == 450
 
     def unit(serial):
         return f"01{marked_gtin}21{serial}\x1d91ABCD"

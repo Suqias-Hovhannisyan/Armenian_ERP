@@ -1,5 +1,4 @@
-using System.Reflection;
-using DbUp;
+using Retail.DbMigrator;
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Retail");
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -8,17 +7,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
     return 2;
 }
 
-var upgrader = DeployChanges.To.SqlDatabase(connectionString)
-    .WithScriptsEmbeddedInAssembly(Assembly.GetExecutingAssembly())
-    .WithTransactionPerScript()
-    .JournalToSqlTable("dbo", "SchemaVersions")
-    .LogToConsole()
-    .Build();
-
-var result = upgrader.PerformUpgrade();
-if (!result.Successful)
+var error = MigrationRunner.Run(connectionString);
+if (error is not null)
 {
-    Console.Error.WriteLine(result.Error);
+    Console.Error.WriteLine(error);
     return 1;
 }
 

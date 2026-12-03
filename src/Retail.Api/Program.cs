@@ -109,3 +109,5 @@ ProductIdentifiers.MapEndpoints(app, connectionString);
 ProductClassifications.MapEndpoints(app, connectionString);
 
 app.Run();
+
+public partial class Program { }

@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Retail.Contracts/Retail.Contracts.csproj" />
     <Content Remove="Translations/*.json" />
     <EmbeddedResource Include="Translations/*.json" WithCulture="false" />
   </ItemGroup>
