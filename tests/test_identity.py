@@ -1,5 +1,6 @@
 """Run email/password Identity and point-of-sale authorization tests against an isolated SQL database."""
 from functools import partial
+from datetime import datetime, timedelta, timezone
 import secrets
 import sys
 import uuid
@@ -58,6 +59,14 @@ def verify(base):
     direct = user("POST", "/api/sales", dict(receipt, quantity=1, requestId=str(uuid.uuid4())), (201,))
     order = next(row for row in admin("GET", "/api/sales")["orders"] if row["id"] == direct["id"])
     assert order["cashierEmail"] == credentials["email"]
+
+    user("POST", f"/api/sales/{direct['id']}/returns",
+         {"requestId": str(uuid.uuid4()), "quantity": 1, "reason": "Report attribution test"}, (201,))
+    today = datetime.now(timezone(timedelta(hours=4))).date().isoformat()
+    reports = admin("GET", f"/api/reports/employee-sales?from={today}&to={today}")
+    employee, = [row for row in reports if row["employee"] == credentials["email"]]
+    assert (employee["receiptCount"], employee["salesAmd"], employee["returnsAmd"], employee["netAmd"]) == (2, 90, 45, 45)
+    user("POST", "/api/sales", dict(receipt, quantity=1, requestId=str(uuid.uuid4())), (201,))
 
     # The same access token must see promotions, demotions and revocation immediately.
     admin("PUT", assignment, {"role": "Manager"}, (204,))

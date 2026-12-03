@@ -44,7 +44,7 @@
     {
         <nav class="list-pager">
             <button type="button" class="secondary" disabled="@(busy || page == 1)" @onclick="() => LoadAsync(page - 1)">@T("Նախորդ էջ")</button>
-            <span>@page</span>
+            <span>@(page)</span>
             <button type="button" class="secondary" disabled="@(busy || !result.HasMore)" @onclick="() => LoadAsync(page + 1)">@T("Հաջորդ էջ")</button>
         </nav>
     }
