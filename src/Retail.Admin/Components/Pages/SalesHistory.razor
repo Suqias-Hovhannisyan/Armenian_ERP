@@ -14,8 +14,8 @@
     {
         <PagedList Items="@(result.Orders)" Context="pageRows" ModelKey="sales" SessionId="@SessionId" AlreadyPaged="true">
         <div class="card table-scroll">
-            <PrintableTable Title="@T("Վաճառքների պատմություն")"><table>
-                <thead><tr><th>@T("Կտրոն և ապրանքներ")</th><th>@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th>@T("Վաճառող աշխատակից")</th><th>@T("Կարգավիճակ")</th><th>@T("Վաճառքի գումար")</th></tr></thead>
+            <PrintableTable SessionId="@SessionId" ModelKey="sales_orders" Title="@T("Վաճառքների պատմություն")"><table>
+                <thead><tr><th data-print-field="Id">@T("Կտրոն և ապրանքներ")</th><th data-print-field="CreatedAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th data-print-field="CashierEmail">@T("Վաճառող աշխատակից")</th><th data-print-field="Status">@T("Կարգավիճակ")</th><th data-print-field="TotalAmd">@T("Վաճառքի գումար")</th></tr></thead>
                 <tbody>
                     @foreach (var order in pageRows)
                     {

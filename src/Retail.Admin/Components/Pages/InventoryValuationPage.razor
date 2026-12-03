@@ -8,12 +8,12 @@
         @if (error) { <p role="alert" class="notice error">@T("Հաշվետվությունը չհաջողվեց բեռնել։")</p> }
         @if (report is not null)
         {
-            <PrintableTable Title="@T("Պահեստի գնահատում")">
+            <PrintableTable SessionId="@SessionId" ModelKey="inventory-valuation" Title="@T("Պահեստի գնահատում")">
             <dl class="product-details">
-                <div><dt>@T("Առկա ապրանքատեսակներ")</dt><dd>@report.StockedProducts</dd></div>
-                <div><dt>@T("Պահեստի հայտնի ինքնարժեքը")</dt><dd>@Money(report.KnownCostAmd)</dd></div>
-                <div><dt>@T("Վաճառքի ընդհանուր արժեքը ցուցակային գներով")</dt><dd>@Money(report.SaleValueAmd)</dd></div>
-                <div><dt>@T("Սպասվող համախառն շահույթը հայտնի ինքնարժեքով ապրանքներից")</dt><dd>@Money(report.EstimatedGrossProfitAmd)</dd></div>
+                <div data-print-field="StockedProducts"><dt>@T("Առկա ապրանքատեսակներ")</dt><dd>@report.StockedProducts</dd></div>
+                <div data-print-field="KnownCostAmd"><dt>@T("Պահեստի հայտնի ինքնարժեքը")</dt><dd>@Money(report.KnownCostAmd)</dd></div>
+                <div data-print-field="SaleValueAmd"><dt>@T("Վաճառքի ընդհանուր արժեքը ցուցակային գներով")</dt><dd>@Money(report.SaleValueAmd)</dd></div>
+                <div data-print-field="EstimatedGrossProfitAmd"><dt>@T("Սպասվող համախառն շահույթը հայտնի ինքնարժեքով ապրանքներից")</dt><dd>@Money(report.EstimatedGrossProfitAmd)</dd></div>
             </dl>
             @if (report.ProductsWithoutCost > 0)
             {

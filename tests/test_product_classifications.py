@@ -40,6 +40,22 @@ def verify(base):
     finally:
         call("PUT", views + "categories", categories_view, (204,), "Admin")
 
+    print_path = "/api/print-settings/"
+    models = {item["key"]: item for item in call("GET", print_path + "models", role="Admin")}
+    assert {"Name", "CostPriceAmd"} <= {field["key"] for field in models["products"]["fields"]}
+    assert "PasswordHash" not in {field["key"] for field in models["accounts"]["fields"]}
+    call("GET", print_path + "models", expected=(403,), role="Manager")
+    call("PUT", print_path + "products/hidden", ["CostPriceAmd"], (403,), "Manager")
+    call("PUT", print_path + "products/hidden", ["invalid"], (400,), "Admin")
+    original_print = call("GET", print_path + "products/hidden", role="Admin")
+    original_units = call("GET", print_path + "units/hidden", role="Cashier")
+    try:
+        call("PUT", print_path + "products/hidden", ["CostPriceAmd"], (204,), "Admin")
+        assert call("GET", print_path + "products/hidden", role="Cashier") == ["CostPriceAmd"]
+        assert call("GET", print_path + "units/hidden", role="Cashier") == original_units
+    finally:
+        call("PUT", print_path + "products/hidden", original_print, (204,), "Admin")
+
     category_data = {"name": "QA goods " + suffix}
     unit_data = {"name": "QA pack " + suffix, "code": "P" + suffix.upper()}
     call("POST", catalog + "/categories", category_data, (403,), "Cashier")

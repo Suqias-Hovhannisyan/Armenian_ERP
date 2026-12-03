@@ -70,13 +70,14 @@
                 </div>
             </details>
         }
-        <details class="warehouse-menu" open="@(CurrentPage is "editor" or "accounts" or "settings" or "catalogSettings" or "fieldTypes")">
+        <details class="warehouse-menu" open="@(CurrentPage is "editor" or "accounts" or "settings" or "catalogSettings" or "fieldTypes" or "printSettings")">
             <summary>@T("Կարգավորումներ")</summary>
             <div class="warehouse-links">
                 <a href="/model-editor" aria-current="@PageState("editor")">@T("Մոդելների խմբագրիչ")</a>
                 @if (Role == "Admin")
                 {
                     <a href="/settings/field-types" aria-current="@PageState("fieldTypes")">@T("Դաշտերի տեսակներ")</a>
+                    <a href="/settings/print" aria-current="@PageState("printSettings")">@T("Տպման կարգավորումներ")</a>
                     <a href="/settings/catalog" aria-current="@PageState("catalogSettings")">@T("Ցուցակների կարգավորումներ")</a>
                     <a href="/settings/purchase" aria-current="@PageState("settings")">@T("Գնումների կարգավորումներ")</a>
                     <a href="/accounts" aria-current="@PageState("accounts")">@T("Օգտատերեր")</a>

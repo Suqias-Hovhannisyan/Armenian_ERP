@@ -120,6 +120,7 @@ app.MapListViews(connectionString);
 app.MapSalesHistory(connectionString);
 app.MapManagementReports(connectionString);
 app.MapBuiltInModels(connectionString);
+app.MapPrintSettings(connectionString);
 app.MapModelEditor();
 app.MapFieldTypes(connectionString);
 CatalogModels.MapEndpoints(app, connectionString);

@@ -48,8 +48,8 @@
         {
             <PagedList Items="@(cart)" ModelKey="pos-cart" SessionId="@SessionId" Context="pageRows">
                 <div class="table-scroll">
-                <PrintableTable Title="@T("Վաճառքի զամբյուղ")"><table class="cart-lines">
-                    <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Գումար")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead>
+                <PrintableTable SessionId="@SessionId" ModelKey="pos-cart" Title="@T("Վաճառքի զամբյուղ")"><table class="cart-lines">
+                    <thead><tr><th scope="col" data-print-field="ProductId">@T("Ապրանք")</th><th scope="col" data-print-field="Quantity">@T("Քանակ")</th><th scope="col" data-print-field="UnitPriceAmd">@T("Միավորի գին")</th><th scope="col" data-print-field="DiscountPercent">@T("Զեղչ, %")</th><th scope="col" data-print-field="TotalAmd">@T("Գումար")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead>
                     <tbody>
                         @foreach (var line in pageRows)
                         {
@@ -79,7 +79,7 @@
             <details>
                 <summary>@T("Վաճառքի տողեր և վերադարձի ID-ներ")</summary>
                 <PagedList Items="@(receipt.Lines)" ModelKey="pos-receipt" SessionId="@SessionId" Context="pageRows" @key="receipt.Id">
-                    <div class="table-scroll"><PrintableTable Title="@T("Վերջին գրանցված վաճառքը")"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Վաճառքի տողի ID")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="sales_order_lines" Title="@T("Վերջին գրանցված վաճառքը")"><table><thead><tr><th scope="col" data-print-field="ProductId">@T("Ապրանք")</th><th scope="col" data-print-field="Quantity">@T("Քանակ")</th><th scope="col" data-print-field="TotalAmd">@T("Գումար")</th><th scope="col" data-print-field="SaleId">@T("Վաճառքի տողի ID")</th></tr></thead><tbody>
                     @foreach (var line in pageRows) { <tr><td>@ProductName(line.ProductId)</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td><td>@line.Id</td></tr> }
                     </tbody></table></PrintableTable></div>
                 </PagedList>

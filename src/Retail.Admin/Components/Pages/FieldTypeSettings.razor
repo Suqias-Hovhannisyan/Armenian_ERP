@@ -20,8 +20,8 @@
             <button type="submit" disabled="@busy">@T("Ավելացնել տեսակ")</button>
         </form>
         <PagedList Items="@types" Context="rows">
-            <div class="table-scroll"><PrintableTable Title="@T("Դաշտերի տեսակներ")"><table>
-                <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Անվանում")</th><th scope="col">@T("Հիմքային տեսակ")</th></tr></thead>
+            <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="field-types" Title="@T("Դաշտերի տեսակներ")"><table>
+                <thead><tr><th scope="col" data-print-field="Key">@T("Կոդ")</th><th scope="col" data-print-field="Label">@T("Անվանում")</th><th scope="col" data-print-field="BaseType">@T("Հիմքային տեսակ")</th></tr></thead>
                 <tbody>
                     @foreach (var type in rows)
                     {

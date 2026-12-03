@@ -12,6 +12,7 @@
 @page "/purchase/suppliers"
 @page "/settings/purchase"
 @page "/settings/catalog"
+@page "/settings/print"
 @page "/reports/inventory"
 @page "/reports/employee-sales"
 @page "/accounts"
@@ -183,6 +184,14 @@ else if (Page == "returns")
 {
     <ReturnsHistory SessionId="@(sessionId!)" Page="@AccountPageQuery" />
 }
+else if (Page == "printSettings")
+{
+    if (account.Role == "Admin")
+    {
+        <PrintSettingsPage SessionId="@(sessionId!)" />
+    }
+    else { <main id="main-content"><p>@T("Անհրաժեշտ է ադմինիստրատորի դեր։")</p></main> }
+}
 else if (Page == "catalogSettings")
 {
     if (account.Role == "Admin")
@@ -242,13 +251,14 @@ else
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
         "/sales/discounts" => "discounts", "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
-        "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/settings/purchase" => "settings", "/settings/catalog" => "catalogSettings",
+        "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/settings/purchase" => "settings", "/settings/catalog" => "catalogSettings", "/settings/print" => "printSettings",
         "/settings/field-types" => "fieldTypes", "/reports/inventory" => "inventoryReport", "/reports/employee-sales" => "employeeSalesReport",
         "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", "/admin" => "admin", _ => "products"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + ((Page is "editor" or "new") && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
     private string Title => Page switch {
+        "printSettings" => T("Տպման կարգավորումներ"),
         "catalogSettings" => T("Ցուցակների կարգավորումներ"), "discounts" => T("Զեղչեր"), "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
         "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),

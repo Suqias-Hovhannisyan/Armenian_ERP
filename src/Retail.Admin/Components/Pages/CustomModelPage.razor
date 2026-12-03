@@ -68,9 +68,9 @@
                 <button type="button" @onclick="() => Edit(null)" disabled="@busy">@T("Ավելացնել գրառում")</button>
             }
             <PagedList Items="@rows" ModelKey="@(ListViews.CustomPrefix + ModelKey)" SessionId="@SessionId" Context="pageRows">
-                <div class="table-scroll"><PrintableTable Title="@(model.Label)"><table>
-                    <thead><tr><th scope="col">@T("Անվանում")</th>
-                        @foreach (var field in fields) { <th scope="col">@field.Label</th> }
+                <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@(ListViews.CustomPrefix + ModelKey)" Title="@(model.Label)"><table>
+                    <thead><tr><th scope="col" data-print-field="name">@T("Անվանում")</th>
+                        @foreach (var field in fields) { <th scope="col" data-print-field="@field.Key">@field.Label</th> }
                         <th scope="col" data-print-omit-column>@T("Գործողություն")</th>
                     </tr></thead>
                     <tbody>

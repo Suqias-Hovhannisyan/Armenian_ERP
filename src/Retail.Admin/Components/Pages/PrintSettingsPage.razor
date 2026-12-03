@@ -1,0 +1,97 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    <section class="card">
+        <label for="print-model">@T("Մոդել")</label>
+        <select id="print-model" value="@selected?.Key" @onchange="SelectAsync" disabled="@busy">
+            <option value="">@T("Ընտրիր մոդելը")</option>
+            @foreach (var model in models)
+            {
+                <option value="@model.Key">@T(model.Label) (@model.Key)</option>
+            }
+        </select>
+        @if (error is not null) { <p role="alert" class="notice error">@error</p> }
+        @if (saved) { <p role="status" class="notice success">@T("Պահպանվել է։")</p> }
+        @if (loaded && selected is not null)
+        {
+            <fieldset>
+                <legend>@T("Դաշտեր տպման համար")</legend>
+                @foreach (var field in selected.Fields)
+                {
+                    <div @key="field.Key">
+                        <label>
+                            <input type="checkbox" checked="@(!hidden.Contains(field.Key))" disabled="@busy"
+                                   @onchange="args => SetVisibility(field.Key, args.Value is true)" />
+                            @T(field.Label) <small><code>@field.Key</code></small>
+                        </label>
+                    </div>
+                }
+            </fieldset>
+            <button type="button" disabled="@(busy || hidden.Count == selected.Fields.Length)" @onclick="SaveAsync">@T("Պահպանել")</button>
+        }
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private const string Path = "/api/print-settings";
+    private PrintModel[] models = [];
+    private PrintModel? selected;
+    private readonly HashSet<string> hidden = new(StringComparer.Ordinal);
+    private bool busy, saved, loaded;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => RunAsync(async client =>
+        models = await client.GetFromJsonAsync<PrintModel[]>($"{Path}/models") ?? []);
+
+    private Task SelectAsync(ChangeEventArgs args) => RunAsync(async client =>
+    {
+        selected = models.SingleOrDefault(model => model.Key == args.Value?.ToString());
+        loaded = false;
+        hidden.Clear();
+        if (selected is null) return;
+        var stored = await client.GetFromJsonAsync<string[]>($"{Path}/{Uri.EscapeDataString(selected.Key)}/hidden") ?? [];
+        hidden.UnionWith(stored.Intersect(selected.Fields.Select(field => field.Key), StringComparer.Ordinal));
+        loaded = true;
+    });
+
+    private void SetVisibility(string key, bool visible)
+    {
+        if (visible) hidden.Remove(key);
+        else hidden.Add(key);
+        saved = false;
+        error = null;
+    }
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        if (selected is null || !loaded || hidden.Count >= selected.Fields.Length) return;
+        using var response = await client.PutAsJsonAsync($"{Path}/{Uri.EscapeDataString(selected.Key)}/hidden", hidden.ToArray());
+        if (!response.IsSuccessStatusCode)
+        {
+            error = await RetailApiErrors.DetailAsync(response) ?? T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+            return;
+        }
+        saved = true;
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        saved = false;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            await action(client);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+        }
+        finally { busy = false; }
+    }
+}

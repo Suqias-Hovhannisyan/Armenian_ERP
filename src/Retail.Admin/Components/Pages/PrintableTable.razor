@@ -1,12 +1,43 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Js
+@inject EditorSessions Sessions
+
 <div class="printable-table">
-    <button type="button" class="secondary" data-print-table data-print-title="@Title"
-            data-print-subtitle="@Subtitle" data-print-error="@T("Տպման պատուհանը չհաջողվեց բացել։")">@T("Տպել / PDF")</button>
-    <div data-print-content>@ChildContent</div>
-    <p class="notice error" data-print-status role="alert" hidden></p>
+    <button type="button" class="secondary" disabled="@busy" @onclick="PrintAsync">@T("Տպել / PDF")</button>
+    <div @ref="content">@ChildContent</div>
+    @if (error is not null) { <p class="notice error" role="alert">@error</p> }
 </div>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public string? Subtitle { get; set; }
+    [Parameter, EditorRequired] public string ModelKey { get; set; } = "";
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    private ElementReference content;
+    private bool busy;
+    private string? error;
+
+    private async Task PrintAsync()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            var hidden = await client.GetFromJsonAsync<string[]>($"/api/print-settings/{Uri.EscapeDataString(ModelKey)}/hidden") ?? [];
+            if (!await Js.InvokeAsync<bool>("retailPrint.open", content, Title, Subtitle, hidden))
+                error = T("Այս ցուցակի համար տպվող դաշտեր ընտրված չեն։ Ստուգիր տպման կարգավորումները։");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = T("Տպման կարգավորումները չհաջողվեց բեռնել։");
+        }
+        catch (JSException)
+        {
+            error = T("Տպման պատուհանը չհաջողվեց բացել։");
+        }
+        finally { busy = false; }
+    }
 }
