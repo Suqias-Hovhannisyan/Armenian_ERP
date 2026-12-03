@@ -1,1 +1,5 @@
-cat: /tmp/phase2/src/Retail.Api/Database/020-return-reason.sql: No such file or directory
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF COL_LENGTH('dbo.StockMovements', 'Reason') IS NULL
+    ALTER TABLE dbo.StockMovements ADD Reason nvarchar(500) NULL;
+COMMIT;
