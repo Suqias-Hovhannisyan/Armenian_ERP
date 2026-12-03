@@ -51,7 +51,7 @@
                             @(activeModel.ShowInMenu ? T("Հեռացնել մենյուից") : T("Ավելացնել մենյուում"))
                         </button>
                         <a href="@($"/models/{activeModel.Key}")">@T("Բացել մոդելի էջը")</a>
-                        <CustomModelFieldEditor @key="activeModel.Key" Model="@activeModel" Models="@catalogModels" SessionId="@SessionId" />
+                        <CustomModelFieldEditor @key="(typeof(CustomModelFieldEditor), activeModel.Key)" Model="@activeModel" Models="@catalogModels" SessionId="@SessionId" />
                         <a href="#field-key" @onclick="PrepareReferenceField">@T("Այս ցանկից ստեղծել ապրանքի դաշտ")</a>
                         <form class="inline-form" @onsubmit="CreateRecordAsync" @onsubmit:preventDefault>
                             <div>
@@ -62,7 +62,7 @@
                         </form>
                         @if (catalogRecords.Length > 0)
                         {
-                            <PagedList Items="@(catalogRecords)" ModelKey="@("custom-" + catalogModelKey)" SessionId="@SessionId" Context="pageRows" @key="catalogModelKey">
+                            <PagedList Items="@(catalogRecords)" ModelKey="@("custom-" + catalogModelKey)" SessionId="@SessionId" Context="pageRows" @key="(typeof(ModelRecord), catalogModelKey)">
     <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th></tr></thead><tbody>
     @foreach (var record in pageRows) { <tr @key="record.Id"><td>@record.Name</td></tr> }
     </tbody></table></div>
