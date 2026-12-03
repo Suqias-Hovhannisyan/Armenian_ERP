@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
+using Product = Retail.Contracts.CashierProduct;
 
 namespace Retail.Admin.Components.Pages;
 
@@ -194,7 +195,6 @@ public partial class Pos
     }
 
     private sealed class PosError(string message) : Exception(message);
-    private sealed record Product(Guid Id, string Name, string Sku, long UnitPriceAmd, string? UnitCode = null, decimal DiscountPercent = 0);
     private sealed record Profile(bool RequiresMarking, string? Gtin);
     private sealed record CartLine(Product Product, decimal Quantity, string[] Codes, decimal DiscountPercent = 0)
     {
