@@ -1,4 +1,5 @@
 using Retail.Api;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Retail")
@@ -6,11 +7,24 @@ var connectionString = builder.Configuration.GetConnectionString("Retail")
 
 builder.Services.AddRetailAccounts(connectionString);
 builder.Services.AddSingleton(sp => new RetailStore(connectionString, sp.GetRequiredService<IHttpContextAccessor>()));
+builder.Services.AddHostedService(sp => new WriteRequestRetentionService(
+    connectionString, sp.GetRequiredService<ILogger<WriteRequestRetentionService>>()));
+
+var dataProtectionKeyPath = builder.Configuration["DataProtection:KeyPath"];
+if (!string.IsNullOrWhiteSpace(dataProtectionKeyPath))
+{
+    Directory.CreateDirectory(dataProtectionKeyPath);
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeyPath))
+        .SetApplicationName("ArmenianERP");
+}
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(new ModelEditorAccess(builder.Configuration));
 builder.Services.AddSingleton(new ProductModelEditor(connectionString));
 
 var app = builder.Build();
+if (app.Environment.IsProduction() && builder.Configuration.GetValue<bool>("EnforceHttps"))
+    app.UseHttpsRedirection();
 app.UseExceptionHandler();
 app.UseRouting();
 app.Use(async (context, next) =>
