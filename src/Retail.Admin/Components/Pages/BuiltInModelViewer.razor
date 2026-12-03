@@ -1,8 +1,9 @@
 @using Retail.Contracts
+@using System.Globalization
 @using System.Text.Json
 @inject EditorSessions Sessions
 
-@if (error) { <p role="alert" class="notice error">@T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p> }
+@if (error is not null) { <p role="alert" class="notice error">@error</p> }
 @if (Model.Page is not null) { <a href="@Model.Page">@T("Բացել մոդելի էջը")</a> }
 @if (result is not null)
 {
@@ -13,32 +14,81 @@
             <tbody>
                 @foreach (var field in fields)
                 {
-                    <tr @key="field.Key"><th scope="row"><code>@field.Key</code></th><td>@field.Type</td>
+                    <tr @key="field.Key"><th scope="row">@(field.Label ?? field.Key)</th><td>@field.Type</td>
                         <td>@(field.Nullable ? T("Այո") : T("Ոչ"))</td></tr>
-                }
-                @if (Model.Key == "products")
-                {
-                    @foreach (var field in ProductFields)
-                    {
-                        <tr @key="(typeof(BuiltInFieldLabel), field.Key)"><th scope="row">@field.Label <code>@field.Key</code></th><td>@field.Type</td><td>@T("Այո")</td></tr>
-                    }
                 }
             </tbody>
         </table></PrintableTable></div>
     </PagedList>
     <h3>@T("Մոդելի գրառումներ")</h3>
-    @if (result.Records.Length == 0) { <p>@T("Գրառումներ չկան։")</p> }
+    @if (editing is not null && SelectedField is { } selected)
+    {
+        <form class="inline-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div>
+                <label for="built-in-field-key">@T("Դաշտ")</label>
+                <select id="built-in-field-key" value="@selectedKey" @onchange="SelectField" disabled="@busy">
+                    @foreach (var field in result.Fields.Where(item => item.CanEdit))
+                    {
+                        <option value="@field.Key">@field.Label</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="built-in-field-value">@T("Արժեք")</label>
+                @if (selected.TargetModelKey is string target)
+                {
+                    <select id="built-in-field-value" @bind="input" disabled="@busy">
+                        <option value="">@T("Չսահմանված")</option>
+                        @foreach (var option in references.GetValueOrDefault(target) ?? [])
+                        {
+                            <option value="@option.Id.ToString("D")">@option.Name</option>
+                        }
+                    </select>
+                }
+                else if (selected.Type == "boolean")
+                {
+                    <select id="built-in-field-value" @bind="input" disabled="@busy">
+                        <option value="">@T("Չսահմանված")</option>
+                        <option value="true">@T("Այո")</option><option value="false">@T("Ոչ")</option>
+                    </select>
+                }
+                else if (selected.Type == "multiline")
+                {
+                    <textarea id="built-in-field-value" @bind="input" maxlength="2000" disabled="@busy"></textarea>
+                }
+                else
+                {
+                    <input id="built-in-field-value" value="@input" @onchange="args => input = args.Value?.ToString() ?? string.Empty"
+                           type="@(selected.Type == "date" ? "date" : "text")" maxlength="2000" disabled="@busy" />
+                }
+            </div>
+            <button type="submit" disabled="@busy">@T("Պահպանել")</button>
+            <button type="button" class="secondary" @onclick="() => editing = null" disabled="@busy">@T("Չեղարկել")</button>
+        </form>
+    }
+    @if (rows.Length == 0) { <p>@T("Գրառումներ չկան։")</p> }
     else
     {
-        <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@Model.Key" Title="@(T(Model.Label) + " · " + T("Մոդելի գրառումներ"))"><table>
-            <thead><tr>@foreach (var field in result.Fields) { <th scope="col" data-print-field="@field.Key">@field.Key</th> }</tr></thead>
-            <tbody>
-            @foreach (var row in result.Records)
-            {
-                <tr>@foreach (var field in result.Fields) { <td>@Display(row.GetValueOrDefault(field.Key))</td> }</tr>
-            }
-            </tbody>
-        </table></PrintableTable></div>
+        <PagedList Items="@rows" ModelKey="@(BuiltInViewKeys.Prefix + Model.Key)" SessionId="@SessionId" AlreadyPaged="true" Context="pageRows">
+            <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@Model.Key" Title="@(T(Model.Label) + " · " + T("Մոդելի գրառումներ"))"><table>
+                <thead><tr>
+                    @foreach (var field in result.Fields) { <th scope="col" data-print-field="@field.Key">@(field.Label ?? field.Key)</th> }
+                    @if (result.Fields.Any(field => field.CanEdit)) { <th scope="col" data-print-omit-column>@T("Գործողություն")</th> }
+                </tr></thead>
+                <tbody>
+                @foreach (var row in pageRows)
+                {
+                    <tr @key="row.Key">
+                        @foreach (var field in result.Fields) { <td>@Display(field, row.Values.GetValueOrDefault(field.Key))</td> }
+                        @if (result.Fields.Any(field => field.CanEdit))
+                        {
+                            <td><button type="button" class="secondary" disabled="@busy" @onclick="() => Edit(row)">@T("Խմբագրել դաշտերը")</button></td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table></PrintableTable></div>
+        </PagedList>
     }
     @if (page > 1 || result.HasMore)
     {
@@ -53,31 +103,114 @@
 @code {
     [Parameter, EditorRequired] public BuiltInModel Model { get; set; } = default!;
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
-    [Parameter] public BuiltInFieldLabel[] ProductFields { get; set; } = [];
-    public sealed record BuiltInFieldLabel(string Key, string Label, string Type);
     private BuiltInModelPage? result;
+    private BuiltInViewerRow[] rows = [];
+    private readonly Dictionary<string, ModelRecord[]> references = new(StringComparer.Ordinal);
+    private BuiltInViewerRow? editing;
+    private string selectedKey = "", input = "";
+    private BuiltInField? SelectedField => result?.Fields.FirstOrDefault(item => item.Key == selectedKey && item.CanEdit);
+    private string Path => $"/api/model-editor/built-in-models/{Uri.EscapeDataString(Model.Key)}";
     private int page = 1;
-    private bool busy, error;
+    private bool busy;
+    private string? error;
     protected override Task OnInitializedAsync() => LoadAsync(1);
 
-    private async Task LoadAsync(int number)
+    private Task LoadAsync(int number) => RunAsync(async client =>
+    {
+        var loaded = await client.GetFromJsonAsync<BuiltInModelPage>($"{Path}?page={number}")
+            ?? throw new JsonException();
+        references.Clear();
+        foreach (var target in loaded.Fields.Where(item => item.CanEdit).Select(item => item.TargetModelKey).OfType<string>().Distinct())
+            references[target] = await client.GetFromJsonAsync<ModelRecord[]>($"/api/model-editor/models/{Uri.EscapeDataString(target)}/records") ?? [];
+        result = loaded;
+        rows = loaded.Records.Zip(loaded.RowKeys, (values, key) => new BuiltInViewerRow(key, values)).ToArray();
+        page = number;
+        editing = null;
+    });
+
+    private void Edit(BuiltInViewerRow row)
+    {
+        editing = row;
+        selectedKey = result!.Fields.First(item => item.CanEdit).Key;
+        input = InputText(row.Values.GetValueOrDefault(selectedKey));
+    }
+
+    private void SelectField(ChangeEventArgs args)
+    {
+        selectedKey = args.Value?.ToString() ?? "";
+        input = InputText(editing?.Values.GetValueOrDefault(selectedKey) ?? default);
+    }
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        if (editing is null || SelectedField is not { } field) return;
+        object? value = input.Length == 0 ? null : input;
+        if (value is not null && field.Type == "integer")
+        {
+            if (!long.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+            {
+                error = T("Մուտքագրիր վավեր ամբողջ թիվ։");
+                return;
+            }
+            value = number;
+        }
+        else if (value is not null && field.Type == "decimal")
+        {
+            if (!decimal.TryParse(input.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var number))
+            {
+                error = T("Մուտքագրիր վավեր տասնորդական թիվ։");
+                return;
+            }
+            value = number;
+        }
+        else if (value is not null && field.Type == "boolean") value = input == "true";
+
+        var key = field.Key[BuiltInViewKeys.ExtensionPrefix.Length..];
+        using var response = await client.PutAsJsonAsync($"{Path}/records/{editing.Key}/fields/{Uri.EscapeDataString(key)}", new { value });
+        if (!response.IsSuccessStatusCode)
+        {
+            error = await RetailApiErrors.DetailAsync(response) ?? T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+            return;
+        }
+        var saved = editing;
+        saved.Values[field.Key] = JsonSerializer.SerializeToElement(value);
+        rows = [.. rows];
+        editing = null;
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
     {
         if (busy) return;
         busy = true;
-        error = false;
+        error = null;
         try
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
-            result = await client.GetFromJsonAsync<BuiltInModelPage>($"/api/model-editor/built-in-models/{Uri.EscapeDataString(Model.Key)}?page={number}");
-            page = number;
+            await action(client);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
-            error = true;
+            error = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
         }
         finally { busy = false; }
     }
 
-    private static string Display(JsonElement value) => value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
-        ? "—" : value.ToString();
+    private static string InputText(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() ?? "",
+        JsonValueKind.Null or JsonValueKind.Undefined => "",
+        _ => value.GetRawText()
+    };
+
+    private string Display(BuiltInField field, JsonElement value)
+    {
+        var text = InputText(value);
+        if (text.Length == 0) return "—";
+        if (value.ValueKind == JsonValueKind.True) return T("Այո");
+        if (value.ValueKind == JsonValueKind.False) return T("Ոչ");
+        if (field.TargetModelKey is string target && Guid.TryParse(text, out var id))
+            return references.GetValueOrDefault(target)?.FirstOrDefault(item => item.Id == id)?.Name ?? text;
+        return text;
+    }
 }

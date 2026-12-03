@@ -13,7 +13,9 @@ internal static class ListViewSettings
         {
             await using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(token);
-            return await ReadCustomModelsAsync(connection, null, token);
+            var custom = await ReadCustomModelsAsync(connection, null, token);
+            var builtIn = await DescribeBuiltInAsync(connection, token);
+            return custom.Concat(builtIn).ToArray();
         }).WithMetadata(new AdminOnly());
         group.MapGet("/{model}/definition", async (string model, HttpContext context, CancellationToken token) =>
         {
@@ -64,6 +66,13 @@ internal static class ListViewSettings
     {
         var definition = ListViews.BuiltIn.FirstOrDefault(view => view.Key == model);
         if (definition is not null) return definition;
+        if (model.StartsWith(BuiltInViewKeys.Prefix, StringComparison.Ordinal))
+        {
+            if (context.Items[typeof(RetailRole)] is not RetailRole.Admin)
+                throw new RetailException(403, "An administrator is required to configure built-in model records.");
+            return (await DescribeBuiltInAsync(connection, token)).FirstOrDefault(item => item.Key == model)
+                ?? throw RetailException.Missing("List view not found.");
+        }
         if (!model.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal) || model.Length > 71)
             throw RetailException.Missing("List view not found.");
         if (context.Items[typeof(RetailRole)] is not RetailRole.Admin)
@@ -73,6 +82,11 @@ internal static class ListViewSettings
         return (await ReadCustomModelsAsync(connection, key, token)).SingleOrDefault()
             ?? throw RetailException.Missing("List view not found.");
     }
+
+    private static async Task<ListViewDefinition[]> DescribeBuiltInAsync(SqlConnection connection, CancellationToken token) =>
+        (await BuiltInModels.DescribePrintModelsAsync(connection, token)).Select(model =>
+            new ListViewDefinition(BuiltInViewKeys.Prefix + model.Key, model.Label + " · Մոդելի գրառումներ",
+                model.Fields.Select(field => new ListViewField(field.Key, field.Label)).ToArray())).ToArray();
 
     private static async Task<ListViewDefinition[]> ReadCustomModelsAsync(SqlConnection connection, string? key, CancellationToken token)
     {

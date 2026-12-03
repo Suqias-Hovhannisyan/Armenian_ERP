@@ -65,7 +65,7 @@
     private Task RefreshAsync() => RunAsync(async client =>
     {
         customViews = await client.GetFromJsonAsync<ListViewDefinition[]>("/api/list-views/models") ?? [];
-        if (model.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal) && !customViews.Any(view => view.Key == model))
+        if (model != "products" && !ListViews.BuiltIn.Any(view => view.Key == model) && !customViews.Any(view => view.Key == model))
             model = "products";
         fields = [];
         fields = await client.GetFromJsonAsync<Field[]>(Path) ?? [];

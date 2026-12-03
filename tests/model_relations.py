@@ -28,6 +28,23 @@ def main():
         return json.loads(raw) if raw else None
 
     suffix = uuid.uuid4().hex[:12]
+    category = request("POST", "/api/catalog/categories", body={"name": "QA category " + suffix}, expected=201)
+    built_in = "/api/model-editor/built-in-models/categories"
+    category_field = "notes_" + suffix
+    definition = {"key": category_field, "label": "Notes", "typeKey": "text", "position": 10}
+    request("POST", built_in + "/fields", "Manager", definition, 403)
+    request("POST", built_in + "/fields", body=definition, expected=201)
+    field_key_print = "extra." + category_field
+    category_page = request("GET", built_in)
+    assert field_key_print in {field["key"] for field in category_page["fields"]}
+    row_index = next(index for index, row in enumerate(category_page["records"]) if row["Id"] == category["id"])
+    row_key = category_page["rowKeys"][row_index]
+    request("PUT", f"{built_in}/records/{row_key}/fields/{category_field}", body={"value": "Sample note"}, expected=204)
+    current = request("GET", built_in)
+    assert next(row for row in current["records"] if row["Id"] == category["id"])[field_key_print] == "Sample note"
+    for settings_path, model_key in (("/api/print-settings/models", "categories"), ("/api/list-views/models", "system-categories")):
+        model_definition = next(item for item in request("GET", settings_path) if item["key"] == model_key)
+        assert field_key_print in {field["key"] for field in model_definition["fields"]}
     models = "/api/model-editor/models"
     editor = "/api/model-editor/products"
     fields = f"{editor}/fields"

@@ -91,7 +91,8 @@ else
             rules = [];
             accessors.Clear();
             definition = ListViews.BuiltIn.FirstOrDefault(view => view.Key == ModelKey);
-            var customModel = ModelKey?.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal) == true;
+            var customModel = ModelKey?.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal) == true ||
+                ModelKey?.StartsWith(BuiltInViewKeys.Prefix, StringComparison.Ordinal) == true;
             ApplySelection();
             if ((definition is not null || customModel) && SessionId is not null)
             {
@@ -108,7 +109,7 @@ else
                     definition = found;
                     foreach (var field in definition.Fields)
                     {
-                        var properties = IsCustomValue(field.Key) ? Array.Empty<System.Reflection.PropertyInfo>() : Resolve(field.Key);
+                        var properties = IsDynamicValue(field.Key) ? Array.Empty<System.Reflection.PropertyInfo>() : Resolve(field.Key);
                         if (properties is not null) accessors[field.Key] = properties;
                     }
                     rules = loaded.Where(rule => accessors.ContainsKey(rule.Key)).ToArray();
@@ -136,22 +137,14 @@ else
         return typeof(IComparable).IsAssignableFrom(Nullable.GetUnderlyingType(type) ?? type) ? path.ToArray() : null;
     }
 
-    private static bool IsCustomValue(string key) =>
-        typeof(TItem) == typeof(CustomModelEntry) && key.StartsWith(ListViews.CustomValuePrefix, StringComparison.Ordinal);
+    private static bool IsDynamicValue(string key) => typeof(TItem) == typeof(BuiltInViewerRow) ||
+        (typeof(TItem) == typeof(CustomModelEntry) && key.StartsWith(ListViews.CustomValuePrefix, StringComparison.Ordinal));
 
     private IComparable? Read(TItem item, string key)
     {
-        if (item is CustomModelEntry entry && IsCustomValue(key))
-        {
-            var fieldValue = entry.Values.GetValueOrDefault(key[ListViews.CustomValuePrefix.Length..]);
-            return fieldValue.ValueKind switch
-            {
-                System.Text.Json.JsonValueKind.String => fieldValue.GetString(),
-                System.Text.Json.JsonValueKind.Number when fieldValue.TryGetDecimal(out var number) => number,
-                System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => fieldValue.GetBoolean(),
-                _ => null
-            };
-        }
+        if (item is BuiltInViewerRow row) return ComparableValue(row.Values.GetValueOrDefault(key));
+        if (item is CustomModelEntry entry && IsDynamicValue(key))
+            return ComparableValue(entry.Values.GetValueOrDefault(key[ListViews.CustomValuePrefix.Length..]));
         object? value = item;
         foreach (var property in accessors[key])
         {
@@ -160,6 +153,14 @@ else
         }
         return value as IComparable;
     }
+
+    private static IComparable? ComparableValue(System.Text.Json.JsonElement value) => value.ValueKind switch
+    {
+        System.Text.Json.JsonValueKind.String => value.GetString(),
+        System.Text.Json.JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
+        System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => value.GetBoolean(),
+        _ => null
+    };
 
     private string Label(string key) => T(definition?.Fields.FirstOrDefault(field => field.Key == key)?.Label ?? key);
 

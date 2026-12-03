@@ -29,8 +29,11 @@
     <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="model-fields" Title="@(Model.Label + " · " + T("Մոդելի դաշտեր"))"><table>
             <thead><tr><th scope="col" data-print-field="Key">@T("Կոդ")</th><th scope="col" data-print-field="Label">@T("Անվանում")</th><th scope="col" data-print-field="Type">@T("Տեսակ")</th><th scope="col" data-print-field="Position">@T("Ձևում")</th></tr></thead>
             <tbody>
-                <tr><th scope="row"><code>id</code></th><td>ID</td><td>GUID</td><td>—</td></tr>
-                <tr><th scope="row"><code>name</code></th><td>@T("Անվանում")</td><td>@T("Տեքստ")</td><td>@T("Պարտադիր")</td></tr>
+                @if (!BuiltIn)
+                {
+                    <tr><th scope="row"><code>id</code></th><td>ID</td><td>GUID</td><td>—</td></tr>
+                    <tr><th scope="row"><code>name</code></th><td>@T("Անվանում")</td><td>@T("Տեքստ")</td><td>@T("Պարտադիր")</td></tr>
+                }
                 @foreach (var field in fields)
                 {
                     <tr @key="field.Key"><td><code>@field.Key</code></td><td>@field.Label</td>
@@ -54,6 +57,8 @@
 @code {
     [Parameter, EditorRequired] public ConfigurableModel Model { get; set; } = default!;
     [Parameter, EditorRequired] public ConfigurableModel[] Models { get; set; } = [];
+    [Parameter] public bool BuiltIn { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     private CustomModelField[] fields = [];
     private FieldTypeDefinition[] types = [];
@@ -61,7 +66,7 @@
     private string key = "", label = "", typeKey = "text", targetModelKey = "";
     private bool busy, loaded, showInForm = true;
     private string? error;
-    private string Path => $"/api/model-editor/models/{Uri.EscapeDataString(Model.Key)}/fields";
+    private string Path => $"/api/model-editor/{(BuiltIn ? "built-in-models" : "models")}/{Uri.EscapeDataString(Model.Key)}/fields";
     private bool IsReference => types.FirstOrDefault(type => type.Key == typeKey)?.BaseType == "reference";
     private int NextPosition => Math.Min(10000, fields.Where(item => item.Position.HasValue)
         .Select(item => item.Position!.Value).DefaultIfEmpty(0).Max() + 10);
@@ -96,6 +101,7 @@
         if (!await ConfirmWriteAsync(response)) return;
         key = label = "";
         await ReloadAsync(client);
+        await OnChanged.InvokeAsync();
     });
 
     private Task PlaceAsync(CustomModelField field, int? position) => RunAsync(async client =>
