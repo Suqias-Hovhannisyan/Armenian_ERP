@@ -11,6 +11,23 @@ internal sealed record SalePrintReceipt(Guid Id, long TotalAmd, SalePrintLine[] 
 
 internal static class SaleReceiptPrinter
 {
+    public static Task PrintDefaultAsync(SalePrintReceipt[] sales)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Print(sales, choosePrinter: false);
+                completion.SetResult();
+            }
+            catch (Exception ex) { completion.SetException(ex); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
+
     public static void Print(SalePrintReceipt[] sales, bool choosePrinter)
     {
         if (sales.Length == 0) return;
@@ -22,7 +39,12 @@ internal static class SaleReceiptPrinter
         }
         else
         {
-            dialog.PrintQueue = queue ?? throw new InvalidOperationException("A default printer is required.");
+            if (queue is null) throw new InvalidOperationException("A default printer is required.");
+            var port = queue.QueuePort?.Name;
+            if (string.Equals(port, "PORTPROMPT:", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(port, "FILE:", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The default printer requires manual output selection.");
+            dialog.PrintQueue = queue;
         }
 
         var width = dialog.PrintableAreaWidth;

@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private bool connected;
     private bool busy;
     private SalePrintReceipt[] lastPrintBatch = [];
+    private Task automaticPrint = Task.CompletedTask;
     private readonly DispatcherTimer syncTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
     public MainWindow()
@@ -115,7 +116,7 @@ public partial class MainWindow : Window
                 {
                     lastPrintBatch = [.. confirmed];
                     PrintReceiptButton.Visibility = Visibility.Visible;
-                    PrintConfirmedSales(choosePrinter: false);
+                    automaticPrint = PrintAutomaticallyAsync(automaticPrint, lastPrintBatch);
                 }
             }
         }
@@ -141,21 +142,37 @@ public partial class MainWindow : Window
 
     private async void OnPrintReceipt(object sender, RoutedEventArgs e) => await Run(() =>
     {
-        PrintConfirmedSales(choosePrinter: true);
+        PrintConfirmedSales();
         return Task.CompletedTask;
     });
 
-    private void PrintConfirmedSales(bool choosePrinter)
+    private void PrintConfirmedSales()
     {
         try
         {
-            SaleReceiptPrinter.Print(lastPrintBatch, choosePrinter);
+            SaleReceiptPrinter.Print(lastPrintBatch, choosePrinter: true);
             PrintStatus.Text = "";
         }
         catch (Exception ex) when (ex is System.Printing.PrintSystemException or System.ComponentModel.Win32Exception
             or InvalidOperationException or System.IO.IOException or System.UnauthorizedAccessException or ArgumentException)
         {
             PrintStatus.Text = "Չհաջողվեց տպել անվանացանկը։ Վաճառքը գրանցված է։ Կարող ես կրկին տպել։";
+        }
+    }
+
+    private async Task PrintAutomaticallyAsync(Task previous, SalePrintReceipt[] batch)
+    {
+        await previous;
+        try
+        {
+            await SaleReceiptPrinter.PrintDefaultAsync(batch);
+            if (ReferenceEquals(lastPrintBatch, batch)) PrintStatus.Text = "";
+        }
+        catch (Exception ex) when (ex is System.Printing.PrintSystemException or System.ComponentModel.Win32Exception
+            or InvalidOperationException or System.IO.IOException or System.UnauthorizedAccessException or ArgumentException)
+        {
+            if (ReferenceEquals(lastPrintBatch, batch))
+                PrintStatus.Text = "Ավտոմատ տպումը հասանելի չէ։ Վաճառքը գրանցված է։ Ընտրիր տպիչը կրկին տպելու համար։";
         }
     }
 
