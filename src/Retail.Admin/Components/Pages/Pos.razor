@@ -64,6 +64,8 @@
             </div>
             </PagedList>
             <div class="cart-summary">
+                <label for="pos-discount-reason">@T("Զեղչի պատճառ")</label>
+                <textarea id="pos-discount-reason" maxlength="500" @bind="manualDiscountReason" disabled="@Locked"></textarea>
                 <strong>@T("Ընդամենը՝ {0} ֏", cart.Sum(line => line.Total))</strong>
                 <button id="pos-checkout" type="button" @onclick="CheckoutAsync" disabled="@busy">@(pendingId.HasValue ? T("Ստուգել վաճառքի հաստատումը") : T("Գրանցել վաճառքը"))</button>
             </div>
