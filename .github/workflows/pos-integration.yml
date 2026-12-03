@@ -27,7 +27,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build ArmeniaRetailERP.slnx --configuration Release
-      - name: Apply migrations to test database
+      - name: Create test database
         env:
           SQL_CONTAINER: ${{ job.services.sql.id }}
         run: |
@@ -40,9 +40,8 @@ jobs:
             sleep 2
           done
           sql -Q 'CREATE DATABASE PosIntegration'
-          for migration in src/Retail.Api/Database/*.sql; do
-            sql -d PosIntegration < "$migration"
-          done
+      - name: Apply migrations through DbUp
+        run: dotnet run --project tools/Retail.DbMigrator --configuration Release --no-build
       - name: Verify checkout, returns, editor sessions and role permissions
         run: |
           dotnet run --project src/Retail.Api --configuration Release --no-build \
