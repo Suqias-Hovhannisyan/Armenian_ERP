@@ -130,12 +130,13 @@ else if (Page == "accounts")
                 @if (Saved == true) { <p role="status" class="notice success">@T("Դերը պահպանվել է։")</p> }
                 @if (Error is not null) { <p role="alert" class="notice error">@T("Դերի փոփոխությունը մերժվեց։ Թարմացրու էջը և ստուգիր տվյալները։")</p> }
                 @if (accounts.Length == 0) { <p>@T("Գրանցված հաշիվներ դեռ չկան։")</p> }
-                @foreach (var user in accounts)
+                <div class="table-scroll"><table><thead><tr><th scope="col">@T("Էլ․ հասցե")</th><th scope="col">@T("Դեր")</th></tr></thead><tbody>
+@foreach (var user in accounts.Skip((AccountPage - 1) * 20).Take(20))
                 {
-                    <form class="role-row" action="/account/role" method="post">
+                    <tr><td>@user.Email</td><td><form class="role-row" action="/account/role" method="post">
                         <AntiforgeryToken />
                         <input type="hidden" name="id" value="@user.Id" />
-                        <label for="@user.Id">@user.Email</label>
+                        <label class="visually-hidden" for="@user.Id">@user.Email</label>
                         <select id="@user.Id" name="role">
                             <option selected="@(user.Role is null)" value="">@T("Առանց հասանելիության")</option>
                             <option selected="@(user.Role == "Cashier")" value="Cashier">@T("Գանձապահ")</option>
@@ -143,7 +144,16 @@ else if (Page == "accounts")
                             <option selected="@(user.Role == "Admin")" value="Admin">@T("Ադմինիստրատոր")</option>
                         </select>
                         <button type="submit">@T("Պահպանել")</button>
-                    </form>
+                    </form></td></tr>
+                }
+</tbody></table></div>
+                @if (AccountPages > 1)
+                {
+                    <nav class="list-pager">
+                        @if (AccountPage > 1) { <a href="@($"/accounts?page={AccountPage - 1}")">@T("Նախորդ էջ")</a> }
+                        <span>@AccountPage / @AccountPages</span>
+                        @if (AccountPage < AccountPages) { <a href="@($"/accounts?page={AccountPage + 1}")">@T("Հաջորդ էջ")</a> }
+                    </nav>
                 }
             </section>
         }
@@ -225,6 +235,9 @@ else
     private RetailAccount? account;
     private string? sessionId;
     private bool unavailable;
+    [SupplyParameterFromQuery(Name = "page")] public string? AccountPageQuery { get; set; }
+    private int AccountPages => Math.Max(1, (accounts.Length + 19) / 20);
+    private int AccountPage => int.TryParse(AccountPageQuery, out var number) ? Math.Clamp(number, 1, AccountPages) : 1;
     private AccountRow[] accounts = [];
     private sealed record AccountRow(string Id, string Email, string? Role);
 

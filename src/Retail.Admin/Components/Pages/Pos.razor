@@ -46,11 +46,12 @@
         }
         else
         {
-            <div class="table-scroll">
+            <PagedList Items="@(cart)" Context="pageRows">
+                <div class="table-scroll">
                 <table class="cart-lines">
                     <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Գործողություն")</th></tr></thead>
                     <tbody>
-                        @foreach (var line in cart)
+                        @foreach (var line in pageRows)
                         {
                             <tr @key="line.Product.Id">
                                 <td>@line.Product.Name @if (line.Codes.Length > 0) { <small>(@T("Data Matrix՝ {0}", line.Codes.Length))</small> }</td>
@@ -61,6 +62,7 @@
                     </tbody>
                 </table>
             </div>
+            </PagedList>
             <div class="cart-summary">
                 <strong>@T("Ընդամենը՝ {0} ֏", cart.Sum(line => line.Total))</strong>
                 <button id="pos-checkout" type="button" @onclick="CheckoutAsync" disabled="@busy">@(pendingId.HasValue ? T("Ստուգել վաճառքի հաստատումը") : T("Գրանցել վաճառքը"))</button>
@@ -74,12 +76,11 @@
             <p>@T("Վաճառքի ID՝ {0}", receipt.Id)<br />@T("Ընդհանուր գումար՝ {0} ֏", receipt.TotalAmd)</p>
             <details>
                 <summary>@T("Վաճառքի տողեր և վերադարձի ID-ներ")</summary>
-                <ul>
-                    @foreach (var line in receipt.Lines)
-                    {
-                        <li>@ProductName(line.ProductId) · @line.Quantity.ToString("0.###") · @line.TotalAmd ֏ · @line.Id</li>
-                    }
-                </ul>
+                <PagedList Items="@(receipt.Lines)" Context="pageRows" @key="receipt.Id">
+                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Գումար")</th><th scope="col">@T("Վաճառքի տողի ID")</th></tr></thead><tbody>
+                    @foreach (var line in pageRows) { <tr><td>@ProductName(line.ProductId)</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td><td>@line.Id</td></tr> }
+                    </tbody></table></div>
+                </PagedList>
             </details>
         </section>
     }

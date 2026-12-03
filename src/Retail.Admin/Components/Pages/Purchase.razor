@@ -13,51 +13,65 @@
                 <input id="supplier-name" maxlength="160" @bind="name" required />
                 <button disabled="@busy">@T("Ավելացնել մատակարար")</button>
             </form>
-            <ul>@foreach (var s in suppliers) { <li>@s.Name</li> }</ul>
+            <PagedList Items="@(suppliers)" Context="pageRows">
+                <div class="table-scroll"><table><thead><tr><th scope="col">@T("Մատակարար")</th></tr></thead><tbody>
+                @foreach (var s in pageRows) { <tr><td>@s.Name</td></tr> }
+                </tbody></table></div>
+            </PagedList>
         </section>
     }
     else
     {
         <section class="card">
             <h2>@T("Նոր գնման պատվեր")</h2>
+            <form class="scan-order" @onsubmit="ScanProduct" @onsubmit:preventDefault>
+                <label for="purchase-scan">@T("Սկանավորել ապրանքի շտրիխկոդը")</label>
+                <div><input id="purchase-scan" @bind="scan" @bind:event="oninput" autocomplete="off" disabled="@busy" />
+                    <button disabled="@(busy || products.Length == 0)">@T("Ավելացնել")</button></div>
+            </form>
             <form @onsubmit="AddOrder" @onsubmit:preventDefault>
                 <label for="supplier">@T("Մատակարար")</label>
                 <select id="supplier" @bind="supplier" required>
                     <option value=""></option>
                     @foreach (var s in suppliers) { <option value="@s.Id">@s.Name</option> }
                 </select>
-                @foreach (var row in draft)
+                <PagedList Items="@(draft)" Context="pageRows" FocusIndex="@focusedIndex" FocusVersion="@draftVersion">
+                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                    @foreach (var row in pageRows)
                 {
                     var selected = products.FirstOrDefault(p => p.Id == row.ProductId);
                     var unit = UnitLabel(selected?.UnitCode, selected?.UnitName);
-                    <fieldset @key="row">
+                    <tr @key="row"><td>
                         <label>@T("Ապրանք")
                             <select @bind="row.ProductId" @bind:after="() => DefaultPrice(row)" required>
                                 <option value=""></option>
                                 @foreach (var p in products) { <option value="@p.Id">@p.Name (@p.Sku)</option> }
                             </select>
-                        </label>
-                        <label>@T("Քանակ") (@unit) <input type="number" min=".001" max="1000000" step=".001" @bind="row.Quantity" @bind:event="oninput" required /></label>
-                        <label>@T("Միավորի գին") (֏ / @unit) <input type="number" min="0" max="1000000000" step="1" @bind="row.UnitPriceAmd" @bind:event="oninput" required /></label>
-                        <label>@T("Զեղչ, %") <input type="number" min="0" max="100" step="0.01" @bind="row.DiscountPercent" @bind:event="oninput" required /></label>
-                        <output>@T("Տողի գումար") · @Total(row.Quantity, row.UnitPriceAmd, row.DiscountPercent) ֏</output>
+                        </label></td><td>
+                        <label>@T("Քանակ") (@unit) <input type="number" min=".001" max="1000000" step=".001" @bind="row.Quantity" @bind:event="oninput" required /></label></td><td>
+                        <label>@T("Միավորի գին") (֏ / @unit) <input type="number" min="0" max="1000000000" step="1" @bind="row.UnitPriceAmd" @bind:event="oninput" required /></label></td><td>
+                        <label>@T("Զեղչ, %") <input type="number" min="0" max="100" step="0.01" @bind="row.DiscountPercent" @bind:event="oninput" required /></label></td><td>
+                        <output>@T("Տողի գումար") · @Total(row.Quantity, row.UnitPriceAmd, row.DiscountPercent) ֏</output></td><td>
                         @if (draft.Count > 1) { <button type="button" class="secondary" disabled="@busy" @onclick="() => draft.Remove(row)">@T("Ջնջել")</button> }
-                    </fieldset>
+                    </td></tr>
                 }
+
+                    </tbody></table></div>
+                </PagedList>
                 <p><strong>@T("Պատվերի գումար") · @draft.Sum(r => Total(r.Quantity, r.UnitPriceAmd, r.DiscountPercent)) ֏</strong></p>
-                <button type="button" class="secondary" disabled="@busy" @onclick="() => draft.Add(new())">@T("Ավելացնել տող")</button>
+                <button type="button" class="secondary" disabled="@busy" @onclick="AppendLine">@T("Ավելացնել տող")</button>
                 <button disabled="@(busy || suppliers.Length == 0 || products.Length == 0)">@T("Հաստատել պատվերը")</button>
             </form>
         </section>
-        @foreach (var group in lines.GroupBy(l => l.Number))
-        {
-            <section class="card" @key="group.Key">
-                <h2>PO-@group.Key · @group.First().Supplier</h2>
-                <p>@T("Պատվերի գումար") · @group.Sum(l => Total(l.Quantity, l.UnitPriceAmd, l.DiscountPercent)) ֏</p>
-                @foreach (var line in group)
+        <section class="card">
+            <h2>@T("Գնման պատվերներ")</h2>
+            <PagedList Items="@(lines)" Context="pageRows">
+                <div class="table-scroll"><table><thead><tr><th scope="col">@T("Գնման պատվեր")</th><th scope="col">@T("Մատակարար")</th><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Միավորի գին")</th><th scope="col">@T("Զեղչ, %")</th><th scope="col">@T("Տողի գումար")</th><th scope="col">@T("Պատվերի գումար")</th><th scope="col">@T("Ստացված քանակ")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                @foreach (var line in pageRows)
                 {
-                    <div @key="line.LineId">
-                        <strong>@line.Product</strong> · @line.Quantity @UnitLabel(line.UnitCode, line.UnitName) × @line.UnitPriceAmd ֏ / @UnitLabel(line.UnitCode, line.UnitName) · @T("Զեղչ, %") @line.DiscountPercent · @T("Տողի գումար") @Total(line.Quantity, line.UnitPriceAmd, line.DiscountPercent) ֏ · @T("Ստացված քանակ") @line.Received / @line.Quantity
+                    <tr @key="line.LineId"><td>PO-@line.Number</td><td>@line.Supplier</td><td>@line.Product</td>
+                        <td>@line.Quantity @UnitLabel(line.UnitCode, line.UnitName)</td><td>@line.UnitPriceAmd ֏ / @UnitLabel(line.UnitCode, line.UnitName)</td>
+                        <td>@line.DiscountPercent</td><td>@Total(line.Quantity, line.UnitPriceAmd, line.DiscountPercent) ֏</td><td>@orderTotals[line.Number] ֏</td><td>@line.Received</td><td>
                         @if (line.Quantity > line.Received)
                         {
                             <button type="button" class="secondary" disabled="@busy" @onclick="() => SelectLine(line)">@T("Ապրանքի մուտք")</button>
@@ -79,10 +93,11 @@
                                 <button disabled="@busy">@T("Գրանցել")</button>
                             </form>
                         }
-                    </div>
+                </td></tr>
                 }
-            </section>
-        }
+                </tbody></table></div>
+            </PagedList>
+        </section>
     }
 </main>
 
@@ -90,7 +105,7 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter] public bool SuppliersOnly { get; set; }
     private sealed record Supplier(Guid Id, string Name);
-    private sealed record Product(Guid Id, string Name, string Sku, decimal? CostPriceAmd, decimal Stock, string UnitName, string UnitCode);
+    private sealed record Product(Guid Id, string Name, string Sku, decimal? CostPriceAmd, decimal Stock, string UnitName, string UnitCode, string? Barcode, string? Gtin);
     private sealed record Line(long Number, Guid LineId, string Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode, decimal DiscountPercent);
     private sealed class DraftLine
     {
@@ -102,6 +117,48 @@
 
     private Supplier[] suppliers = [];
     private Product[] products = [];
+    private Dictionary<long, decimal> orderTotals = [];
+    private string scan = "";
+    private int focusedIndex, draftVersion;
+
+    private void FocusLine(DraftLine row)
+    {
+        focusedIndex = draft.IndexOf(row);
+        draftVersion++;
+    }
+
+    private void AppendLine()
+    {
+        var row = new DraftLine();
+        draft.Add(row);
+        FocusLine(row);
+    }
+
+    private static string? BarcodeKey(string? value) =>
+        value is { Length: 8 or 12 or 13 or 14 } && value.All(char.IsAsciiDigit) ? value.PadLeft(14, '0') : value;
+
+    private void ScanProduct()
+    {
+        if (busy || string.IsNullOrWhiteSpace(scan)) return;
+        var key = BarcodeKey(scan.Trim());
+        scan = "";
+        message = error = null;
+        var found = products.FirstOrDefault(p => string.Equals(BarcodeKey(p.Barcode), key, StringComparison.OrdinalIgnoreCase) || BarcodeKey(p.Gtin) == key);
+        if (found is null) { error = T("Շտրիխկոդով ապրանք չի գտնվել։"); return; }
+        var row = draft.LastOrDefault(r => r.ProductId == found.Id);
+        if (row is null)
+        {
+            row = draft.FirstOrDefault(r => r.ProductId is null);
+            if (row is null) { row = new DraftLine(); draft.Add(row); }
+            row.ProductId = found.Id;
+            row.Quantity = 1;
+            DefaultPrice(row);
+        }
+        else if (row.Quantity + 1 <= 1000000) row.Quantity++;
+        else { error = T("Ստուգիր մուտքագրված տվյալները։"); return; }
+        FocusLine(row);
+        message = $"{found.Name} · {row.Quantity:0.###} {UnitLabel(found.UnitCode, found.UnitName)}";
+    }
     private Line[] lines = [];
     private List<DraftLine> draft = [new()];
     private Guid? supplier, active;
@@ -121,6 +178,7 @@
         if (SuppliersOnly) return;
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
         lines = await client.GetFromJsonAsync<Line[]>("/api/purchase/orders") ?? [];
+        orderTotals = lines.GroupBy(l => l.Number).ToDictionary(g => g.Key, g => g.Sum(l => Total(l.Quantity, l.UnitPriceAmd, l.DiscountPercent)));
     }
     private static string UnitLabel(string? code, string? name) => code switch
     {
@@ -131,7 +189,18 @@
     private void DefaultPrice(DraftLine row) => row.UnitPriceAmd = (long)decimal.Round(products.FirstOrDefault(p => p.Id == row.ProductId)?.CostPriceAmd ?? 0, 0, MidpointRounding.AwayFromZero);
     private void SelectLine(Line line) { active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
     private Task AddSupplier() => Write("/api/purchase/suppliers", new { name }, () => name = "");
-    private Task AddOrder() => Write("/api/purchase/orders", new { supplierId = supplier, lines = draft }, () => draft = [new()]);
+    private Task AddOrder()
+    {
+        var invalid = draft.FirstOrDefault(r => r.ProductId is null || r.Quantity is <= 0 or > 1000000 || decimal.Round(r.Quantity, 3) != r.Quantity
+            || r.UnitPriceAmd is < 0 or > 1000000000 || r.DiscountPercent is < 0 or > 100 || decimal.Round(r.DiscountPercent, 2) != r.DiscountPercent);
+        if (invalid is not null)
+        {
+            FocusLine(invalid);
+            error = T("Ստուգիր մուտքագրված տվյալները։");
+            return Task.CompletedTask;
+        }
+        return Write("/api/purchase/orders", new { supplierId = supplier, lines = draft }, () => draft = [new()]);
+    }
     private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = receiveQty, openingUnitCostAmd = NeedsOpeningCost(line) ? openingCost : null,
         markingCodes = codes.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) }, () => active = null);
     private Task Write(string path, object values, Action onSaved) => Run(async client =>

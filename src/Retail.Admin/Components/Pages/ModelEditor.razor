@@ -55,12 +55,13 @@
                         </form>
                         @if (catalogRecords.Length > 0)
                         {
-                            <ul>
-                                @foreach (var record in catalogRecords)
-                                {
-                                    <li @key="record.Id">@record.Name</li>
-                                }
-                            </ul>
+                            <PagedList Items="@(catalogRecords)" Context="pageRows" @key="catalogModelKey">
+    <PagedList Items="@(editor.Fields)" Context="pageRows">
+    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th></tr></thead><tbody>
+    @foreach (var record in pageRows) { <tr @key="record.Id"><td>@record.Name</td></tr> }
+    </tbody></table></div>
+</PagedList>
+</PagedList>
                         }
                     }
                 }
