@@ -19,8 +19,8 @@ def verify(base):
                              unitPriceAmd=price, costPriceAmd=80)
         return call("POST", "/api/products", body, (201,))["id"]
 
-    def sell(body, status=201):
-        return call("POST", "/api/sales/cart", body, (status,))
+    def sell(body, status=201, role="Manager"):
+        return call("POST", "/api/sales/cart", body, (status,), role=role)
 
     plain = product("Weighted ordinary item", 151)
     marked = product("Marked item", 450)
@@ -102,14 +102,24 @@ def verify(base):
     refund(ordinary_sale, request_body(quantity=0.5), 201)
     refund(marked_sale, request_body(quantity=1, markingCodes=[second]), 201)
     assert order_status() == "Returned"
-    discounted = request_body(lines=[dict(plain_line, discountPercent=12.5)])
-    sell(request_body(lines=[dict(plain_line, discountPercent=100.01)]), 400)
+    manual_discount_line = dict(plain_line, discountPercent=12.5)
+    sell(request_body(lines=[dict(plain_line, discountPercent=12.5)]), 400)
+    sell(request_body(lines=[manual_discount_line], manualDiscountReason="Manager approval"), 403, role="Cashier")
+    discounted = request_body(
+        lines=[manual_discount_line], manualDiscountReason="Manager approved seasonal discount")
     net = sell(discounted)
     assert net["totalAmd"] == 198 and sell(discounted) == net
     sell(dict(discounted, lines=[dict(plain_line, discountPercent=10)]), 409)
     first_part = refund(net["lines"][0], request_body(quantity=1), 201)
     last_part = refund(net["lines"][0], request_body(quantity=0.5), 201)
     assert first_part["totalAmd"] + last_part["totalAmd"] == 198
+
+    promoted = product("Configured discount item", 100)
+    active_discount = call("POST", "/api/catalog/discounts", {"name": "Promo " + uuid.uuid4().hex, "percent": 10}, (201,))
+    call("PUT", f"/api/products/{promoted}/discount", {"id": active_discount["id"]}, (204,))
+    call("POST", "/api/receipts", request_body(productId=promoted, quantity=1), (201,))
+    automatic_sale = call("POST", "/api/sales", request_body(productId=promoted, quantity=1), (201,))
+    assert automatic_sale["totalAmd"] == 90
 
     reason_sale = sell(request_body(lines=[{"productId": plain, "quantity": 0.5}]))
     reason_return = request_body(quantity=0.5, reason="Customer returned unopened item")

@@ -48,6 +48,7 @@ internal sealed class PosApi : IDisposable
     public Task<SaleReceipt> Sell(Checkout pending) => Read<SaleReceipt>(HttpMethod.Post, "/api/sales/cart", new
     {
         pending.RequestId,
+        manualDiscountReason = pending.ManualDiscountReason,
         lines = pending.Items.Select(line => new { productId = line.Product.Id, line.Quantity, line.DiscountPercent, markingCodes = line.Codes })
     });
 

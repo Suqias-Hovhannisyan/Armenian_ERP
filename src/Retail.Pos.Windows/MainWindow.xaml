@@ -58,6 +58,8 @@
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" x:Name="DiscountControls">
                         <Label Content="Զեղչ, %" Target="{Binding ElementName=DiscountInput}"/>
                         <TextBox x:Name="DiscountInput" Width="58" Text="0"/>
+                        <Label Content="Զեղչի պատճառ" Target="{Binding ElementName=DiscountReasonInput}"/>
+                        <TextBox x:Name="DiscountReasonInput" Width="190" MaxLength="500"/>
                         <Button Content="Կիրառել տողին" Click="OnDiscount"/>
                     </StackPanel>
                     <TextBlock x:Name="CartTotal" TextAlignment="Right" Margin="0,0,14,0" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>

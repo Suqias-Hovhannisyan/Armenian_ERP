@@ -17,6 +17,7 @@ public partial class Pos
     private Profile? profile;
     private Receipt? receipt;
     private string? error, notice;
+    private string manualDiscountReason = "";
     private Guid? pendingId;
     private bool busy;
     private bool Locked => busy || pendingId.HasValue;
@@ -149,6 +150,7 @@ public partial class Pos
         var body = new
         {
             requestId = pendingId.Value,
+            manualDiscountReason,
             lines = cart.Select(line => new { productId = line.Product.Id, line.Quantity, line.DiscountPercent, markingCodes = line.Codes })
         };
         using var response = await client.PostAsJsonAsync("/api/sales/cart", body);
@@ -165,6 +167,7 @@ public partial class Pos
             throw new JsonException();
         receipt = result;
         cart.Clear();
+        manualDiscountReason = "";
         pendingId = null;
         notice = T("Վաճառքը գրանցվել է։ Ընդամենը՝ {0} ֏։", result.TotalAmd);
         focusScanner = true;
