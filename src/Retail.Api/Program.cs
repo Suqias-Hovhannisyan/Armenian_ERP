@@ -119,6 +119,7 @@ app.MapCatalogView(connectionString);
 app.MapListViews(connectionString);
 app.MapSalesHistory(connectionString);
 app.MapModelEditor();
+app.MapFieldTypes(connectionString);
 CatalogModels.MapEndpoints(app, connectionString);
 ProductIdentifiers.MapEndpoints(app, connectionString);
 ProductClassifications.MapEndpoints(app, connectionString);

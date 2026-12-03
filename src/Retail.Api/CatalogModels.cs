@@ -4,8 +4,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Retail.Api;
 
-internal sealed record CatalogModel(string Key, string Label);
-internal sealed record CatalogRecord(Guid Id, string Name);
+internal sealed record ModelMenuSettings([property: System.Text.Json.Serialization.JsonRequired] bool ShowInMenu);
 internal sealed record NewCatalogModel(string? Key, string? Label);
 internal sealed record NewCatalogRecord(string? Name);
 
@@ -24,6 +23,11 @@ internal sealed class CatalogModels(string connectionString)
         });
 
         models.MapGet("/", (CancellationToken token) => catalog.ListModelsAsync(token));
+        models.MapPut("/{key}/menu", async (string key, ModelMenuSettings input, CancellationToken token) =>
+        {
+            await catalog.SetMenuAsync(key, input.ShowInMenu, token);
+            return Results.NoContent();
+        });
         models.MapPost("/", async (NewCatalogModel request, CancellationToken token) =>
             Results.Json(await catalog.CreateModelAsync(request, token), statusCode: 201));
         models.MapGet("/{key}/records", (string key, CancellationToken token) => catalog.ListRecordsAsync(key, token));
@@ -31,21 +35,33 @@ internal sealed class CatalogModels(string connectionString)
             Results.Json(await catalog.CreateRecordAsync(key, request, token), statusCode: 201));
     }
 
-    private async Task<List<CatalogModel>> ListModelsAsync(CancellationToken token)
+    private async Task<List<ConfigurableModel>> ListModelsAsync(CancellationToken token)
     {
         using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        using var command = new SqlCommand("SELECT ModelKey, Label FROM dbo.CustomModels ORDER BY Label, ModelKey;", connection);
+        using var command = new SqlCommand("SELECT ModelKey, Label, ShowInMenu FROM dbo.CustomModels ORDER BY Label, ModelKey;", connection);
         using var reader = await command.ExecuteReaderAsync(token);
-        var models = new List<CatalogModel>();
+        var models = new List<ConfigurableModel>();
         while (await reader.ReadAsync(token))
-            models.Add(new(reader.GetString(0), reader.GetString(1)));
+            models.Add(new(reader.GetString(0), reader.GetString(1), reader.GetBoolean(2)));
         return models;
     }
 
-    private async Task<CatalogModel> CreateModelAsync(NewCatalogModel request, CancellationToken token)
+    private async Task SetMenuAsync(string key, bool show, CancellationToken token)
     {
-        var model = new CatalogModel(ValidateKey(request.Key), ValidateName(request.Label));
+        key = ValidateKey(key);
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(token);
+        using var command = new SqlCommand("UPDATE dbo.CustomModels SET ShowInMenu=@show WHERE ModelKey=@key;", connection);
+        command.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = key;
+        command.Parameters.Add("@show", SqlDbType.Bit).Value = show;
+        if (await command.ExecuteNonQueryAsync(token) == 0)
+            throw RetailException.Missing("Model was not found.");
+    }
+
+    private async Task<ConfigurableModel> CreateModelAsync(NewCatalogModel request, CancellationToken token)
+    {
+        var model = new ConfigurableModel(ValidateKey(request.Key), ValidateName(request.Label));
         using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
         using var command = new SqlCommand("INSERT INTO dbo.CustomModels(ModelKey, Label) VALUES (@key, @label);", connection);
@@ -55,7 +71,7 @@ internal sealed class CatalogModels(string connectionString)
         return model;
     }
 
-    private async Task<List<CatalogRecord>> ListRecordsAsync(string key, CancellationToken token)
+    private async Task<List<ModelRecord>> ListRecordsAsync(string key, CancellationToken token)
     {
         key = ValidateKey(key);
         using var connection = new SqlConnection(connectionString);
@@ -70,16 +86,16 @@ internal sealed class CatalogModels(string connectionString)
             throw RetailException.Missing("Model was not found.");
 
         await reader.NextResultAsync(token);
-        var records = new List<CatalogRecord>();
+        var records = new List<ModelRecord>();
         while (await reader.ReadAsync(token))
             records.Add(new(reader.GetGuid(0), reader.GetString(1)));
         return records;
     }
 
-    private async Task<CatalogRecord> CreateRecordAsync(string key, NewCatalogRecord request, CancellationToken token)
+    private async Task<ModelRecord> CreateRecordAsync(string key, NewCatalogRecord request, CancellationToken token)
     {
         key = ValidateKey(key);
-        var record = new CatalogRecord(Guid.NewGuid(), ValidateName(request.Name));
+        var record = new ModelRecord(Guid.NewGuid(), ValidateName(request.Name));
         using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
         using var command = new SqlCommand("""

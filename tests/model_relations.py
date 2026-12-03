@@ -49,6 +49,12 @@ def main():
         assert result["key"] == model_key and result["label"] == label
     assert key in {model["key"] for model in request("GET", models)}
     request("POST", models, body={"key": key, "label": "Duplicate"}, expected=409)
+    menu = f"{models}/{key}/menu"
+    request("PUT", menu, "Manager", {"showInMenu": True}, 403)
+    request("PUT", menu, body={"showInMenu": True}, expected=204)
+    model_flags = {model["key"]: model["showInMenu"] for model in request("GET", models)}
+    assert model_flags[key] and not model_flags[other]
+    request("PUT", menu, body={"showInMenu": False}, expected=204)
     for role, denied in ((None, 401), ("Manager", 403), ("Cashier", 403)):
         request("GET", records, role, expected=denied)
         request("POST", records, role, {"name": "Denied"}, denied)
@@ -61,6 +67,23 @@ def main():
     }, expected=201)
     values = f"/api/products/{product['id']}/custom-fields"
     write_value = values + "/" + field_key
+    type_path = "/api/model-editor/field-types"
+    type_key = f"weight_{suffix}"
+    type_input = {"key": type_key, "label": "Weight", "baseType": "decimal"}
+    request("POST", type_path, "Manager", type_input, 403)
+    assert request("POST", type_path, body=type_input, expected=201) == type_input
+    assert type_input in request("GET", type_path, "Manager")
+    custom_field_key = f"field_{suffix}"
+    custom_field = request("POST", fields, body={
+        "key": custom_field_key, "label": "Weight", "type": type_key,
+    }, expected=201)
+    assert custom_field["type"] == "decimal" and custom_field["fieldTypeKey"] == type_key
+    request("PUT", f"{fields}/{custom_field_key}/placement", body={"position": 18}, expected=204)
+    request("PUT", f"{values}/{custom_field_key}", body={"value": "invalid"}, expected=400)
+    request("PUT", f"{values}/{custom_field_key}", body={"value": 2.5}, expected=204)
+    assert request("GET", values)[custom_field_key] == 2.5
+    request("PUT", f"{values}/{custom_field_key}", body={"value": None}, expected=204)
+    request("PUT", f"{fields}/{custom_field_key}/placement", body={"position": None}, expected=204)
 
     reference = {
         "key": field_key, "label": "Brand", "type": "reference", "targetModelKey": key,

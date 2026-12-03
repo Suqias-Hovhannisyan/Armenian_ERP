@@ -1,3 +1,4 @@
+@using Retail.Contracts
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject EditorSessions Sessions
 @inject NavigationManager Navigation
@@ -45,6 +46,11 @@
                     </select>
                     @if (catalogModelKey.Length > 0)
                     {
+                        var activeModel = catalogModels.Single(model => model.Key == catalogModelKey);
+                        <button type="button" class="secondary" @onclick="ToggleModelMenuAsync" disabled="@busy">
+                            @(activeModel.ShowInMenu ? T("Հեռացնել մենյուից") : T("Ավելացնել մենյուում"))
+                        </button>
+                        <a href="@($"/models/{activeModel.Key}")">@T("Բացել մոդելի էջը")</a>
                         <a href="#field-key" @onclick="PrepareReferenceField">@T("Այս ցանկից ստեղծել ապրանքի դաշտ")</a>
                         <form class="inline-form" @onsubmit="CreateRecordAsync" @onsubmit:preventDefault>
                             <div>
@@ -93,16 +99,13 @@
                     <div>
                         <label for="field-type">@T("Տեսակ")</label>
                         <select id="field-type" @bind="fieldType" disabled="@busy">
-                            <option value="text">@T("Տեքստ")</option>
-                            <option value="integer">@T("Ամբողջ թիվ")</option>
-                            <option value="boolean">@T("Այո կամ ոչ")</option>
-                            @if (editor.CanGrant && catalogModels.Length > 0)
+                            @foreach (var type in fieldTypes.Where(type => type.BaseType != "reference" || (editor.CanGrant && catalogModels.Length > 0)))
                             {
-                                <option value="reference">@T("Կապ մոդելի հետ")</option>
+                                <option value="@type.Key">@T(type.Label)</option>
                             }
                         </select>
                     </div>
-                    @if (fieldType == "reference")
+                    @if (SelectedBaseType == "reference")
                     {
                         <div>
                             <label for="field-target-model">@T("Կապակցված մոդել")</label>
@@ -144,7 +147,7 @@
                             {
                                 <tr @key="field.Key">
                                     <th scope="row">@field.Label<small class="field-key">@field.Key</small></th>
-                                    <td>@TypeLabel(field.Type)</td>
+                                    <td>@TypeLabel(field.FieldTypeKey ?? field.Type)</td>
                                     <td>
                                         @if (editor.CanEdit)
                                         {
@@ -189,6 +192,7 @@
 
 
 @code {
+    [Parameter] public string? SelectedModel { get; set; }
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
 
     private EditorState? editor;
@@ -196,6 +200,8 @@
     private string fieldKey = "";
     private string fieldLabel = "";
     private string fieldType = "text";
+    private FieldTypeDefinition[] fieldTypes = [.. ModelFieldTypes.BuiltIn];
+    private string SelectedBaseType => fieldTypes.SingleOrDefault(type => type.Key == fieldType)?.BaseType ?? fieldType;
     private bool busy;
     private string? error;
     private string? message;
@@ -207,8 +213,10 @@
             ?? throw new System.Text.Json.JsonException("Editor state was empty.");
         if (state.CanGrant)
         {
+            catalogModelKey = SelectedModel ?? "";
             await ReloadCatalogAsync(client);
         }
+        fieldTypes = await client.GetFromJsonAsync<FieldTypeDefinition[]>("/api/model-editor/field-types") ?? [];
         ApplyEditorState(state);
     });
 
@@ -219,6 +227,7 @@
         {
             await ReloadCatalogAsync(client);
         }
+        fieldTypes = await client.GetFromJsonAsync<FieldTypeDefinition[]>("/api/model-editor/field-types") ?? [];
         await ReloadEditorAsync();
     });
 
@@ -254,7 +263,7 @@
         using var client = await Sessions.CreateClientAsync(SessionId);
         using var response = await client.PostAsJsonAsync("/api/model-editor/products/fields",
             new { key = fieldKey.Trim(), label = fieldLabel.Trim(), type = fieldType,
-                targetModelKey = fieldType == "reference" ? targetModelKey : null });
+                targetModelKey = SelectedBaseType == "reference" ? targetModelKey : null });
         response.EnsureSuccessStatusCode();
 
         fieldKey = "";
@@ -334,15 +343,8 @@
         }
     }
 
-    private static string TypeLabel(string type) => type switch
-    {
-        "text" => T("Տեքստ"),
-        "integer" => T("Ամբողջ թիվ"),
-        "boolean" => T("Այո կամ ոչ"),
-        "reference" => T("Կապ մոդելի հետ"),
-        _ => type
-    };
+    private string TypeLabel(string type) => T(fieldTypes.FirstOrDefault(item => item.Key == type)?.Label ?? type);
 
-    private sealed record Field(string Key, string Label, string Type, int? Position, bool Placed, bool ManagerCanUse);
+    private sealed record Field(string Key, string Label, string Type, int? Position, bool Placed, bool ManagerCanUse, string? FieldTypeKey);
     private sealed record EditorState(bool CanEdit, bool CanGrant, bool ManagerCanEdit, Field[] Fields);
 }

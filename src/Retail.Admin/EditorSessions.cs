@@ -104,7 +104,10 @@ internal sealed class EditorSessions(IMemoryCache cache, IHttpClientFactory clie
 
     internal static string Destination(string? path)
     {
-        if (path is "/" or "/products" or "/products/new" or "/warehouse" or "/warehouse/categories" or "/warehouse/units" or "/returns" or "/pos" or "/sales" or "/sales/discounts" or "/purchase/orders" or "/purchase/suppliers" or "/settings/purchase" or "/settings/catalog" or "/accounts" or "/model-editor") return path;
+        if (path is "/" or "/products" or "/products/new" or "/warehouse" or "/warehouse/categories" or "/warehouse/units" or "/returns" or "/pos" or "/sales" or "/sales/discounts" or "/purchase/orders" or "/purchase/suppliers" or "/settings/purchase" or "/settings/catalog" or "/settings/field-types" or "/accounts" or "/model-editor") return path;
+        const string modelPrefix = "/models/";
+        if (path?.StartsWith(modelPrefix, StringComparison.Ordinal) == true &&
+            Retail.Contracts.ModelFieldTypes.ValidKey(path[modelPrefix.Length..])) return path;
         var prefix = path?.StartsWith("/products/new?productId=", StringComparison.Ordinal) == true
             ? "/products/new?productId=" : "/model-editor?productId=";
         return path?.StartsWith(prefix, StringComparison.Ordinal) == true &&

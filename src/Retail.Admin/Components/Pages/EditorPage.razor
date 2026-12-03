@@ -14,6 +14,9 @@
 @page "/settings/catalog"
 @page "/accounts"
 @page "/model-editor"
+@page "/models/{ModelKey}"
+@page "/settings/field-types"
+@using Retail.Contracts
 @page "/login"
 @page "/register"
 @page "/admin"
@@ -25,7 +28,7 @@
 <PageTitle>@Title</PageTitle>
 <a class="skip-link" href="@(Navigation.Uri.Split('#')[0] + "#main-content")">@T("Անցնել հիմնական բովանդակությանը")</a>
 <div class="retail-layout">
-<RetailSidebar CurrentPage="@Page" Role="@account?.Role" />
+<RetailSidebar CurrentPage="@Page" Role="@account?.Role" Models="@navigationModels" ActiveModel="@ModelKey" />
 <div class="retail-workspace">
 <RetailHeader Title="@Title" Role="@account?.Role" />
 @if (sessionId is not null)
@@ -171,13 +174,28 @@ else if (Page == "catalogSettings")
     }
     else { <main id="main-content"><p>@T("Անհրաժեշտ է ադմինիստրատորի դեր։")</p></main> }
 }
+else if (Page is "customModel" or "fieldTypes")
+{
+    if (account.Role == "Admin")
+    {
+        @if (Page == "fieldTypes")
+        {
+            <FieldTypeSettings SessionId="@(sessionId!)" />
+        }
+        else
+        {
+            <CustomModelPage @key="ModelKey" SessionId="@(sessionId!)" ModelKey="@(ModelKey!)" />
+        }
+    }
+    else { <main id="main-content"><p>@T("Անհրաժեշտ է ադմինիստրատորի դեր։")</p></main> }
+}
 else if (Page == "sales")
 {
     <SalesHistory SessionId="@(sessionId!)" Page="@AccountPageQuery" ReturnOrder="@ReturnOrder" ReturnLine="@ReturnLine" />
 }
 else if (Page == "editor" && ProductId is null)
 {
-    <main id="main-content" tabindex="-1" class="wrap editor"><ModelEditor SessionId="@(sessionId!)" /></main>
+    <main id="main-content" tabindex="-1" class="wrap editor"><ModelEditor SessionId="@(sessionId!)" SelectedModel="@SelectedModel" /></main>
 }
 else if (Page == "pos")
 {
@@ -200,12 +218,15 @@ else
     [SupplyParameterFromQuery] public bool? Registered { get; set; }
     [SupplyParameterFromQuery] public bool? Saved { get; set; }
 
-    private string Page => Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
+    [SupplyParameterFromQuery] public string? SelectedModel { get; set; }
+    [Parameter] public string? ModelKey { get; set; }
+    private ConfigurableModel[] navigationModels = [];
+    private string Page => ModelKey is not null ? "customModel" : Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
         "/sales/discounts" => "discounts", "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
         "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/settings/purchase" => "settings", "/settings/catalog" => "catalogSettings",
-        "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", "/admin" => "admin", _ => "products"
+        "/settings/field-types" => "fieldTypes", "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", "/admin" => "admin", _ => "products"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + ((Page is "editor" or "new") && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
@@ -213,6 +234,7 @@ else
         "catalogSettings" => T("Ցուցակների կարգավորումներ"), "discounts" => T("Զեղչեր"), "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
         "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),
+        "fieldTypes" => T("Դաշտերի տեսակներ"), "customModel" => navigationModels.FirstOrDefault(model => model.Key == ModelKey)?.Label ?? T("Մոդել"),
         "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),
         "register" => T("Գրանցում"), "login" => T("Մուտք"), _ => T("Ապրանքներ")
     };
@@ -235,6 +257,8 @@ else
         {
             using var api = await Sessions.CreateClientAsync(sessionId);
             account = await api.GetFromJsonAsync<RetailAccount>("/api/auth/me") ?? throw new System.Text.Json.JsonException();
+            if (account.Role == "Admin")
+                navigationModels = await api.GetFromJsonAsync<ConfigurableModel[]>("/api/model-editor/models/") ?? [];
             if (Page == "accounts" && account.Role == "Admin")
                 accounts = await api.GetFromJsonAsync<AccountList.AccountRow[]>("/api/auth/accounts") ?? [];
         }
