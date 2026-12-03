@@ -467,7 +467,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         SqlConnection connection, SqlTransaction transaction, Guid requestId, CancellationToken token)
     {
         await using var command = new SqlCommand(
-            "SELECT Fingerprint, ResponseJson FROM dbo.WriteRequests WHERE RequestId = @requestId;",
+            "SELECT Fingerprint, ResponseJson FROM dbo.WriteRequests WITH (UPDLOCK, HOLDLOCK) WHERE RequestId = @requestId;",
             connection, transaction);
         AddId(command, "@requestId", requestId);
         await using var reader = await command.ExecuteReaderAsync(token);
