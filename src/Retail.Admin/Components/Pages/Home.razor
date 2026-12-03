@@ -15,17 +15,20 @@
 
     @if (Section == "catalogSettings")
     {
-        <section class="card"><table>
+        <section class="card"><PagedList Items="@(viewFields)" Context="pageRows">
+            <table>
             <thead><tr><th>@T("Դաշտ")</th><th>@T("Խմբավորել ըստ")</th><th>@T("Դասավորել ըստ")</th></tr></thead>
             <tbody>
-                @foreach (var f in viewFields)
+                @foreach (var f in pageRows)
                 {
                     <tr><th scope="row">@FieldLabel(f.Key)</th>
                         <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="f.CanGroup" aria-label="@(T("Խմբավորել ըստ") + " " + FieldLabel(f.Key))" /></td>
                         <td class="catalog-pick"><input type="checkbox" disabled="@busy" @bind="f.CanSort" aria-label="@(T("Դասավորել ըստ") + " " + FieldLabel(f.Key))" /></td></tr>
                 }
             </tbody>
-        </table><button disabled="@(busy || viewFields.Length == 0)" @onclick="SaveViewFieldsAsync">@T("Պահպանել")</button></section>
+        </table>
+        </PagedList>
+        <button disabled="@(busy || viewFields.Length == 0)" @onclick="SaveViewFieldsAsync">@T("Պահպանել")</button></section>
     }
     @if (Section is "products" or "warehouse")
     {
@@ -65,7 +68,10 @@
                 var matches = query.Length == 0 ? products : products.Where(p =>
                     p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     p.Sku.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-                var groups = GroupProducts(matches).ToArray();
+                var catalogRows = GroupProducts(matches).SelectMany(group =>
+                    (groupKey.Length == 0 ? Enumerable.Empty<CatalogRow>() : [new CatalogRow(group.Key, group.Count(), null)])
+                    .Concat(groupKey.Length == 0 || expandedGroups.Contains(group.Key)
+                        ? group.Select(p => new CatalogRow(group.Key, 0, p)) : [])).ToArray();
                 <label for="catalog-search">@T("Որոնել ըստ անվանման կամ կոդի")</label>
                 <input id="catalog-search" type="search" @bind="searchText" @bind:event="oninput" />
                 @if (Section == "products")
@@ -107,11 +113,12 @@
                         <button class="secondary" disabled="@busy" @onclick="ClearSelection">@T("Մաքրել ընտրությունը")</button>
                     </div>
                 }
-                <div class="table-scroll"><table>
+                <PagedList Items="@(catalogRows)" Context="pageRows" @key="(query, groupKey, sortKey, descending)">
+                    <div class="table-scroll"><table>
                     <thead><tr>
                         @if (Section == "products")
                         {
-                            var visibleRows = groupKey.Length == 0 ? matches : groups.Where(g => expandedGroups.Contains(g.Key)).SelectMany(g => g).ToArray();
+                            var visibleRows = pageRows.Where(r => r.Item is not null).Select(r => r.Item!).ToArray();
                             var visibleSelected = visibleRows.Count(p => selectedIds.Contains(p.Id));
                             <th scope="col" class="catalog-pick">
                                 <input type="checkbox" class="@(visibleSelected > 0 && visibleSelected < visibleRows.Length ? "part-selected" : null)"
@@ -130,20 +137,18 @@
                     {
                         <tr><td colspan="@(Section == "warehouse" ? 5 : CanManageStock ? 10 : 9)" role="status">@T("Համապատասխան ապրանք չի գտնվել։")</td></tr>
                     }
-                    @foreach (var group in groups)
+                    @foreach (var row in pageRows)
                     {
-                        @if (groupKey.Length > 0)
+                        @if (row.Item is not Product product)
                         {
-                            var expanded = expandedGroups.Contains(group.Key);
+                            var expanded = expandedGroups.Contains(row.Key);
                             <tr><th scope="rowgroup" colspan="@(CanManageStock ? 10 : 9)">
-                                <button type="button" class="secondary" aria-expanded="@(expanded ? "true" : "false")" @onclick="() => ToggleGroup(group.Key)">
-                                    <span aria-hidden="true">@(expanded ? "▾" : "▸")</span> @FieldLabel(groupKey) · @(group.Key is bool b ? (b ? T("Այո") : T("Ոչ")) : group.Key?.ToString() ?? "—") (@group.Count())
+                                <button type="button" class="secondary" aria-expanded="@(expanded ? "true" : "false")" @onclick="() => ToggleGroup(row.Key)">
+                                    <span aria-hidden="true">@(expanded ? "▾" : "▸")</span> @FieldLabel(groupKey) · @(row.Key is bool b ? (b ? T("Այո") : T("Ոչ")) : row.Key?.ToString() ?? "—") (@row.Count)
                                 </button>
                             </th></tr>
-                            if (!expanded) { continue; }
+                            continue;
                         }
-                    @foreach (var product in group)
-                    {
                         <tr @key="product.Id" class="@(selectedIds.Contains(product.Id) ? "catalog-selected" : null)">
                             @if (Section == "products")
                             {
@@ -172,9 +177,9 @@
                             }
                         </tr>
                     }
-                    }
                     </tbody>
                 </table></div>
+                </PagedList>
             }
         </section>
     }
@@ -243,15 +248,20 @@
                         <button type="button" disabled="@busy" @onclick="() => EditDiscount(null)">@T("Չեղարկել")</button>
                     }
                 </form>
-                @foreach (var d in discounts)
+                <PagedList Items="@(discounts)" Context="pageRows">
+                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Զեղչ")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+                    @foreach (var d in pageRows)
                 {
-                    <div @key="d.Id">
-                        <span>@d.Label</span>
+                    <tr @key="d.Id"><td>
+                        <span>@d.Label</span></td><td>
                         <button disabled="@busy" @onclick="() => EditDiscount(d)">@T("Խմբագրել")</button>
                         <button disabled="@busy" @onclick="() => DeleteItemAsync(DiscountsPath, d.Id, d.Name)">@T("Ջնջել")</button>
-                    </div>
+                    </td></tr>
                 }
-            </section>
+
+                    </tbody></table></div>
+                </PagedList>
+                </section>
         }
     }
     @if (Section is "categories" or "units")
@@ -272,14 +282,18 @@
                         <input id="category-name" @bind="categoryName" maxlength="100" required />
                         <button disabled="@busy">@T("Ավելացնել կատեգորիա")</button>
                     </form>
-                <ul>
-                    @foreach (var category in options.Categories)
+                <PagedList Items="@(options.Categories)" Context="pageRows">
+                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+
+                    @foreach (var category in pageRows)
                     {
-                        <li @key="category.Id">@category.Name
-                            <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(CategoryPath, category.Id, category.Name)">@T("Ջնջել")</button>
-                        </li>
+                        <tr @key="category.Id"><td>@category.Name
+                            </td><td><button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(CategoryPath, category.Id, category.Name)">@T("Ջնջել")</button>
+                        </td></tr>
                     }
-                </ul>
+
+                    </tbody></table></div>
+                </PagedList>
             </section>
         }
         else
@@ -292,17 +306,21 @@
                         <input id="unit-code" @bind="unitCode" maxlength="16" pattern="[a-zA-Z0-9_\-]{1,16}" required />
                         <button disabled="@busy">@T("Ավելացնել չափման միավոր")</button>
                     </form>
-                <ul>
-                    @foreach (var unit in options.Units)
+                <PagedList Items="@(options.Units)" Context="pageRows">
+                    <div class="table-scroll"><table><thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Գործողություն")</th></tr></thead><tbody>
+
+                    @foreach (var unit in pageRows)
                     {
-                        <li @key="unit.Id">@UnitLabel(unit.Code, unit.Name) (@unit.Code)
-                            @if (unit.Code != "UNIT")
+                        <tr @key="unit.Id"><td>@UnitLabel(unit.Code, unit.Name) (@unit.Code)
+                            </td><td>@if (unit.Code != "UNIT")
                             {
                                 <button type="button" class="secondary" disabled="@busy" @onclick="() => DeleteItemAsync(UnitPath, unit.Id, unit.Name)">@T("Ջնջել")</button>
                             }
-                        </li>
+                        </td></tr>
                     }
-                </ul>
+
+                    </tbody></table></div>
+                </PagedList>
             </section>
         }
     }
@@ -359,6 +377,7 @@
 </main>
 
 @code {
+    private sealed record CatalogRow(IComparable? Key, int Count, Product? Item);
     private readonly HashSet<IComparable?> expandedGroups = [];
     private void ToggleGroup(IComparable? key)
     {

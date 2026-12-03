@@ -121,3 +121,13 @@ textarea.marking-scans { width: 100%; padding: .5rem; border: 1px solid #9dacc0;
 .catalog-pick input { width: 1.15rem; height: 1.15rem; min-height: 0; vertical-align: middle; accent-color: #155468; cursor: pointer; }
 .catalog-pick input.part-selected { appearance: none; border-color: #155468; background: linear-gradient(white, white) center / 60% 2px no-repeat #155468; }
 .catalog-selected td { background: #eff8f8; }
+
+.list-pager, .scan-order > div { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.list-pager { justify-content: flex-end; margin-block: .75rem; font-variant-numeric: tabular-nums; }
+.scan-order input { flex: 1; min-width: 12rem; }
+.scan-order button { margin: 0; }
+.card .table-scroll { margin-block: .75rem; }
+.table-scroll tbody tr:nth-child(even):not(.catalog-selected) { background-color: #f7fafb; }
+.table-scroll td { vertical-align: middle; }
+.table-scroll td input[type=number] { min-width: 6rem; }
+.table-scroll td select { min-width: 8rem; }

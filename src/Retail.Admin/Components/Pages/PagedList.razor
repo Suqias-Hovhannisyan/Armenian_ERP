@@ -1,0 +1,36 @@
+@typeparam TItem
+
+@ChildContent(rows)
+@if (pages > 1)
+{
+    <nav class="list-pager" aria-label="@T("Էջեր")">
+        <button type="button" class="secondary" disabled="@(page == 1)" @onclick="() => Go(page - 1)">@T("Նախորդ էջ")</button>
+        <span aria-live="polite">@(page) / @pages</span>
+        <button type="button" class="secondary" disabled="@(page == pages)" @onclick="() => Go(page + 1)">@T("Հաջորդ էջ")</button>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment<TItem[]> ChildContent { get; set; } = default!;
+    [Parameter] public int? FocusIndex { get; set; }
+    [Parameter] public int FocusVersion { get; set; }
+    private const int Size = 20;
+    private int page = 1, pages = 1, lastFocusVersion;
+    private TItem[] all = [], rows = [];
+
+    protected override void OnParametersSet()
+    {
+        all = Items.ToArray();
+        pages = Math.Max(1, (all.Length + Size - 1) / Size);
+        if (FocusIndex is int index && FocusVersion != lastFocusVersion) page = index / Size + 1;
+        lastFocusVersion = FocusVersion;
+        Go(page);
+    }
+
+    private void Go(int number)
+    {
+        page = Math.Clamp(number, 1, pages);
+        rows = all.Skip((page - 1) * Size).Take(Size).ToArray();
+    }
+}
