@@ -27,6 +27,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build ArmeniaRetailERP.slnx --configuration Release
+      - name: Run .NET API integration tests
+        run: dotnet test tests/Retail.Api.Tests/Retail.Api.Tests.csproj --configuration Release --no-build
       - name: Create test database
         env:
           SQL_CONTAINER: ${{ job.services.sql.id }}
