@@ -103,7 +103,21 @@ def main():
     discount_records = f"{models}/{discount_model}/records"
     field_input = {"key": "percent", "label": "Percentage", "typeKey": "decimal", "position": 10}
     request("POST", discount_fields, "Manager", field_input, 403)
+    list_views = "/api/list-views"
+    discount_view = f"custom-{discount_model}"
+    before = request("GET", f"{list_views}/{discount_view}")
+    assert [field["key"] for field in before] == ["Name"]
     request("POST", discount_fields, body=field_input, expected=201)
+    refreshed = request("GET", f"{list_views}/models")
+    definition = next(model for model in refreshed if model["key"] == discount_view)
+    assert definition["fields"] == [{"key": "Name", "label": "Անվանում"},
+                                    {"key": "Values.percent", "label": "Percentage"}]
+    rules = request("GET", f"{list_views}/{discount_view}")
+    rules[1]["canSort"] = True
+    rules[1]["canGroup"] = True
+    request("PUT", f"{list_views}/{discount_view}", body=rules, expected=204)
+    assert request("GET", f"{list_views}/{discount_view}") == rules
+    request("GET", f"{list_views}/models", "Manager", expected=403)
     request("POST", f"{models}/{other}/fields", body=field_input, expected=201)
     assert request("GET", f"{models}/{key}/fields") == []
     request("POST", discount_records, body={"name": "Wrong value", "values": {"percent": "wrong"}}, expected=400)
@@ -114,6 +128,7 @@ def main():
     update = f"{discount_records}/{discount['id']}"
     request("PUT", update, body={"name": "Seasonal", "values": {"percent": 15}})
     request("PUT", discount_fields + "/percent/placement", body={"position": None}, expected=204)
+    assert request("GET", f"{list_views}/{discount_view}") == before
     request("PUT", update, body={"name": "Seasonal", "values": {"percent": 20}}, expected=400)
     request("PUT", update, body={"name": "Seasonal sale"})
     assert request("GET", entries)[0]["values"] == {"percent": 15}

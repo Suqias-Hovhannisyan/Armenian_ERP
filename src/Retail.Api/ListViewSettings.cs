@@ -9,6 +9,18 @@ internal static class ListViewSettings
     internal static void MapListViews(this WebApplication app, string connectionString)
     {
         var group = app.MapGroup("/api/list-views");
+        group.MapGet("/models", async (CancellationToken token) =>
+        {
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            return await ReadCustomModelsAsync(connection, null, token);
+        }).WithMetadata(new AdminOnly());
+        group.MapGet("/{model}/definition", async (string model, HttpContext context, CancellationToken token) =>
+        {
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            return await FindAsync(connection, model, context, token);
+        });
         group.MapGet("/{model}", async (string model, HttpContext context, CancellationToken token) =>
         {
             await using var connection = new SqlConnection(connectionString);
@@ -58,10 +70,27 @@ internal static class ListViewSettings
             throw new RetailException(403, "An administrator is required to access custom models.");
 
         var key = model[ListViews.CustomPrefix.Length..];
-        using var command = new SqlCommand("SELECT ModelKey, Label FROM dbo.CustomModels WHERE ModelKey=@key;", connection);
-        command.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = key;
+        return (await ReadCustomModelsAsync(connection, key, token)).SingleOrDefault()
+            ?? throw RetailException.Missing("List view not found.");
+    }
+
+    private static async Task<ListViewDefinition[]> ReadCustomModelsAsync(SqlConnection connection, string? key, CancellationToken token)
+    {
+        using var command = new SqlCommand("""
+            SELECT m.ModelKey, m.Label, f.FieldKey, f.Label
+            FROM dbo.CustomModels m
+            LEFT JOIN dbo.CustomModelFields f ON f.ModelKey=m.ModelKey AND f.FormPosition IS NOT NULL
+            WHERE @key IS NULL OR m.ModelKey=@key
+            ORDER BY m.Label, m.ModelKey, f.FormPosition, f.FieldKey;
+            """, connection);
+        command.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = (object?)key ?? DBNull.Value;
         using var reader = await command.ExecuteReaderAsync(token);
-        if (!await reader.ReadAsync(token)) throw RetailException.Missing("List view not found.");
-        return ListViews.Custom(reader.GetString(0), reader.GetString(1));
+        var rows = new List<(string Key, string Label, ListViewField? Field)>();
+        while (await reader.ReadAsync(token))
+            rows.Add((reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null :
+                new ListViewField(ListViews.CustomValuePrefix + reader.GetString(2), reader.GetString(3))));
+        return rows.GroupBy(row => row.Key, StringComparer.Ordinal)
+            .Select(group => ListViews.Custom(group.Key, group.First().Label, group.Select(row => row.Field).OfType<ListViewField>()))
+            .ToArray();
     }
 }
