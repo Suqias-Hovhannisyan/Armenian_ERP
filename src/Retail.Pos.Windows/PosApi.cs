@@ -20,13 +20,14 @@ internal sealed class PosApi : IDisposable
             uri.UserInfo != "" || uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != "")
             throw new InvalidOperationException("RetailApi__BaseUrl հասցեն պետք է լինի HTTPS կամ տեղային HTTP հասցե։");
         http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-            { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(20) };
+            { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(8) };
         State = new LocalState(uri);
     }
 
     public bool Restore() => (tokens = State.Read<IdentityTokens>("session")) is not null;
     public void Logout()
     {
+        State.Delete("offline-catalog");
         State.Delete("session");
         tokens = null;
     }
@@ -39,6 +40,7 @@ internal sealed class PosApi : IDisposable
 
     public async Task Login(string email, string password)
     {
+        State.Delete("offline-catalog");
         using var result = await http.PostAsJsonAsync("/api/auth/login", new { email, password });
         await Ensure(result);
         await SaveTokens(result);
@@ -49,7 +51,7 @@ internal sealed class PosApi : IDisposable
     {
         pending.RequestId,
         manualDiscountReason = pending.ManualDiscountReason,
-        lines = pending.Items.Select(line => new { productId = line.Product.Id, line.Quantity, line.DiscountPercent, markingCodes = line.Codes })
+        lines = pending.Items.Select(line => new { productId = line.Product.Id, line.Quantity, discountPercent = pending.UseServerDiscount && line.DiscountPercent <= line.Product.DiscountPercent ? 0 : line.DiscountPercent, markingCodes = line.Codes })
     });
 
     private async Task<T> Read<T>(HttpMethod method, string path, object? body)
