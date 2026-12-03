@@ -143,12 +143,12 @@ else
     {
         if (item is CustomModelEntry entry && IsCustomValue(key))
         {
-            var value = entry.Values.GetValueOrDefault(key[ListViews.CustomValuePrefix.Length..]);
-            return value.ValueKind switch
+            var fieldValue = entry.Values.GetValueOrDefault(key[ListViews.CustomValuePrefix.Length..]);
+            return fieldValue.ValueKind switch
             {
-                System.Text.Json.JsonValueKind.String => value.GetString(),
-                System.Text.Json.JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
-                System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => value.GetBoolean(),
+                System.Text.Json.JsonValueKind.String => fieldValue.GetString(),
+                System.Text.Json.JsonValueKind.Number when fieldValue.TryGetDecimal(out var number) => number,
+                System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => fieldValue.GetBoolean(),
                 _ => null
             };
         }
