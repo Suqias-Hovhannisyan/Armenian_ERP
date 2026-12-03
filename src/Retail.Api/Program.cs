@@ -26,8 +26,8 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthentication();
-app.UseAuthorization();
 app.Use(RetailAccounts.AuthorizeOperationalRequest);
+app.UseAuthorization();
 app.MapRetailAccounts();
 
 app.MapGet("/api/products", async (RetailStore store, CancellationToken cancellationToken) =>
