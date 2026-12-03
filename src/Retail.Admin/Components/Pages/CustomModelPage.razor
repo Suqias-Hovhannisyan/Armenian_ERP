@@ -1,5 +1,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @using Retail.Contracts
+@using Microsoft.JSInterop
+@inject IJSRuntime Js
 @using System.Globalization
 @using System.Text.Json
 @inject EditorSessions Sessions
@@ -76,7 +78,10 @@
                         {
                             <tr @key="row.Id"><td>@row.Name</td>
                                 @foreach (var field in fields) { <td>@Display(row, field)</td> }
-                                <td><button type="button" class="secondary" @onclick="() => Edit(row)" disabled="@busy">@T("Խմբագրել")</button></td>
+                                <td>
+                                    <button type="button" class="secondary" @onclick="() => Edit(row)" disabled="@busy">@T("Խմբագրել")</button>
+                                    <button type="button" class="secondary" @onclick="() => DeleteAsync(row)" disabled="@busy">@T("Ջնջել")</button>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -161,6 +166,24 @@
             if (target == ModelKey) references[target] = rows.Select(row => new ModelRecord(row.Id, row.Name)).ToArray();
         }
         message = T("Պահպանվել է։");
+    });
+
+    private Task DeleteAsync(CustomModelEntry row) => RunAsync(async client =>
+    {
+        if (!await Js.InvokeAsync<bool>("confirm", T("Ջնջե՞լ «{0}»-ը։", row.Name))) return;
+        using var response = await client.DeleteAsync($"{ModelPath}/records/{row.Id:D}");
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            error = T("Ջնջել հնարավոր չէ․ գրառումն օգտագործվում է։");
+            return;
+        }
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound) response.EnsureSuccessStatusCode();
+
+        if (editingId == row.Id) CloseEditor();
+        rows = rows.Where(item => item.Id != row.Id).ToArray();
+        if (references.ContainsKey(ModelKey))
+            references[ModelKey] = rows.Select(item => new ModelRecord(item.Id, item.Name)).ToArray();
+        message = T("«{0}»-ը ջնջված է։", row.Name);
     });
 
     private static bool TryParseInput(string type, string input, out object? value)

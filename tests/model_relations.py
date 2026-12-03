@@ -119,6 +119,20 @@ def main():
     assert request("GET", entries)[0]["values"] == {"percent": 15}
     assert request("GET", f"{models}/{other}/entries")[0]["values"] == {}
 
+    brand_path = f"{records}/{brand['id']}"
+    request("DELETE", brand_path, "Manager", expected=403)
+    request("DELETE", f"{models}/{other}/records/{brand['id']}", expected=404)
+    request("POST", discount_fields, body={
+        "key": "supplier", "label": "Supplier", "typeKey": "reference", "targetModelKey": other, "position": 20,
+    }, expected=201)
+    supplier_path = f"{models}/{other}/records/{foreign['id']}"
+    request("PUT", update, body={"name": "Seasonal sale", "values": {"supplier": foreign["id"]}})
+    request("DELETE", supplier_path, expected=409)
+    request("PUT", update, body={"name": "Seasonal sale", "values": {"supplier": None}})
+    request("DELETE", supplier_path, expected=204)
+    request("DELETE", supplier_path, expected=404)
+    foreign = request("POST", f"{models}/{other}/records", body={"name": "Supplier B"}, expected=201)
+
     field = request("POST", fields, body=reference, expected=201)
     try:
         assert field["targetModelKey"] == key
@@ -134,6 +148,7 @@ def main():
         request("GET", records, "Manager", expected=403)
         request("PUT", write_value, "Manager", {"value": brand["id"]}, 204)
         assert request("GET", values, "Admin")[field_key] == brand["id"]
+        request("DELETE", brand_path, expected=409)
         for invalid in (foreign["id"], str(uuid.uuid4()), "wrong type"):
             request("PUT", write_value, "Manager", {"value": invalid}, 400)
             assert request("GET", values, "Manager")[field_key] == brand["id"]

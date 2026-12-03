@@ -29,6 +29,11 @@ internal sealed class CustomModelForms(string connectionString)
             var saved = await SaveAsync(key, null, request, token);
             return Results.Json(new ModelRecord(saved.Id, saved.Name), statusCode: 201);
         });
+        models.MapDelete("/{key}/records/{id:guid}", async (string key, Guid id, CancellationToken token) =>
+        {
+            await DeleteAsync(key, id, token);
+            return Results.NoContent();
+        });
         models.MapPut("/{key}/records/{id:guid}", (string key, Guid id, SaveCustomRecord request, CancellationToken token) =>
             SaveAsync(key, id, request, token));
     }
@@ -158,7 +163,7 @@ internal sealed class CustomModelForms(string connectionString)
                 {
                     if (value.ValueKind != JsonValueKind.String || !value.TryGetGuid(out var targetId))
                         throw RetailException.Invalid("Select a valid related record.");
-                    using var check = new SqlCommand("SELECT 1 FROM dbo.CustomModelRecords WHERE ModelKey=@model AND Id=@id;", connection, tx);
+                    using var check = new SqlCommand("SELECT 1 FROM dbo.CustomModelRecords WITH (HOLDLOCK) WHERE ModelKey=@model AND Id=@id;", connection, tx);
                     BindModel(check, field.TargetModelKey!);
                     check.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = targetId;
                     if (await check.ExecuteScalarAsync(token) is null)
@@ -185,6 +190,43 @@ internal sealed class CustomModelForms(string connectionString)
         }
         await tx.CommitAsync(token);
         return new CustomModelEntry(recordId, name, values);
+    }
+
+    private async Task DeleteAsync(string key, Guid id, CancellationToken token)
+    {
+        CatalogModels.ValidateKey(key);
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(token);
+        await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(token);
+
+        // Hold the target lock until deletion commits; reference saves hold a shared lock on the target.
+        using var command = new SqlCommand("""
+            SELECT 1 FROM dbo.CustomModelRecords WITH (XLOCK, HOLDLOCK) WHERE ModelKey=@model AND Id=@id;
+            """, connection, tx);
+        BindModel(command, key);
+        command.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = id;
+        if (await command.ExecuteScalarAsync(token) is null)
+            throw RetailException.Missing("Record was not found.");
+
+        command.CommandText = """
+            SELECT TOP (1) 1
+            FROM dbo.CustomModelRecords AS source
+            JOIN dbo.CustomModelFields AS field ON field.ModelKey=source.ModelKey AND field.TargetModelKey=@model
+            CROSS APPLY OPENJSON(source.FieldValues) AS value
+            WHERE (source.ModelKey<>@model OR source.Id<>@id)
+                AND value.[key] COLLATE DATABASE_DEFAULT=field.FieldKey
+                AND TRY_CONVERT(uniqueidentifier, value.[value])=@id;
+            """;
+        if (await command.ExecuteScalarAsync(token) is not null)
+            throw RetailException.Conflict("This record is used by another record.");
+
+        command.CommandText = "DELETE FROM dbo.CustomModelRecords WHERE ModelKey=@model AND Id=@id;";
+        try { await command.ExecuteNonQueryAsync(token); }
+        catch (SqlException ex) when (ex.Number == 547)
+        {
+            throw RetailException.Conflict("This record is used by a product.");
+        }
+        await tx.CommitAsync(token);
     }
 
     private static Dictionary<string, JsonElement> ParseValues(string json) =>
