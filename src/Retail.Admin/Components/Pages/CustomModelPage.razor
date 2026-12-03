@@ -1,25 +1,84 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @using Retail.Contracts
+@using System.Globalization
+@using System.Text.Json
 @inject EditorSessions Sessions
 
 <main id="main-content" tabindex="-1" class="wrap editor">
     <section class="card">
         @if (error is not null) { <p role="alert" class="notice error">@error</p> }
+        @if (message is not null) { <p role="status" class="notice success">@message</p> }
         @if (model is not null)
         {
             <h2>@model.Label</h2>
-            <form class="inline-form" @onsubmit="CreateAsync" @onsubmit:preventDefault>
-                <div>
-                    <label for="custom-record-name">@T("Գրառման անվանում")</label>
-                    <input id="custom-record-name" @bind="name" maxlength="200" required disabled="@busy" />
-                </div>
-                <button type="submit" disabled="@busy">@T("Ավելացնել գրառում")</button>
-            </form>
+            @if (editing)
+            {
+                <form class="editor-create" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <div>
+                        <label for="custom-record-name">@T("Գրառման անվանում")</label>
+                        <input id="custom-record-name" @bind="name" maxlength="200" required disabled="@busy" />
+                    </div>
+                    @foreach (var field in fields)
+                    {
+                        var id = $"record-field-{field.Key}";
+                        <div @key="field.Key">
+                            <label for="@id">@field.Label</label>
+                            @if (field.Type == "reference")
+                            {
+                                <select id="@id" @bind="inputs[field.Key]" disabled="@busy">
+                                    <option value="">@T("Չսահմանված")</option>
+                                    @foreach (var option in references[field.TargetModelKey!])
+                                    {
+                                        <option value="@option.Id.ToString("D")">@option.Name</option>
+                                    }
+                                </select>
+                            }
+                            else if (field.Type == "boolean")
+                            {
+                                <select id="@id" @bind="inputs[field.Key]" disabled="@busy">
+                                    <option value="">@T("Չսահմանված")</option>
+                                    <option value="true">@T("Այո")</option>
+                                    <option value="false">@T("Ոչ")</option>
+                                </select>
+                            }
+                            else if (field.Type == "multiline")
+                            {
+                                <textarea id="@id" @bind="inputs[field.Key]" maxlength="2000" disabled="@busy"></textarea>
+                            }
+                            else if (field.Type == "date")
+                            {
+                                <input id="@id" type="date" value="@inputs[field.Key]"
+                                       @onchange="args => inputs[field.Key] = args.Value?.ToString() ?? string.Empty" disabled="@busy" />
+                            }
+                            else
+                            {
+                                <input id="@id" inputmode="@(field.Type is "integer" ? "numeric" : field.Type is "decimal" ? "decimal" : "text")"
+                                       @bind="inputs[field.Key]" maxlength="2000" disabled="@busy" />
+                            }
+                        </div>
+                    }
+                    <button type="submit" disabled="@busy">@T("Պահպանել")</button>
+                    <button type="button" class="secondary" @onclick="CloseEditor" disabled="@busy">@T("Չեղարկել")</button>
+                </form>
+            }
+            else
+            {
+                <button type="button" @onclick="() => Edit(null)" disabled="@busy">@T("Ավելացնել գրառում")</button>
+            }
             <PagedList Items="@rows" ModelKey="@(ListViews.CustomPrefix + ModelKey)" SessionId="@SessionId" Context="pageRows">
                 <div class="table-scroll"><table>
-                    <thead><tr><th scope="col">@T("Անվանում")</th></tr></thead>
+                    <thead><tr><th scope="col">@T("Անվանում")</th>
+                        @foreach (var field in fields) { <th scope="col">@field.Label</th> }
+                        <th scope="col">@T("Գործողություն")</th>
+                    </tr></thead>
                     <tbody>
-                        @foreach (var row in pageRows) { <tr @key="row.Id"><td>@row.Name</td></tr> }
+                        @foreach (var row in pageRows)
+                        {
+                            <tr @key="row.Id"><td>@row.Name</td>
+                                @foreach (var field in fields) { <td>@Display(row, field)</td> }
+                                <td><button type="button" class="secondary" @onclick="() => Edit(row)" disabled="@busy">@T("Խմբագրել")</button></td>
+                            </tr>
+                        }
                     </tbody>
                 </table></div>
             </PagedList>
@@ -31,44 +90,130 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter, EditorRequired] public string ModelKey { get; set; } = "";
     private ConfigurableModel? model;
-    private ModelRecord[] rows = [];
+    private CustomModelEntry[] rows = [];
+    private CustomModelField[] fields = [];
+    private readonly Dictionary<string, ModelRecord[]> references = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> inputs = new(StringComparer.Ordinal);
     private string name = "";
-    private string? error;
-    private bool busy;
-    private string RecordsPath => $"/api/model-editor/models/{Uri.EscapeDataString(ModelKey)}/records";
+    private string? error, message;
+    private Guid? editingId;
+    private bool busy, editing;
+    private string ModelPath => $"/api/model-editor/models/{Uri.EscapeDataString(ModelKey)}";
 
     protected override Task OnInitializedAsync() => RunAsync(async client =>
     {
         var models = await client.GetFromJsonAsync<ConfigurableModel[]>("/api/model-editor/models/") ?? [];
-        model = models.SingleOrDefault(item => item.Key == ModelKey);
-        if (model is null) { error = T("Ընտրված տարրը չի գտնվել։"); return; }
-        rows = await client.GetFromJsonAsync<ModelRecord[]>(RecordsPath) ?? [];
+        var current = models.SingleOrDefault(item => item.Key == ModelKey);
+        if (current is null) { error = T("Ընտրված տարրը չի գտնվել։"); return; }
+        fields = (await client.GetFromJsonAsync<CustomModelField[]>($"{ModelPath}/fields") ?? [])
+            .Where(field => field.Position.HasValue).ToArray();
+        rows = await client.GetFromJsonAsync<CustomModelEntry[]>($"{ModelPath}/entries") ?? [];
+        foreach (var target in fields.Select(field => field.TargetModelKey).OfType<string>().Distinct())
+            references[target] = await client.GetFromJsonAsync<ModelRecord[]>($"/api/model-editor/models/{Uri.EscapeDataString(target)}/records") ?? [];
+        model = current;
     });
 
-    private Task CreateAsync() => RunAsync(async client =>
+    private void Edit(CustomModelEntry? row)
     {
-        using var response = await client.PostAsJsonAsync(RecordsPath, new { name = name.Trim() });
+        editingId = row?.Id;
+        name = row?.Name ?? "";
+        inputs.Clear();
+        foreach (var field in fields)
+            inputs[field.Key] = InputText(row?.Values.GetValueOrDefault(field.Key) ?? default);
+        error = message = null;
+        editing = true;
+    }
+
+    private void CloseEditor()
+    {
+        editing = false;
+        editingId = null;
+        error = null;
+    }
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var field in fields)
+        {
+            var input = inputs[field.Key];
+            if (!TryParseInput(field.Type, input, out var value))
+            {
+                error = T("Ստուգիր մուտքագրված տվյալները։") + " " + field.Label;
+                return;
+            }
+            values[field.Key] = value;
+        }
+
+        var request = new { name = name.Trim(), values };
+        using var response = editingId is Guid id
+            ? await client.PutAsJsonAsync($"{ModelPath}/records/{id:D}", request)
+            : await client.PostAsJsonAsync($"{ModelPath}/records", request);
         if (!response.IsSuccessStatusCode)
         {
             error = await RetailApiErrors.DetailAsync(response) ?? T("Ստուգիր մուտքագրված տվյալները։");
             return;
         }
-        var row = await response.Content.ReadFromJsonAsync<ModelRecord>() ?? throw new System.Text.Json.JsonException();
-        rows = [.. rows.Append(row).OrderBy(item => item.Name).ThenBy(item => item.Id)];
-        name = "";
+        CloseEditor();
+        rows = await client.GetFromJsonAsync<CustomModelEntry[]>($"{ModelPath}/entries") ?? [];
+        foreach (var target in references.Keys.ToArray())
+        {
+            if (target == ModelKey) references[target] = rows.Select(row => new ModelRecord(row.Id, row.Name)).ToArray();
+        }
+        message = T("Պահպանվել է։");
     });
+
+    private static bool TryParseInput(string type, string input, out object? value)
+    {
+        value = null;
+        if (input.Length == 0) return true;
+        if (type == "integer")
+        {
+            if (!long.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) return false;
+            value = number;
+        }
+        else if (type == "decimal")
+        {
+            if (!decimal.TryParse(input.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var number)) return false;
+            value = number;
+        }
+        else if (type == "boolean")
+            value = input == "true";
+        else
+            value = input;
+
+        return true;
+    }
+
+    private string Display(CustomModelEntry row, CustomModelField field)
+    {
+        var value = InputText(row.Values.GetValueOrDefault(field.Key));
+        if (value.Length == 0) return "—";
+        if (field.Type == "boolean") return value == "true" ? T("Այո") : T("Ոչ");
+        if (field.TargetModelKey is string target && Guid.TryParse(value, out var id))
+            return references[target].FirstOrDefault(item => item.Id == id)?.Name ?? value;
+        return value;
+    }
+
+    private static string InputText(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() ?? "",
+        JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+        _ => ""
+    };
 
     private async Task RunAsync(Func<HttpClient, Task> action)
     {
         if (busy) return;
         busy = true;
-        error = null;
+        error = message = null;
         try
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
             await action(client);
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
             error = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
         }
