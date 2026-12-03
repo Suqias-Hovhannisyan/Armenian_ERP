@@ -15,7 +15,8 @@ def verify(base):
     call = partial(api_request, base)
 
     def product(name, price):
-        body = request_body(sku="POS-" + uuid.uuid4().hex, name=name, unitPriceAmd=price)
+        body = request_body(sku="POS-" + uuid.uuid4().hex, name=name,
+                             unitPriceAmd=price, costPriceAmd=80)
         return call("POST", "/api/products", body, (201,))["id"]
 
     def sell(body, status=201):
@@ -23,6 +24,13 @@ def verify(base):
 
     plain = product("Weighted ordinary item", 151)
     marked = product("Marked item", 450)
+    manager_products = call("GET", "/api/products", role="Manager")
+    cashier_products = call("GET", "/api/products", role="Cashier")
+    manager_plain = next(item for item in manager_products if item["id"] == plain)
+    cashier_plain = next(item for item in cashier_products if item["id"] == plain)
+    assert manager_plain["costPriceAmd"] == 80
+    assert "costPriceAmd" not in cashier_plain
+    assert cashier_plain["unitPriceAmd"] == 151
     marked_gtin = gtin()
     call("PUT", f"/api/products/{marked}/identifiers", {
         "barcode": "POS" + uuid.uuid4().hex, "gtin": marked_gtin,
@@ -77,11 +85,12 @@ def verify(base):
 
     assert order_status() == "Completed"
 
-    def refund(line, body, status):
-        return call("POST", f"/api/sales/{line['id']}/returns", body, (status,))
+    def refund(line, body, status, role="Manager"):
+        return call("POST", f"/api/sales/{line['id']}/returns", body, (status,), role=role)
 
     refund(marked_sale, request_body(quantity=1, markingCodes=[third]), 409)
     refund(marked_sale, request_body(quantity=1, markingCodes=[first]), 201)
+    refund(ordinary_sale, request_body(quantity=0.25), 403, role="Cashier")
     assert stocks() == (3.5, 2)
     assert order_status() == "PartiallyReturned"
     refund(ordinary_sale, request_body(quantity=1), 201)
@@ -97,6 +106,12 @@ def verify(base):
     first_part = refund(net["lines"][0], request_body(quantity=1), 201)
     last_part = refund(net["lines"][0], request_body(quantity=0.5), 201)
     assert first_part["totalAmd"] + last_part["totalAmd"] == 198
+
+    reason_sale = sell(request_body(lines=[{"productId": plain, "quantity": 0.5}]))
+    reason_return = request_body(quantity=0.5, reason="Customer returned unopened item")
+    result = call("POST", f"/api/sales/{reason_sale['lines'][0]['id']}/returns",
+                  reason_return, (201,), role="Cashier")
+    assert result["quantity"] == 0.5
     print("PASS: mixed receipt (1,127 AMD), independent stock and returns, atomic rejection, concurrent retry.")
 
 

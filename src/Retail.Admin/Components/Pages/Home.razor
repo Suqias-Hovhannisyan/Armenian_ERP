@@ -367,6 +367,8 @@
                 <p>@T("Վերադարձի ենթակա քանակ") · @Remaining.ToString("0.###")</p>
                 <label for="return-quantity">@T("Վերադարձի քանակ")</label>
                 <input id="return-quantity" type="number" step="0.001" min="0.001" max="@Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" @bind="returnQuantity" required />
+                <label for="return-reason">@T("Վերադարձի պատճառ")</label>
+                <textarea id="return-reason" maxlength="500" @bind="returnReason"></textarea>
                 <label for="return-codes">@T("Վերադարձվող միավորների Data Matrix կոդեր")</label>
                 <small>@T("Դրոշմավորված ապրանքի համար սկանավորիր կոդերը՝ յուրաքանչյուրն առանձին տողում։")</small>
                 <textarea id="return-codes" class="marking-scans" rows="3" @bind="returnCodes" spellcheck="false" disabled="@busy"></textarea>

@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +28,38 @@ internal sealed class InventoryManagement;
 internal sealed class IdentityEndpoint;
 internal sealed class SessionInfo;
 internal sealed class AdminOnly;
+internal sealed class RetailOperationalRequirement : IAuthorizationRequirement;
+
+internal sealed class RetailOperationalHandler(IHttpContextAccessor httpContextAccessor)
+    : AuthorizationHandler<RetailOperationalRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        RetailOperationalRequirement requirement)
+    {
+        var http = httpContextAccessor.HttpContext;
+        if (http is null || !http.Request.Path.StartsWithSegments("/api")
+            || http.GetEndpoint()?.Metadata.GetMetadata<IdentityEndpoint>() is not null
+            || http.GetEndpoint()?.Metadata.GetMetadata<SessionInfo>() is not null)
+        {
+            context.Succeed(requirement);
+            return Task.CompletedTask;
+        }
+
+        if (http.Items[typeof(RetailRole)] is not RetailRole role)
+            return Task.CompletedTask;
+
+        var endpoint = http.GetEndpoint();
+        var allowed = endpoint?.Metadata.GetMetadata<AdminOnly>() is not null
+            ? role == RetailRole.Admin
+            : endpoint?.Metadata.GetMetadata<InventoryManagement>() is not null
+                ? role is RetailRole.Manager or RetailRole.Admin
+                : role is RetailRole.Cashier or RetailRole.Manager or RetailRole.Admin;
+
+        if (allowed) context.Succeed(requirement);
+        return Task.CompletedTask;
+    }
+}
 internal sealed record RoleUpdate([property: JsonRequired] string? Role);
 internal sealed record AccountInfo(string? Email, string? Role, [property: JsonIgnore] string? UserId)
 {
@@ -49,7 +83,14 @@ internal static class RetailAccounts
             options.DefaultAuthenticateScheme = IdentityConstants.BearerScheme;
             options.DefaultChallengeScheme = IdentityConstants.BearerScheme;
         });
-        services.AddAuthorization();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IAuthorizationHandler, RetailOperationalHandler>();
+        services.AddAuthorization(options =>
+        {
+            options.FallbackPolicy = new AuthorizationPolicyBuilder()
+                .AddRequirements(new RetailOperationalRequirement())
+                .Build();
+        });
     }
 
     public static void MapRetailAccounts(this WebApplication app)

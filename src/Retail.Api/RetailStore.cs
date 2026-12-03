@@ -3,10 +3,11 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.Http;
 
 namespace Retail.Api;
 
-internal sealed partial class RetailStore(string connectionString)
+internal sealed partial class RetailStore(string connectionString, IHttpContextAccessor httpContextAccessor)
 {
     private const decimal MaximumQuantity = 1_000_000m;
     private const decimal MaximumStock = 1_000_000_000_000m;
@@ -106,7 +107,8 @@ internal sealed partial class RetailStore(string connectionString)
                 }
             }
             return await GetProductAsync(connection, transaction, id, token);
-        }, token);
+        }, token, async (connection, transaction) =>
+            await GetProductAsync(connection, transaction, id, token));
     }
 
     internal sealed record ImportRow(Guid RequestId, string? Sku, string? Name, long UnitPriceAmd,
@@ -349,11 +351,15 @@ internal sealed partial class RetailStore(string connectionString)
         return movement;
     }
 
-    public Task<string> ReturnAsync(Guid saleId, ReturnRequest request, CancellationToken token, Guid? orderId = null)
+    public Task<string> ReturnAsync(Guid saleId, ReturnRequest request, CancellationToken token, Guid? orderId = null, AccountInfo? actor = null)
     {
         ValidateQuantity(request.Quantity);
+        var reason = request.Reason?.Trim();
+        if (reason is { Length: > 500 }) throw RetailException.Invalid("Return reason must be 500 characters or fewer.");
+        if (actor?.Role is not ("Manager" or "Admin") && string.IsNullOrWhiteSpace(reason))
+            throw new RetailException(403, "A manager approval or return reason is required.");
         var codes = MarkingLedger.Parse(request.MarkingCodes);
-        object input = MarkingLedger.Fingerprint(new { Operation = "return", SaleId = saleId, Quantity = FormatQuantity(request.Quantity) }, codes);
+        object input = MarkingLedger.Fingerprint(new { Operation = "return", SaleId = saleId, Quantity = FormatQuantity(request.Quantity), Reason = reason }, codes);
         if (orderId.HasValue) input = new { OrderId = orderId.Value, Return = input };
         return ExecuteWriteAsync(request.RequestId, input,
             async (connection, transaction) =>
@@ -384,14 +390,15 @@ internal sealed partial class RetailStore(string connectionString)
 
                 await SetStockAsync(connection, transaction, product.Id, movement.Stock, token);
                 await AddMovementAsync(connection, transaction, movement.Id, product.Id, saleId, "return",
-                    request.Quantity, movement.UnitPriceAmd, movement.TotalAmd, token);
+                    request.Quantity, movement.UnitPriceAmd, movement.TotalAmd, token, request.Reason);
                 await MarkingLedger.ApplyAsync(connection, transaction, product.Id, movement.Id, saleId, "return", request.Quantity, codes, token);
                 return movement;
             }, token);
     }
 
     private async Task<string> ExecuteWriteAsync<T>(Guid requestId, object input,
-        Func<SqlConnection, SqlTransaction, Task<T>> apply, CancellationToken token)
+        Func<SqlConnection, SqlTransaction, Task<T>> apply, CancellationToken token,
+        Func<SqlConnection, SqlTransaction, Task<object?>>? readOldValue = null)
     {
         if (requestId == Guid.Empty)
         {
@@ -430,8 +437,32 @@ internal sealed partial class RetailStore(string connectionString)
             return previous.ResponseJson;
         }
 
+        var oldValue = readOldValue is null ? null : await readOldValue(connection, transaction);
         var response = await apply(connection, transaction);
         var json = JsonSerializer.Serialize(response, ResponseJson);
+        var oldJson = oldValue is null ? null : JsonSerializer.Serialize(oldValue, ResponseJson);
+
+        var http = httpContextAccessor.HttpContext;
+        var account = http?.Items[typeof(AccountInfo)] as AccountInfo;
+        var entityId = response is not null && response.GetType().GetProperty("Id")?.GetValue(response) is Guid id
+            ? id
+            : requestId;
+        var action = $"{http?.Request.Method} {http?.Request.Path.Value}";
+        if (action.Length > 200) action = action[..200];
+        await using (var audit = new SqlCommand("""
+            INSERT INTO dbo.AuditEvents(Id, ActorUserId, ActorEmail, Action, EntityId, OldValue, NewValue)
+            VALUES (@id, @actorUserId, @actorEmail, @action, @entityId, @oldValue, @newValue);
+            """, connection, transaction))
+        {
+            AddId(audit, "@id", Guid.NewGuid());
+            audit.Parameters.Add("@actorUserId", SqlDbType.NVarChar, 450).Value = (object?)account?.UserId ?? DBNull.Value;
+            audit.Parameters.Add("@actorEmail", SqlDbType.NVarChar, 256).Value = (object?)account?.Email ?? DBNull.Value;
+            audit.Parameters.Add("@action", SqlDbType.NVarChar, 200).Value = action;
+            AddId(audit, "@entityId", entityId);
+            audit.Parameters.Add("@oldValue", SqlDbType.NVarChar, -1).Value = (object?)oldJson ?? DBNull.Value;
+            audit.Parameters.Add("@newValue", SqlDbType.NVarChar, -1).Value = json;
+            await audit.ExecuteNonQueryAsync(token);
+        }
         await using var command = new SqlCommand("""
             INSERT INTO dbo.WriteRequests(RequestId, Fingerprint, ResponseJson)
             VALUES (@requestId, @fingerprint, @json);
@@ -517,11 +548,11 @@ internal sealed partial class RetailStore(string connectionString)
 
     private static async Task AddMovementAsync(SqlConnection connection, SqlTransaction transaction,
         Guid id, Guid productId, Guid? saleId, string kind, decimal delta, long? price, long? total,
-        CancellationToken token)
+        CancellationToken token, string? reason = null)
     {
         await using var command = new SqlCommand("""
-            INSERT INTO dbo.StockMovements(Id, ProductId, SaleId, Kind, QuantityDelta, UnitPriceAmd, TotalAmd)
-            VALUES (@id, @productId, @saleId, @kind, @delta, @price, @total);
+            INSERT INTO dbo.StockMovements(Id, ProductId, SaleId, Kind, QuantityDelta, UnitPriceAmd, TotalAmd, Reason)
+            VALUES (@id, @productId, @saleId, @kind, @delta, @price, @total, @reason);
             """, connection, transaction);
         AddId(command, "@id", id);
         AddId(command, "@productId", productId);
@@ -530,6 +561,7 @@ internal sealed partial class RetailStore(string connectionString)
         AddQuantity(command, "@delta", delta);
         command.Parameters.Add("@price", SqlDbType.BigInt).Value = (object?)price ?? DBNull.Value;
         command.Parameters.Add("@total", SqlDbType.BigInt).Value = (object?)total ?? DBNull.Value;
+        command.Parameters.Add("@reason", SqlDbType.NVarChar, 500).Value = (object?)reason ?? DBNull.Value;
         await command.ExecuteNonQueryAsync(token);
     }
 
