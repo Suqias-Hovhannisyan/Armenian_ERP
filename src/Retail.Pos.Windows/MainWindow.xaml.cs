@@ -99,6 +99,7 @@ public partial class MainWindow : Window
         items.Clear();
         ProductList.ItemsSource = null;
         ReceiptText.Clear();
+        DiscountReasonInput.Clear();
         ReceiptText.Visibility = Visibility.Collapsed;
         Scanner.Clear();
         Quantity.Text = "1";
@@ -208,7 +209,7 @@ public partial class MainWindow : Window
         var key = LocalState.PendingKey(account.Email);
         if (pending is null)
         {
-            var checkout = new Checkout(Guid.NewGuid(), items.ToArray());
+            var checkout = new Checkout(Guid.NewGuid(), items.ToArray(), DiscountReasonInput.Text.Trim());
             api.State.Save(key, checkout);
             pending = checkout;
             UpdateCart();
@@ -231,6 +232,7 @@ public partial class MainWindow : Window
         api.State.Delete(key);
         pending = null;
         items.Clear();
+        DiscountReasonInput.Clear();
         UpdateCart();
         StatusText.Text = "Վաճառքը գրանցվել է։";
     });
