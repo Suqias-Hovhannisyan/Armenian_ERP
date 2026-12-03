@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Retail.Admin/Retail.Admin.csproj" />
+    <Project Path="src/Retail.Contracts/Retail.Contracts.csproj" />
     <Project Path="src/Retail.Api/Retail.Api.csproj" />
     <Project Path="tools/Retail.DbMigrator/Retail.DbMigrator.csproj" />
     <Project Path="src/Retail.Pos.Windows/Retail.Pos.Windows.csproj" />
