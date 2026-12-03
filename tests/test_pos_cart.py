@@ -1,6 +1,7 @@
 """Integration test for a mixed POS sale against an isolated API and SQL Server."""
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from datetime import datetime, timedelta, timezone
 import sys
 import uuid
 
@@ -22,6 +23,26 @@ def verify(base):
     def sell(body, status=201, role="Manager"):
         return call("POST", "/api/sales/cart", body, (status,), role=role)
 
+    inventory_path = "/api/reports/inventory-valuation"
+    today = datetime.now(timezone(timedelta(hours=4))).date().isoformat()
+    sales_path = f"/api/reports/employee-sales?from={today}&to={today}"
+    call("GET", inventory_path, expected=(403,), role="Cashier")
+    call("GET", sales_path, expected=(403,), role="Cashier")
+    call("GET", "/api/reports/employee-sales?from=2026-02-02&to=2026-02-01", expected=(400,), role="Manager")
+    call("GET", "/api/model-editor/built-in-models", expected=(403,), role="Manager")
+    system_models = call("GET", "/api/model-editor/built-in-models", role="Admin")
+    assert {"products", "discounts", "sales", "suppliers"} <= {item["key"] for item in system_models}
+    product_schema = call("GET", "/api/model-editor/built-in-models/products", role="Admin")
+    assert {"Sku", "Stock", "CostPriceAmd"} <= {field["key"] for field in product_schema["fields"]}
+    account_schema = call("GET", "/api/model-editor/built-in-models/accounts", role="Admin")
+    assert "PasswordHash" not in {field["key"] for field in account_schema["fields"]}
+    initial_stock = call("GET", inventory_path, role="Manager")
+
+    def sales_totals():
+        rows = call("GET", sales_path, role="Manager")
+        return tuple(sum(row[key] for row in rows) for key in ("receiptCount", "salesAmd", "returnsAmd", "netAmd"))
+
+    initial_sales = sales_totals()
     plain = product("Weighted ordinary item", 151)
     marked = product("Marked item", 450)
     manager_products = call("GET", "/api/products", role="Manager")
@@ -48,6 +69,12 @@ def verify(base):
     call("POST", "/api/receipts", request_body(productId=plain, quantity=5), (201,))
     call("POST", "/api/receipts", request_body(productId=marked, quantity=3,
                                               markingCodes=[first, second, third]), (201,))
+
+    stocked = call("GET", inventory_path, role="Manager")
+    assert stocked["stockedProducts"] - initial_stock["stockedProducts"] == 2
+    assert stocked["knownCostAmd"] - initial_stock["knownCostAmd"] == 640
+    assert stocked["saleValueAmd"] - initial_stock["saleValueAmd"] == 2105
+    assert stocked["estimatedGrossProfitAmd"] - initial_stock["estimatedGrossProfitAmd"] == 1465
 
     def stocks():
         return tuple(call("GET", f"/api/products/{p}/stock")["quantity"] for p in (plain, marked))
@@ -102,6 +129,7 @@ def verify(base):
     refund(ordinary_sale, request_body(quantity=0.5), 201)
     refund(marked_sale, request_body(quantity=1, markingCodes=[second]), 201)
     assert order_status() == "Returned"
+    assert tuple(current - prior for current, prior in zip(sales_totals(), initial_sales)) == (1, 1127, 1127, 0)
     manual_discount_line = dict(plain_line, discountPercent=12.5)
     sell(request_body(lines=[dict(plain_line, discountPercent=12.5)]), 400)
     sell(request_body(lines=[manual_discount_line], manualDiscountReason="Manager approval"), 403, role="Cashier")

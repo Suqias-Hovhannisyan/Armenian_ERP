@@ -23,8 +23,7 @@
         @if (editor.CanGrant)
         {
             <section class="card catalog-models">
-                <h2>@T("Ապրանքի ընտրացանկեր")</h2>
-                <p>@T("Օրինակ՝ ստեղծիր «Ապրանքանիշ» ցանկը, ավելացրու ապրանքանիշերը և ցանկը կապիր ապրանքի դաշտին։")</p>
+                <h2>@T("Մոդելներ")</h2>
                 <form class="editor-create" @onsubmit="CreateModelAsync" @onsubmit:preventDefault>
                     <div>
                         <label for="model-key">@T("Մոդելի կոդ")</label>
@@ -36,19 +35,28 @@
                     </div>
                     <button id="create-model" disabled="@busy">@T("Ստեղծել մոդել")</button>
                 </form>
-                @if (catalogModels.Length > 0)
+                @if (catalogModels.Length > 0 || builtInModels.Length > 0)
                 {
                     <label for="catalog-model">@T("Մոդելի գրառումներ")</label>
                     <select id="catalog-model" value="@catalogModelKey" @onchange="SelectCatalogAsync" disabled="@busy">
                         <option value="">@T("Ընտրիր մոդելը")</option>
+                        @foreach (var model in builtInModels)
+                        {
+                            <option value="@(BuiltInPrefix + model.Key)">@T(model.Label) (@model.Key)</option>
+                        }
                         @foreach (var model in catalogModels)
                         {
                             <option value="@model.Key">@model.Label (@model.Key)</option>
                         }
                     </select>
-                    @if (catalogModelKey.Length > 0)
+                    @if (SelectedBuiltIn is { } builtIn)
                     {
-                        var activeModel = catalogModels.Single(model => model.Key == catalogModelKey);
+                        <BuiltInModelViewer @key="builtIn.Key" Model="@builtIn" SessionId="@SessionId"
+                            ProductFields="@(editor.Fields.Select(field => new BuiltInModelViewer.BuiltInFieldLabel(
+                                field.Key, field.Label, TypeLabel(field.FieldTypeKey ?? field.Type))).ToArray())" />
+                    }
+                    else if (catalogModels.FirstOrDefault(model => model.Key == catalogModelKey) is { } activeModel)
+                    {
                         <button type="button" class="secondary" @onclick="ToggleModelMenuAsync" disabled="@busy">
                             @(activeModel.ShowInMenu ? T("Հեռացնել մենյուից") : T("Ավելացնել մենյուում"))
                         </button>

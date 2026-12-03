@@ -48,6 +48,16 @@
             </div>
         </details>
         }
+        @if (Role is "Admin" or "Manager")
+        {
+            <details class="warehouse-menu" open="@(CurrentPage is "inventoryReport" or "employeeSalesReport")">
+                <summary>@T("Հաշվետվություններ")</summary>
+                <div class="warehouse-links">
+                    <a href="/reports/inventory" aria-current="@PageState("inventoryReport")">@T("Պահեստի գնահատում")</a>
+                    <a href="/reports/employee-sales" aria-current="@PageState("employeeSalesReport")">@T("Աշխատակիցների վաճառքներ")</a>
+                </div>
+            </details>
+        }
         @if (Role == "Admin" && Models.Any(model => model.ShowInMenu))
         {
             <details class="warehouse-menu" open="@(CurrentPage == "customModel")">

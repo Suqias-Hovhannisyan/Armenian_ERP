@@ -7,7 +7,10 @@ namespace Retail.Admin.Components.Pages;
 public partial class ModelEditor
 {
     private const string CatalogPath = "/api/model-editor/models";
+    private const string BuiltInPrefix = "system:";
     private ConfigurableModel[] catalogModels = [];
+    private BuiltInModel[] builtInModels = [];
+    private BuiltInModel? SelectedBuiltIn => builtInModels.FirstOrDefault(model => BuiltInPrefix + model.Key == catalogModelKey);
     private ModelRecord[] catalogRecords = [];
     private string catalogModelKey = "";
     private string targetModelKey = "";
@@ -30,7 +33,8 @@ public partial class ModelEditor
     private async Task ReloadCatalogAsync(HttpClient client)
     {
         catalogModels = await client.GetFromJsonAsync<ConfigurableModel[]>(CatalogPath) ?? [];
-        if (!catalogModels.Any(model => model.Key == catalogModelKey)) catalogModelKey = "";
+        builtInModels = await client.GetFromJsonAsync<BuiltInModel[]>("/api/model-editor/built-in-models") ?? [];
+        if (SelectedBuiltIn is null && !catalogModels.Any(model => model.Key == catalogModelKey)) catalogModelKey = "";
         await LoadRecordsAsync(client);
     }
 
@@ -45,7 +49,7 @@ public partial class ModelEditor
     private async Task LoadRecordsAsync(HttpClient client)
     {
         catalogRecords = [];
-        if (catalogModelKey.Length > 0)
+        if (catalogModelKey.Length > 0 && SelectedBuiltIn is null)
         {
             catalogRecords = await client.GetFromJsonAsync<ModelRecord[]>($"{CatalogPath}/{catalogModelKey}/records") ?? [];
         }
