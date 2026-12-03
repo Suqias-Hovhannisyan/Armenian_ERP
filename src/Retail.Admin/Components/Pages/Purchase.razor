@@ -2,6 +2,7 @@
 @inject EditorSessions Sessions
 @inject Microsoft.JSInterop.IJSRuntime JS
 @using Microsoft.JSInterop
+@using Retail.Contracts
 
 <main class="wrap editor" id="main-content">
     @if (error is not null) { <p class="notice error" role="alert">@error</p> }
@@ -15,11 +16,18 @@
                 <input id="supplier-name" maxlength="160" @bind="name" required />
                 <button disabled="@busy">@T("Ավելացնել մատակարար")</button>
             </form>
-            <PagedList Items="@(suppliers)" ModelKey="suppliers" SessionId="@SessionId" Context="pageRows">
-                <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="suppliers" Title="@T("Մատակարարներ")"><table><thead><tr><th scope="col" data-print-field="Name">@T("Մատակարար")</th></tr></thead><tbody>
-                @foreach (var s in pageRows) { <tr><td>@s.Name</td></tr> }
-                </tbody></table></PrintableTable></div>
-            </PagedList>
+            @if (CanEditSupplierFields)
+            {
+                <BuiltInModelViewer @key="supplierViewVersion" Model="@SupplierModel" SessionId="@SessionId" RecordsOnly="true" />
+            }
+            else
+            {
+                <PagedList Items="@(suppliers)" ModelKey="suppliers" SessionId="@SessionId" Context="pageRows">
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="suppliers" Title="@T("Մատակարարներ")"><table><thead><tr><th scope="col" data-print-field="Name">@T("Մատակարար")</th></tr></thead><tbody>
+                    @foreach (var s in pageRows) { <tr><td>@s.Name</td></tr> }
+                    </tbody></table></PrintableTable></div>
+                </PagedList>
+            }
         </section>
     }
     else
@@ -127,6 +135,9 @@
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter] public bool SuppliersOnly { get; set; }
+    [Parameter] public bool CanEditSupplierFields { get; set; }
+    private static readonly BuiltInModel SupplierModel = new("suppliers", "Մատակարարներ", "/purchase/suppliers");
+    private int supplierViewVersion;
     private sealed record Supplier(Guid Id, string Name);
     private sealed record Product(Guid Id, string Name, string Sku, decimal? CostPriceAmd, decimal Stock, string UnitName, string UnitCode, string? Barcode, string? Gtin);
     private sealed record Line(long Number, Guid LineId, string Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode, decimal DiscountPercent);
@@ -250,6 +261,11 @@
     private Task Reload() => Run(Load);
     private async Task Load(HttpClient client)
     {
+        if (SuppliersOnly && CanEditSupplierFields)
+        {
+            supplierViewVersion++;
+            return;
+        }
         suppliers = await client.GetFromJsonAsync<Supplier[]>("/api/purchase/suppliers") ?? [];
         if (SuppliersOnly) return;
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];

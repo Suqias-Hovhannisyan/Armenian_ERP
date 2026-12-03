@@ -158,7 +158,7 @@ else if (Page is "purchase" or "suppliers" or "settings")
     }
     else if (Page != "settings" && account.Role is ("Admin" or "Manager"))
     {
-        <Purchase SessionId="@(sessionId!)" SuppliersOnly="@(Page == "suppliers")" />
+        <Purchase SessionId="@(sessionId!)" SuppliersOnly="@(Page == "suppliers")" CanEditSupplierFields="@(account.Role == "Admin")" />
     }
     else
     {
