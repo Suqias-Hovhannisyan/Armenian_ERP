@@ -1,5 +1,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject EditorSessions Sessions
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using Microsoft.JSInterop
 
 <main class="wrap editor" id="main-content">
     @if (error is not null) { <p class="notice error" role="alert">@error</p> }
@@ -27,8 +29,29 @@
             <form class="scan-order" @onsubmit="ScanProduct" @onsubmit:preventDefault>
                 <label for="purchase-scan">@T("Սկանավորել ապրանքի շտրիխկոդը")</label>
                 <div><input id="purchase-scan" @bind="scan" @bind:event="oninput" autocomplete="off" disabled="@busy" />
-                    <button disabled="@(busy || products.Length == 0)">@T("Ավելացնել")</button></div>
+                    <button disabled="@busy">@T("Ավելացնել")</button></div>
             </form>
+            @if (newBarcode is not null)
+            {
+                <dialog class="scan-create" @ref="createDialog" aria-labelledby="scan-create-title">
+                    <h2 id="scan-create-title">@T("Նոր ապրանք")</h2>
+                    @if (error is not null) { <p role="alert" class="notice error">@error</p> }
+                    <form @onsubmit="CreateScannedProduct" @onsubmit:preventDefault>
+                        <label for="scan-barcode">@T("Վաճառքի շտրիխկոդ")</label>
+                        <input id="scan-barcode" value="@newBarcode" readonly />
+                        <label for="scan-name">@T("Անվանում")</label>
+                        <input id="scan-name" @bind="newName" maxlength="200" required autofocus />
+                        <label for="scan-sku">@T("Ապրանքի կոդ")</label>
+                        <input id="scan-sku" @bind="newSku" maxlength="64" required />
+                        <label for="scan-price">@T("Վաճառքի գին, ֏")</label>
+                        <input id="scan-price" type="number" min="1" max="1000000000" step="1" @bind="newPrice" required />
+                        <label for="scan-cost">@T("Ինքնարժեք, ֏")</label>
+                        <input id="scan-cost" type="number" min="0" max="1000000000" step="0.000001" @bind="newCost" />
+                        <div><button disabled="@busy">@T("Ստեղծել և ավելացնել պատվերին")</button>
+                            <button type="button" class="secondary" data-cancel disabled="@busy" @onclick="CancelCreation">@T("Չեղարկել")</button></div>
+                    </form>
+                </dialog>
+            }
             <form @onsubmit="AddOrder" @onsubmit:preventDefault>
                 <label for="supplier">@T("Մատակարար")</label>
                 <select id="supplier" @bind="supplier" required>
@@ -140,11 +163,64 @@
     private void ScanProduct()
     {
         if (busy || string.IsNullOrWhiteSpace(scan)) return;
-        var key = BarcodeKey(scan.Trim());
+        var barcode = scan.Trim();
+        var key = BarcodeKey(barcode);
         scan = "";
         message = error = null;
         var found = products.FirstOrDefault(p => string.Equals(BarcodeKey(p.Barcode), key, StringComparison.OrdinalIgnoreCase) || BarcodeKey(p.Gtin) == key);
-        if (found is null) { error = T("Շտրիխկոդով ապրանք չի գտնվել։"); return; }
+        if (found is null)
+        {
+            newBarcode = newSku = barcode;
+            newName = "";
+            newCost = newPrice = null;
+            showDialog = true;
+            return;
+        }
+        AddToDraft(found);
+    }
+
+    private ElementReference createDialog;
+    private bool showDialog;
+    private string? newBarcode;
+    private string newName = "", newSku = "";
+    private long? newPrice;
+    private decimal? newCost;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!showDialog) return;
+        showDialog = false;
+        await JS.InvokeVoidAsync("openPurchaseProductDialog", createDialog);
+    }
+
+    private void CancelCreation()
+    {
+        newBarcode = null;
+        error = null;
+    }
+
+    private Task CreateScannedProduct() => Run(async client =>
+    {
+        if (newBarcode is null) return;
+        var input = new { barcode = newBarcode, sku = newSku.Trim(), name = newName.Trim(), unitPriceAmd = newPrice, costPriceAmd = newCost };
+        var key = "scan-product:" + System.Text.Json.JsonSerializer.Serialize(input);
+        if (!pending.TryGetValue(key, out var id)) pending[key] = id = Guid.NewGuid();
+        using var response = await client.PostAsJsonAsync("/api/purchase/scanned-products",
+            new { requestId = id, input.barcode, input.sku, input.name, input.unitPriceAmd, input.costPriceAmd });
+        if (!response.IsSuccessStatusCode)
+        {
+            error = await RetailApiErrors.DetailAsync(response) ?? T("Ստուգիր մուտքագրված տվյալները։");
+            return;
+        }
+        var created = await response.Content.ReadFromJsonAsync<Product>() ?? throw new System.Text.Json.JsonException();
+        pending.Remove(key);
+        products = [..products.Where(p => p.Id != created.Id), created];
+        newBarcode = null;
+        AddToDraft(created);
+    });
+
+    private void AddToDraft(Product found)
+    {
         var row = draft.LastOrDefault(r => r.ProductId == found.Id);
         if (row is null)
         {
