@@ -1,0 +1,32 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    @if (model is not null)
+    {
+        <section class="card">
+            <BuiltInModelViewer Model="@model" SessionId="@SessionId" RecordsOnly="true" />
+        </section>
+    }
+    else if (loaded) { <p role="alert">@T("Ընտրված տարրը չի գտնվել։")</p> }
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter, EditorRequired] public string ModelKey { get; set; } = "";
+    private BuiltInModel? model;
+    private bool loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            var models = await client.GetFromJsonAsync<BuiltInModel[]>("/api/model-editor/built-in-models") ?? [];
+            model = models.FirstOrDefault(item => item.Key == ModelKey);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException) { }
+        finally { loaded = true; }
+    }
+}

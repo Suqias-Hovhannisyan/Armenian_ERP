@@ -30,10 +30,17 @@ def main():
     suffix = uuid.uuid4().hex[:12]
     category = request("POST", "/api/catalog/categories", body={"name": "QA category " + suffix}, expected=201)
     built_in = "/api/model-editor/built-in-models/categories"
+    revision_path = "/api/model-editor/schema-revision"
+    original_revision = request("GET", revision_path)["revision"]
+    request("GET", revision_path, "Cashier", expected=403)
     category_field = "notes_" + suffix
     definition = {"key": category_field, "label": "Notes", "typeKey": "text", "position": 10}
     request("POST", built_in + "/fields", "Manager", definition, 403)
     request("POST", built_in + "/fields", body=definition, expected=201)
+    updated_revision = request("GET", revision_path)["revision"]
+    assert original_revision != updated_revision
+    placed = "/api/model-editor/built-in-models/placed?path=%2Fwarehouse%2Fcategories"
+    assert [model["key"] for model in request("GET", placed)] == ["categories"]
     field_key_print = "extra." + category_field
     category_page = request("GET", built_in)
     assert field_key_print in {field["key"] for field in category_page["fields"]}
@@ -42,6 +49,10 @@ def main():
     request("PUT", f"{built_in}/records/{row_key}/fields/{category_field}", body={"value": "Sample note"}, expected=204)
     current = request("GET", built_in)
     assert next(row for row in current["records"] if row["Id"] == category["id"])[field_key_print] == "Sample note"
+    request("PUT", f"{built_in}/fields/{category_field}/placement", body={"position": None}, expected=204)
+    assert request("GET", revision_path)["revision"] != updated_revision
+    assert request("GET", placed) == []
+    request("PUT", f"{built_in}/fields/{category_field}/placement", body={"position": 10}, expected=204)
     for settings_path, model_key in (("/api/print-settings/models", "categories"), ("/api/list-views/models", "system-categories")):
         model_definition = next(item for item in request("GET", settings_path) if item["key"] == model_key)
         assert field_key_print in {field["key"] for field in model_definition["fields"]}

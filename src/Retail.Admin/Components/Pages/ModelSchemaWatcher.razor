@@ -1,0 +1,60 @@
+@implements IAsyncDisposable
+@inject EditorSessions Sessions
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback Changed { get; set; }
+    [Parameter] public bool Ready { get; set; } = true;
+
+    private readonly CancellationTokenSource stopping = new();
+    private Task? polling;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) polling = WatchAsync(stopping.Token);
+    }
+
+    private async Task WatchAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
+        string? revision = null;
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    using var client = await Sessions.CreateClientAsync(SessionId);
+                    var snapshot = await client.GetFromJsonAsync<SchemaSnapshot>("/api/model-editor/schema-revision", token);
+                    if (Ready && snapshot?.Revision is string current && current != revision)
+                    {
+                        var isChange = revision is not null;
+                        revision = current;
+                        if (isChange) await InvokeAsync(() => Changed.InvokeAsync());
+                    }
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                {
+                    return;
+                }
+                catch (Exception ex) when (!token.IsCancellationRequested &&
+                    ex is (HttpRequestException or OperationCanceledException or System.Text.Json.JsonException))
+                {
+                    // Retry when the API becomes reachable.
+                }
+
+                if (!await timer.WaitForNextTickAsync(token)) break;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await stopping.CancelAsync();
+        if (polling is not null) await polling;
+        stopping.Dispose();
+    }
+
+    private sealed record SchemaSnapshot(string? Revision);
+}

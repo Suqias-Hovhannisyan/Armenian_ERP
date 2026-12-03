@@ -2,6 +2,8 @@
 @using Retail.Contracts
 @inject EditorSessions Sessions
 
+<ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshModelsAsync" />
+
 <main id="main-content" tabindex="-1" class="wrap editor">
     <section class="card">
         <label for="print-model">@T("Մոդել")</label>
@@ -52,8 +54,16 @@
     private bool busy, saved, loaded;
     private string? error;
 
-    protected override Task OnInitializedAsync() => RunAsync(async client =>
-        models = await client.GetFromJsonAsync<PrintModel[]>($"{Path}/models") ?? []);
+    protected override Task OnInitializedAsync() => RefreshModelsAsync();
+
+    private Task RefreshModelsAsync() => RunAsync(async client =>
+    {
+        var key = selected?.Key;
+        models = await client.GetFromJsonAsync<PrintModel[]>($"{Path}/models") ?? [];
+        selected = models.FirstOrDefault(model => model.Key == key);
+        if (selected is null) { loaded = false; hidden.Clear(); return; }
+        hidden.IntersectWith(selected.Fields.Select(field => field.Key));
+    });
 
     private Task SelectAsync(ChangeEventArgs args) => RunAsync(async client =>
     {

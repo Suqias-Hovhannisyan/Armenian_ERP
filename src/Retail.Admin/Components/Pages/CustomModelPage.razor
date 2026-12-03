@@ -6,6 +6,8 @@
 @using System.Text.Json
 @inject EditorSessions Sessions
 
+<ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshFieldsAsync" />
+
 <main id="main-content" tabindex="-1" class="wrap editor">
     <section class="card">
         @if (error is not null) { <p role="alert" class="notice error">@error</p> }
@@ -67,7 +69,7 @@
             {
                 <button type="button" @onclick="() => Edit(null)" disabled="@busy">@T("Ավելացնել գրառում")</button>
             }
-            <PagedList Items="@rows" ModelKey="@(ListViews.CustomPrefix + ModelKey)" SessionId="@SessionId" Context="pageRows">
+            <PagedList Items="@rows" ModelKey="@(ListViews.CustomPrefix + ModelKey)" SchemaVersion="@schemaVersion" SessionId="@SessionId" Context="pageRows">
                 <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@(ListViews.CustomPrefix + ModelKey)" Title="@(model.Label)"><table>
                     <thead><tr><th scope="col" data-print-field="name">@T("Անվանում")</th>
                         @foreach (var field in fields) { <th scope="col" data-print-field="@field.Key">@field.Label</th> }
@@ -103,6 +105,7 @@
     private string? error, message;
     private Guid? editingId;
     private bool busy, editing;
+    private int schemaVersion;
     private string ModelPath => $"/api/model-editor/models/{Uri.EscapeDataString(ModelKey)}";
 
     protected override Task OnInitializedAsync() => RunAsync(async client =>
@@ -110,13 +113,33 @@
         var models = await client.GetFromJsonAsync<ConfigurableModel[]>("/api/model-editor/models/") ?? [];
         var current = models.SingleOrDefault(item => item.Key == ModelKey);
         if (current is null) { error = T("Ընտրված տարրը չի գտնվել։"); return; }
-        fields = (await client.GetFromJsonAsync<CustomModelField[]>($"{ModelPath}/fields") ?? [])
-            .Where(field => field.Position.HasValue).ToArray();
         rows = await client.GetFromJsonAsync<CustomModelEntry[]>($"{ModelPath}/entries") ?? [];
-        foreach (var target in fields.Select(field => field.TargetModelKey).OfType<string>().Distinct())
-            references[target] = await client.GetFromJsonAsync<ModelRecord[]>($"/api/model-editor/models/{Uri.EscapeDataString(target)}/records") ?? [];
+        await LoadFieldsAsync(client);
         model = current;
     });
+
+    private Task RefreshFieldsAsync() => RunAsync(LoadFieldsAsync);
+
+    private async Task LoadFieldsAsync(HttpClient client)
+    {
+        var placed = (await client.GetFromJsonAsync<CustomModelField[]>($"{ModelPath}/fields") ?? [])
+            .Where(field => field.Position.HasValue).ToArray();
+        var options = new Dictionary<string, ModelRecord[]>(StringComparer.Ordinal);
+        foreach (var target in placed.Select(field => field.TargetModelKey).OfType<string>().Distinct())
+            options[target] = await client.GetFromJsonAsync<ModelRecord[]>($"/api/model-editor/models/{Uri.EscapeDataString(target)}/records") ?? [];
+        if (editing)
+        {
+            var row = rows.FirstOrDefault(item => item.Id == editingId);
+            foreach (var field in placed)
+                inputs.TryAdd(field.Key, InputText(row?.Values.GetValueOrDefault(field.Key) ?? default));
+            foreach (var key in inputs.Keys.Where(key => !placed.Any(field => field.Key == key)).ToArray())
+                inputs.Remove(key);
+        }
+        references.Clear();
+        foreach (var (key, values) in options) references.Add(key, values);
+        fields = placed;
+        schemaVersion++;
+    }
 
     private void Edit(CustomModelEntry? row)
     {

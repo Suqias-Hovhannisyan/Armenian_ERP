@@ -1,6 +1,8 @@
 @inject EditorSessions Sessions
 @inject NavigationManager Navigation
 
+<ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshFieldsAsync" />
+
 @if (error is not null) { <p class="notice error" role="alert">@error</p> }
 @if (message is not null) { <p class="notice success" role="status">@message</p> }
 <section class="card">
@@ -121,9 +123,12 @@
         }
     });
 
-    private async Task LoadProductAsync(Guid id)
+    private Task RefreshFieldsAsync() => Guid.TryParse(selectedProduct, out var id)
+        ? RunAsync(() => LoadProductAsync(id, preserveValues: true)) : Task.CompletedTask;
+
+    private async Task LoadProductAsync(Guid id, bool preserveValues = false)
     {
-        ResetProduct();
+        if (!preserveValues) ResetProduct();
         var product = products.SingleOrDefault(item => item.Id == id);
         if (product is null)
         {
@@ -135,16 +140,21 @@
         var fields = await client.GetFromJsonAsync<Field[]>("/api/products/form") ?? [];
         var storedValues = await client.GetFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(
             $"/api/products/{id}/custom-fields") ?? [];
+        var options = new Dictionary<string, CatalogRecord[]>();
         foreach (var field in fields)
         {
             if (field.Type == "reference")
-            {
-                referenceOptions[field.Key] = await client.GetFromJsonAsync<CatalogRecord[]>(
+                options[field.Key] = await client.GetFromJsonAsync<CatalogRecord[]>(
                     $"/api/products/form/{field.Key}/options") ?? [];
-            }
-            values.Add(field.Key, FormatValue(storedValues.GetValueOrDefault(field.Key)));
         }
 
+        var previous = preserveValues ? new Dictionary<string, string>(values) : [];
+        values.Clear();
+        referenceOptions.Clear();
+        foreach (var field in fields)
+            values[field.Key] = previous.TryGetValue(field.Key, out var input)
+                ? input : FormatValue(storedValues.GetValueOrDefault(field.Key));
+        foreach (var (key, entries) in options) referenceOptions.Add(key, entries);
         formFields = fields;
         loadedProduct = product;
     }

@@ -1,0 +1,39 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<ModelSchemaWatcher SessionId="@SessionId" Changed="LoadAsync" />
+@if (models.Length > 0)
+{
+    <section class="wrap editor" aria-label="@T("Լրացուցիչ դաշտեր")">
+        @foreach (var model in models)
+        {
+            <details class="card" @key="model.Key" open>
+                <summary>@T(model.Label) · @T("Լրացուցիչ դաշտեր")</summary>
+                <BuiltInModelViewer Model="@model" SessionId="@SessionId" RecordsOnly="true" />
+            </details>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter, EditorRequired] public string NativePath { get; set; } = "";
+    private BuiltInModel[] models = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            models = await client.GetFromJsonAsync<BuiltInModel[]>(
+                $"/api/model-editor/built-in-models/placed?path={Uri.EscapeDataString(NativePath)}") ?? [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            // The main operational page remains available while configuration is unavailable.
+        }
+    }
+}

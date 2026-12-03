@@ -2,6 +2,8 @@
 @using Retail.Contracts
 @inject EditorSessions Sessions
 
+<ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshSchemaAsync" />
+
 <main id="main-content" tabindex="-1" class="wrap editor">
     <section class="card">
         <button type="button" class="secondary" @onclick="RefreshAsync" disabled="@busy">@T("Թարմացնել մոդելներն ու դաշտերը")</button>
@@ -62,13 +64,20 @@
 
     protected override Task OnInitializedAsync() => RefreshAsync();
 
-    private Task RefreshAsync() => RunAsync(async client =>
+    private Task RefreshAsync() => RefreshSchemaAsync(preserveChanges: false);
+    private Task RefreshSchemaAsync() => RefreshSchemaAsync(preserveChanges: true);
+
+    private Task RefreshSchemaAsync(bool preserveChanges) => RunAsync(async client =>
     {
+        var previousModel = model;
+        var currentFields = preserveChanges ? fields.ToDictionary(field => field.Key, StringComparer.Ordinal) : null;
         customViews = await client.GetFromJsonAsync<ListViewDefinition[]>("/api/list-views/models") ?? [];
         if (model != "products" && !ListViews.BuiltIn.Any(view => view.Key == model) && !customViews.Any(view => view.Key == model))
             model = "products";
-        fields = [];
-        fields = await client.GetFromJsonAsync<Field[]>(Path) ?? [];
+        var loaded = await client.GetFromJsonAsync<Field[]>(Path) ?? [];
+        fields = currentFields is not null && model == previousModel
+            ? loaded.Select(field => currentFields.GetValueOrDefault(field.Key) ?? field).ToArray()
+            : loaded;
     });
 
     private Task ChangeModelAsync(ChangeEventArgs args) => RunAsync(async client =>
