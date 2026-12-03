@@ -65,6 +65,8 @@ else
     [Parameter] public int FocusVersion { get; set; }
     [Parameter] public string? ModelKey { get; set; }
     [Parameter] public string? SessionId { get; set; }
+    [Parameter] public int SchemaVersion { get; set; }
+    private int loadedSchemaVersion;
     [Parameter] public bool AlreadyPaged { get; set; }
 
     private const int Size = 20;
@@ -81,19 +83,26 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        if (loadedModel != ModelKey || loadedSession != SessionId)
+        var modelChanged = loadedModel != ModelKey || loadedSession != SessionId;
+        if (modelChanged || loadedSchemaVersion != SchemaVersion)
         {
+            var previousGroup = modelChanged ? "" : groupKey;
+            var previousSort = modelChanged ? "" : sortKey;
+            loadedSchemaVersion = SchemaVersion;
             loadedModel = ModelKey;
             loadedSession = SessionId;
             groupKey = sortKey = "";
-            descending = false;
-            page = 1;
+            if (modelChanged)
+            {
+                descending = false;
+                page = 1;
+            }
             rules = [];
             accessors.Clear();
             definition = ListViews.BuiltIn.FirstOrDefault(view => view.Key == ModelKey);
             var customModel = ModelKey?.StartsWith(ListViews.CustomPrefix, StringComparison.Ordinal) == true ||
                 ModelKey?.StartsWith(BuiltInViewKeys.Prefix, StringComparison.Ordinal) == true;
-            ApplySelection();
+            Rebuild();
             if ((definition is not null || customModel) && SessionId is not null)
             {
                 var key = ModelKey;
@@ -113,6 +122,8 @@ else
                         if (properties is not null) accessors[field.Key] = properties;
                     }
                     rules = loaded.Where(rule => accessors.ContainsKey(rule.Key)).ToArray();
+                    groupKey = rules.Any(rule => rule.CanGroup && rule.Key == previousGroup) ? previousGroup : "";
+                    sortKey = rules.Any(rule => rule.CanSort && rule.Key == previousSort) ? previousSort : "";
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
                 {

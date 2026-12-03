@@ -106,7 +106,22 @@ internal static class BuiltInModels
         var group = app.MapGroup("/api/model-editor/built-in-models").WithMetadata(new AdminOnly());
         new CustomModelForms(connectionString, builtIn: true).MapFieldEndpoints(group);
         new BuiltInRecordValues(connectionString).MapEndpoint(group);
-        group.MapGet("", () => Definitions.Select(item => item.Model));
+        group.MapGet("", () => Definitions.Select(item => item.Model.Page is null
+            ? item.Model with { Page = $"/system-models/{item.Model.Key}" }
+            : item.Model));
+        group.MapGet("/placed", async (string path, CancellationToken token) =>
+        {
+            var models = Definitions.Where(item => item.Model.Page == path && item.Model.Key != "products").ToArray();
+            if (models.Length == 0) return Array.Empty<BuiltInModel>();
+
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            using var command = new SqlCommand("SELECT DISTINCT ModelKey FROM dbo.BuiltInModelFields WHERE FormPosition IS NOT NULL;", connection);
+            using var reader = await command.ExecuteReaderAsync(token);
+            var placed = new HashSet<string>(StringComparer.Ordinal);
+            while (await reader.ReadAsync(token)) placed.Add(reader.GetString(0));
+            return models.Where(item => placed.Contains(item.Model.Key)).Select(item => item.Model).ToArray();
+        });
         group.MapGet("/{key}", async (string key, int? page, CancellationToken token) =>
         {
             var definition = Definitions.FirstOrDefault(item => item.Model.Key == key)

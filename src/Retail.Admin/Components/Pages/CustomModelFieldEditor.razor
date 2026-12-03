@@ -1,6 +1,8 @@
 @using Retail.Contracts
 @inject EditorSessions Sessions
 
+<ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshEditorAsync" />
+
 <section class="card">
     <h3>@Model.Label · @T("Մոդելի դաշտեր")</h3>
     @if (error is not null) { <p role="alert" class="notice error">@error</p> }
@@ -71,7 +73,9 @@
     private int NextPosition => Math.Min(10000, fields.Where(item => item.Position.HasValue)
         .Select(item => item.Position!.Value).DefaultIfEmpty(0).Max() + 10);
 
-    protected override Task OnInitializedAsync() => RunAsync(async client =>
+    protected override Task OnInitializedAsync() => RefreshEditorAsync();
+
+    private Task RefreshEditorAsync() => RunAsync(async client =>
     {
         types = await client.GetFromJsonAsync<FieldTypeDefinition[]>("/api/model-editor/field-types") ?? [];
         await ReloadAsync(client);

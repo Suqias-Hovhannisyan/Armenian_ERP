@@ -3,6 +3,8 @@
 @using System.Text.Json
 @inject EditorSessions Sessions
 
+<ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshSchemaAsync" />
+
 @if (error is not null) { <p role="alert" class="notice error">@error</p> }
 @if (!RecordsOnly && Model.Page is not null) { <a href="@Model.Page">@T("Բացել մոդելի էջը")</a> }
 @if (result is not null)
@@ -28,8 +30,8 @@
     {
         <form class="inline-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div>
-                <label for="built-in-field-key">@T("Դաշտ")</label>
-                <select id="built-in-field-key" value="@selectedKey" @onchange="SelectField" disabled="@busy">
+                <label for="@($"built-in-field-key-{Model.Key}")">@T("Դաշտ")</label>
+                <select id="@($"built-in-field-key-{Model.Key}")" value="@selectedKey" @onchange="SelectField" disabled="@busy">
                     @foreach (var field in result.Fields.Where(item => item.CanEdit))
                     {
                         <option value="@field.Key">@field.Label</option>
@@ -37,10 +39,10 @@
                 </select>
             </div>
             <div>
-                <label for="built-in-field-value">@T("Արժեք")</label>
+                <label for="@($"built-in-field-value-{Model.Key}")">@T("Արժեք")</label>
                 @if (selected.TargetModelKey is string target)
                 {
-                    <select id="built-in-field-value" @bind="input" disabled="@busy">
+                    <select id="@($"built-in-field-value-{Model.Key}")" @bind="input" disabled="@busy">
                         <option value="">@T("Չսահմանված")</option>
                         @foreach (var option in references.GetValueOrDefault(target) ?? [])
                         {
@@ -50,18 +52,18 @@
                 }
                 else if (selected.Type == "boolean")
                 {
-                    <select id="built-in-field-value" @bind="input" disabled="@busy">
+                    <select id="@($"built-in-field-value-{Model.Key}")" @bind="input" disabled="@busy">
                         <option value="">@T("Չսահմանված")</option>
                         <option value="true">@T("Այո")</option><option value="false">@T("Ոչ")</option>
                     </select>
                 }
                 else if (selected.Type == "multiline")
                 {
-                    <textarea id="built-in-field-value" @bind="input" maxlength="2000" disabled="@busy"></textarea>
+                    <textarea id="@($"built-in-field-value-{Model.Key}")" @bind="input" maxlength="2000" disabled="@busy"></textarea>
                 }
                 else
                 {
-                    <input id="built-in-field-value" value="@input" @onchange="args => input = args.Value?.ToString() ?? string.Empty"
+                    <input id="@($"built-in-field-value-{Model.Key}")" value="@input" @onchange="args => input = args.Value?.ToString() ?? string.Empty"
                            type="@(selected.Type == "date" ? "date" : "text")" maxlength="2000" disabled="@busy" />
                 }
             </div>
@@ -72,10 +74,10 @@
     @if (rows.Length == 0) { <p>@T("Գրառումներ չկան։")</p> }
     else
     {
-        <PagedList Items="@rows" ModelKey="@(BuiltInViewKeys.Prefix + Model.Key)" SessionId="@SessionId" AlreadyPaged="true" Context="pageRows">
+        <PagedList Items="@rows" ModelKey="@(BuiltInViewKeys.Prefix + Model.Key)" SessionId="@SessionId" AlreadyPaged="true" SchemaVersion="@schemaVersion" Context="pageRows">
             <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@Model.Key" Title="@(RecordsOnly ? T(Model.Label) : T(Model.Label) + " · " + T("Մոդելի գրառումներ"))"><table>
                 <thead><tr>
-                    @foreach (var field in VisibleRecordFields) { <th scope="col" data-print-field="@field.Key">@(RecordsOnly && field.Key == "Name" ? T("Մատակարար") : field.Label ?? field.Key)</th> }
+                    @foreach (var field in VisibleRecordFields) { <th scope="col" data-print-field="@field.Key">@(RecordsOnly && Model.Key == "suppliers" && field.Key == "Name" ? T("Մատակարար") : field.Label ?? field.Key)</th> }
                     @if (result.Fields.Any(field => field.CanEdit)) { <th scope="col" data-print-omit-column>@T("Գործողություն")</th> }
                 </tr></thead>
                 <tbody>
@@ -109,19 +111,27 @@
     [Parameter] public bool RecordsOnly { get; set; }
     private BuiltInModelPage? result;
     private IEnumerable<BuiltInField> VisibleRecordFields => (result?.Fields ?? []).Where(item =>
-        !RecordsOnly || item.Key == "Name" || item.CanEdit);
+        !RecordsOnly || item.CanEdit || IsRecordIdentifier(item.Key));
+
+    private bool IsRecordIdentifier(string key) => Model.Key == "suppliers" ? key == "Name" :
+        key is "Name" or "Id" or "Number" or "Code" or "Email" or "Gtin" or "Serial" or "MovementId"
+            or "ReceiptId" or "LineNumber" or "OrderId" or "SaleId" or "OccurredAtUtc" or "CreatedAtUtc";
     private BuiltInViewerRow[] rows = [];
     private readonly Dictionary<string, ModelRecord[]> references = new(StringComparer.Ordinal);
     private BuiltInViewerRow? editing;
     private string selectedKey = "", input = "";
     private BuiltInField? SelectedField => result?.Fields.FirstOrDefault(item => item.Key == selectedKey && item.CanEdit);
     private string Path => $"/api/model-editor/built-in-models/{Uri.EscapeDataString(Model.Key)}";
-    private int page = 1;
+    private int page = 1, schemaVersion;
     private bool busy;
     private string? error;
     protected override Task OnInitializedAsync() => LoadAsync(1);
 
-    private Task LoadAsync(int number) => RunAsync(async client =>
+    private Task RefreshSchemaAsync() => LoadAsync(page, preserveEdit: true);
+
+    private Task LoadAsync(int number) => LoadAsync(number, preserveEdit: false);
+
+    private Task LoadAsync(int number, bool preserveEdit) => RunAsync(async client =>
     {
         var loaded = await client.GetFromJsonAsync<BuiltInModelPage>($"{Path}?page={number}")
             ?? throw new JsonException();
@@ -131,7 +141,10 @@
         result = loaded;
         rows = loaded.Records.Zip(loaded.RowKeys, (values, key) => new BuiltInViewerRow(key, values)).ToArray();
         page = number;
-        editing = null;
+        if (preserveEdit) schemaVersion++;
+        editing = preserveEdit && editing is not null && SelectedField is not null
+            ? rows.FirstOrDefault(row => row.Key == editing.Key)
+            : null;
     });
 
     private void Edit(BuiltInViewerRow row)

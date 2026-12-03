@@ -18,6 +18,7 @@
 @page "/accounts"
 @page "/model-editor"
 @page "/models/{ModelKey}"
+@page "/system-models/{SystemModelKey}"
 @page "/settings/field-types"
 @using Retail.Contracts
 @page "/login"
@@ -200,13 +201,17 @@ else if (Page == "catalogSettings")
     }
     else { <main id="main-content"><p>@T("Անհրաժեշտ է ադմինիստրատորի դեր։")</p></main> }
 }
-else if (Page is "customModel" or "fieldTypes")
+else if (Page is "customModel" or "fieldTypes" or "systemModel")
 {
     if (account.Role == "Admin")
     {
         @if (Page == "fieldTypes")
         {
             <FieldTypeSettings SessionId="@(sessionId!)" />
+        }
+        else if (Page == "systemModel")
+        {
+            <SystemModelPage @key="SystemModelKey" SessionId="@(sessionId!)" ModelKey="@(SystemModelKey!)" />
         }
         else
         {
@@ -232,6 +237,12 @@ else
     <Home ProductId="@ProductId" CanSetIdentifiers="@(account.Role == "Admin")" Section="@(Page == "editor" ? "new" : Page is "new" or "warehouse" or "returns" or "categories" or "units" or "discounts" ? Page : "products")" SessionId="@(sessionId!)" CanManageStock="@(account.Role is "Manager" or "Admin")" />
 }
 
+@if (account?.Role == "Admin" && !unavailable && Page is
+    ("categories" or "units" or "warehouse" or "discounts" or "sales" or "returns" or "purchase" or "settings" or "accounts"))
+{
+    <NativeModelFields SessionId="@(sessionId!)" NativePath="@(Context.Request.Path.Value!.TrimEnd('/').ToLowerInvariant())" />
+}
+
 </div>
 </div>
 
@@ -246,8 +257,9 @@ else
 
     [SupplyParameterFromQuery] public string? SelectedModel { get; set; }
     [Parameter] public string? ModelKey { get; set; }
+    [Parameter] public string? SystemModelKey { get; set; }
     private ConfigurableModel[] navigationModels = [];
-    private string Page => ModelKey is not null ? "customModel" : Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
+    private string Page => SystemModelKey is not null ? "systemModel" : ModelKey is not null ? "customModel" : Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch {
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
         "/sales/discounts" => "discounts", "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
@@ -258,6 +270,7 @@ else
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
         : EditorSessions.Destination(Context.Request.Path + ((Page is "editor" or "new") && ProductId.HasValue ? $"?productId={ProductId:D}" : ""));
     private string Title => Page switch {
+        "systemModel" => T("Մոդելի գրառումներ"),
         "printSettings" => T("Տպման կարգավորումներ"),
         "catalogSettings" => T("Ցուցակների կարգավորումներ"), "discounts" => T("Զեղչեր"), "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),

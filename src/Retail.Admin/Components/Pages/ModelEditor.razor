@@ -5,6 +5,8 @@
 @inject EditorSessions Sessions
 @inject NavigationManager Navigation
 
+<ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshAsync" />
+
     @if (error is not null)
     {
         <p class="notice error" role="alert">@error</p>
