@@ -1,3 +1,4 @@
+@using Retail.Contracts
 <aside class="retail-sidebar">
     <nav class="primary-nav" aria-label="@T("Հիմնական նավիգացիա")">
           @if (Role is not null)
@@ -47,12 +48,25 @@
             </div>
         </details>
         }
-        <details class="warehouse-menu" open="@(CurrentPage is "editor" or "accounts" or "settings" or "catalogSettings")">
+        @if (Role == "Admin" && Models.Any(model => model.ShowInMenu))
+        {
+            <details class="warehouse-menu" open="@(CurrentPage == "customModel")">
+                <summary>@T("Լրացուցիչ մոդելներ")</summary>
+                <div class="warehouse-links">
+                    @foreach (var model in Models.Where(model => model.ShowInMenu))
+                    {
+                        <a href="@($"/models/{model.Key}")" aria-current="@(ActiveModel == model.Key ? "page" : null)">@model.Label</a>
+                    }
+                </div>
+            </details>
+        }
+        <details class="warehouse-menu" open="@(CurrentPage is "editor" or "accounts" or "settings" or "catalogSettings" or "fieldTypes")">
             <summary>@T("Կարգավորումներ")</summary>
             <div class="warehouse-links">
                 <a href="/model-editor" aria-current="@PageState("editor")">@T("Մոդելների խմբագրիչ")</a>
                 @if (Role == "Admin")
                 {
+                    <a href="/settings/field-types" aria-current="@PageState("fieldTypes")">@T("Դաշտերի տեսակներ")</a>
                     <a href="/settings/catalog" aria-current="@PageState("catalogSettings")">@T("Ցուցակների կարգավորումներ")</a>
                     <a href="/settings/purchase" aria-current="@PageState("settings")">@T("Գնումների կարգավորումներ")</a>
                     <a href="/accounts" aria-current="@PageState("accounts")">@T("Օգտատերեր")</a>
@@ -66,6 +80,9 @@
     [Parameter, EditorRequired] public string CurrentPage { get; set; } = "";
 
     [Parameter] public string? Role { get; set; }
+
+    [Parameter] public ConfigurableModel[] Models { get; set; } = [];
+    [Parameter] public string? ActiveModel { get; set; }
 
     private string? PageState(string page) => CurrentPage == page ? "page" : null;
 }

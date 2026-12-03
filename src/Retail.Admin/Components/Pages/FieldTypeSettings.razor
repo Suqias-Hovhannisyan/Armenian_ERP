@@ -1,0 +1,77 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    <section class="card">
+        @if (error is not null) { <p role="alert" class="notice error">@error</p> }
+        <form class="inline-form" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+            <div><label for="type-key">@T("Կոդ")</label><input id="type-key" @bind="key" maxlength="64" pattern="[a-z][a-z0-9_]*" required disabled="@busy" /></div>
+            <div><label for="type-label">@T("Անվանում")</label><input id="type-label" @bind="label" maxlength="200" required disabled="@busy" /></div>
+            <div>
+                <label for="base-type">@T("Հիմքային տեսակ")</label>
+                <select id="base-type" @bind="baseType" disabled="@busy">
+                    @foreach (var type in ModelFieldTypes.BuiltIn)
+                    {
+                        <option value="@type.Key">@T(type.Label)</option>
+                    }
+                </select>
+            </div>
+            <button type="submit" disabled="@busy">@T("Ավելացնել տեսակ")</button>
+        </form>
+        <PagedList Items="@types" Context="rows">
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">@T("Կոդ")</th><th scope="col">@T("Անվանում")</th><th scope="col">@T("Հիմքային տեսակ")</th></tr></thead>
+                <tbody>
+                    @foreach (var type in rows)
+                    {
+                        <tr @key="type.Key"><td><code>@type.Key</code></td><td>@T(type.Label)</td>
+                            <td>@T(ModelFieldTypes.BuiltIn.Single(item => item.Key == type.BaseType).Label)</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        </PagedList>
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private const string Path = "/api/model-editor/field-types";
+    private FieldTypeDefinition[] types = [];
+    private string key = "", label = "", baseType = "text";
+    private bool busy;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => RunAsync(async client =>
+        types = await client.GetFromJsonAsync<FieldTypeDefinition[]>(Path) ?? []);
+
+    private Task CreateAsync() => RunAsync(async client =>
+    {
+        using var response = await client.PostAsJsonAsync(Path, new { key = key.Trim(), label = label.Trim(), baseType });
+        if (!response.IsSuccessStatusCode)
+        {
+            error = await RetailApiErrors.DetailAsync(response) ?? T("Ստուգիր մուտքագրված տվյալները։");
+            return;
+        }
+        var type = await response.Content.ReadFromJsonAsync<FieldTypeDefinition>() ?? throw new System.Text.Json.JsonException();
+        types = [.. types, type];
+        key = label = "";
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            await action(client);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+        }
+        finally { busy = false; }
+    }
+}

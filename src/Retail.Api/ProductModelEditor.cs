@@ -5,7 +5,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Retail.Api;
 
-internal sealed record ProductCustomField(string Key, string Label, string Type, int? Position, bool ManagerCanUse, string? TargetModelKey)
+internal sealed record ProductCustomField(string Key, string Label, string Type, int? Position, bool ManagerCanUse, string? TargetModelKey, string? FieldTypeKey = null)
 {
     public bool Placed => Position.HasValue;
 }
@@ -45,7 +45,7 @@ internal sealed class ProductModelEditor(string connectionString)
             await RequireEditorAsync(connection, transaction, role, token);
             var key = request.Key ?? "";
             var label = request.Label?.Trim();
-            var type = request.Type;
+            var typeKey = request.Type;
             if (!IsValidKey(key) || ProductKeys.Contains(key))
             {
                 throw RetailException.Invalid("Use a new key starting with a lowercase letter, followed by up to 63 lowercase letters, digits or underscores.");
@@ -56,9 +56,18 @@ internal sealed class ProductModelEditor(string connectionString)
                 throw RetailException.Invalid("Provide a field label of 1–200 characters.");
             }
 
-            if (type is not ("text" or "integer" or "boolean" or "reference"))
+            if (!ModelFieldTypes.ValidKey(typeKey))
+                throw RetailException.Invalid("Select a valid field type.");
+
+            var builtIn = ModelFieldTypes.BuiltIn.FirstOrDefault(fieldType => fieldType.Key == typeKey);
+            var type = builtIn?.BaseType;
+            var customTypeKey = builtIn is null ? typeKey : null;
+            if (type is null)
             {
-                throw RetailException.Invalid("Field type must be text, integer, boolean or reference.");
+                using var typeLookup = new SqlCommand("SELECT BaseType FROM dbo.ModelFieldTypes WHERE TypeKey=@type;", connection, transaction);
+                typeLookup.Parameters.Add("@type", SqlDbType.VarChar, 64).Value = typeKey!;
+                type = await typeLookup.ExecuteScalarAsync(token) as string
+                    ?? throw RetailException.Invalid("The selected field type does not exist.");
             }
 
             if (type == "reference")
@@ -82,20 +91,21 @@ internal sealed class ProductModelEditor(string connectionString)
             }
 
             await using var command = new SqlCommand("""
-                INSERT INTO dbo.ProductCustomFields(FieldKey, Label, FieldType, TargetModelKey)
-                SELECT @key, @label, @type, @target
+                INSERT INTO dbo.ProductCustomFields(FieldKey, Label, FieldType, TargetModelKey, FieldTypeKey)
+                SELECT @key, @label, @type, @target, @customType
                 WHERE NOT EXISTS (SELECT 1 FROM dbo.ProductCustomFields WHERE FieldKey = @key);
                 """, connection, transaction);
             AddKey(command, key);
             command.Parameters.Add("@target", SqlDbType.VarChar, 64).Value = (object?)request.TargetModelKey ?? DBNull.Value;
             command.Parameters.Add("@label", SqlDbType.NVarChar, 200).Value = label;
             command.Parameters.Add("@type", SqlDbType.VarChar, 12).Value = type;
+            command.Parameters.Add("@customType", SqlDbType.VarChar, 64).Value = (object?)customTypeKey ?? DBNull.Value;
             if (await command.ExecuteNonQueryAsync(token) == 0)
             {
                 throw RetailException.Conflict("This field key is already in use.");
             }
 
-            return new ProductCustomField(key, label, type, null, false, request.TargetModelKey);
+            return new ProductCustomField(key, label, type, null, false, request.TargetModelKey, customTypeKey);
         }, token);
     }
 
@@ -348,7 +358,7 @@ internal sealed class ProductModelEditor(string connectionString)
         SqlTransaction transaction, RetailRole? runtimeRole, CancellationToken token)
     {
         await using var command = new SqlCommand("""
-            SELECT FieldKey, Label, FieldType, FormPosition, ManagerCanUse, TargetModelKey
+            SELECT FieldKey, Label, FieldType, FormPosition, ManagerCanUse, TargetModelKey, FieldTypeKey
             FROM dbo.ProductCustomFields
             WHERE @editor = 1 OR (FormPosition IS NOT NULL AND (@isAdmin = 1 OR ManagerCanUse = 1))
             ORDER BY CASE WHEN FormPosition IS NULL THEN 1 ELSE 0 END, FormPosition, FieldKey;
@@ -361,7 +371,7 @@ internal sealed class ProductModelEditor(string connectionString)
         while (await reader.ReadAsync(token))
         {
             fields.Add(new ProductCustomField(reader.GetString(0), reader.GetString(1), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.GetBoolean(4), reader.IsDBNull(5) ? null : reader.GetString(5)));
+                reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.GetBoolean(4), reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6)));
         }
 
         return fields;
@@ -433,8 +443,11 @@ internal sealed class ProductModelEditor(string connectionString)
     private static string? ValidateValue(string type, JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Null => null,
-        JsonValueKind.String when type == "text" && value.GetString()!.Length <= 2000 => value.GetRawText(),
+        JsonValueKind.String when type is ("text" or "multiline") && value.GetString()!.Length <= 2000 => value.GetRawText(),
         JsonValueKind.Number when type == "integer" && value.TryGetInt64(out _) => value.GetRawText(),
+        JsonValueKind.Number when type == "decimal" && value.TryGetDecimal(out _) => value.GetRawText(),
+        JsonValueKind.String when type == "date" && DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _) => value.GetRawText(),
         JsonValueKind.True or JsonValueKind.False when type == "boolean" => value.GetRawText(),
         _ => throw RetailException.Invalid("Send a value that matches the field type or null to clear it. Text is limited to 2000 characters.")
     };

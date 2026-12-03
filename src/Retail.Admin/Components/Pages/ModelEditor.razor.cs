@@ -1,12 +1,13 @@
 using Microsoft.AspNetCore.Components;
+using Retail.Contracts;
 
 namespace Retail.Admin.Components.Pages;
 
 public partial class ModelEditor
 {
     private const string CatalogPath = "/api/model-editor/models";
-    private CatalogModel[] catalogModels = [];
-    private CatalogRecord[] catalogRecords = [];
+    private ConfigurableModel[] catalogModels = [];
+    private ModelRecord[] catalogRecords = [];
     private string catalogModelKey = "";
     private string targetModelKey = "";
     private string modelKey = "";
@@ -27,7 +28,8 @@ public partial class ModelEditor
 
     private async Task ReloadCatalogAsync(HttpClient client)
     {
-        catalogModels = await client.GetFromJsonAsync<CatalogModel[]>(CatalogPath) ?? [];
+        catalogModels = await client.GetFromJsonAsync<ConfigurableModel[]>(CatalogPath) ?? [];
+        if (!catalogModels.Any(model => model.Key == catalogModelKey)) catalogModelKey = "";
         await LoadRecordsAsync(client);
     }
 
@@ -44,7 +46,7 @@ public partial class ModelEditor
         catalogRecords = [];
         if (catalogModelKey.Length > 0)
         {
-            catalogRecords = await client.GetFromJsonAsync<CatalogRecord[]>($"{CatalogPath}/{catalogModelKey}/records") ?? [];
+            catalogRecords = await client.GetFromJsonAsync<ModelRecord[]>($"{CatalogPath}/{catalogModelKey}/records") ?? [];
         }
     }
 
@@ -59,6 +61,14 @@ public partial class ModelEditor
         message = T("Գրառումն ավելացվել է։");
     });
 
-    private sealed record CatalogModel(string Key, string Label);
-    private sealed record CatalogRecord(Guid Id, string Name);
+    private Task ToggleModelMenuAsync() => RunAsync(async () =>
+    {
+        var model = catalogModels.Single(item => item.Key == catalogModelKey);
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PutAsJsonAsync($"/api/model-editor/models/{model.Key}/menu",
+            new { showInMenu = !model.ShowInMenu });
+        response.EnsureSuccessStatusCode();
+        // Reload the server-rendered sidebar while retaining the selected model.
+        Navigation.NavigateTo($"/model-editor?selectedModel={Uri.EscapeDataString(model.Key)}", forceLoad: true);
+    });
 }

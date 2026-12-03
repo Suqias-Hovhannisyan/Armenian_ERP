@@ -65,9 +65,18 @@
                         <option value="false">@T("Ոչ")</option>
                     </select>
                 }
+                else if (field.Type == "multiline")
+                {
+                    <textarea id="@($"value-{field.Key}")" maxlength="2000" @bind="values[field.Key]" disabled="@busy"></textarea>
+                }
+                else if (field.Type == "date")
+                {
+                    <input id="@($"value-{field.Key}")" type="date" value="@values[field.Key]"
+                           @onchange="args => values[field.Key] = args.Value?.ToString() ?? string.Empty" disabled="@busy" />
+                }
                 else
                 {
-                    <input id="@($"value-{field.Key}")" inputmode="@(field.Type == "integer" ? "numeric" : "text")" maxlength="@(field.Type == "integer" ? 20 : 2000)" @bind="values[field.Key]" disabled="@busy" />
+                    <input id="@($"value-{field.Key}")" inputmode="@(field.Type == "integer" ? "numeric" : field.Type == "decimal" ? "decimal" : "text")" maxlength="@(field.Type == "integer" ? 20 : 2000)" @bind="values[field.Key]" disabled="@busy" />
                 }
                 <button disabled="@busy">@T("Պահպանել")</button>
             </form>
@@ -160,6 +169,16 @@
                     System.Globalization.CultureInfo.InvariantCulture, out var number))
                 {
                     error = T("Մուտքագրիր վավեր ամբողջ թիվ։");
+                    return;
+                }
+                value = number;
+            }
+            else if (field.Type == "decimal")
+            {
+                if (!decimal.TryParse(input.Replace(',', '.'), System.Globalization.NumberStyles.AllowLeadingSign |
+                    System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var number))
+                {
+                    error = T("Մուտքագրիր վավեր տասնորդական թիվ։");
                     return;
                 }
                 value = number;
