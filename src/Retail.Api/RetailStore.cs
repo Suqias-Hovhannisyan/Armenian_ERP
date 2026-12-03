@@ -265,6 +265,10 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         if (request.Lines is not { Length: > 0 and <= 500 })
             throw RetailException.Invalid("Provide between 1 and 500 cart lines.");
 
+        var manualDiscountReason = request.ManualDiscountReason?.Trim();
+        if (manualDiscountReason is { Length: > 500 })
+            throw RetailException.Invalid("Discount reason must be 500 characters or fewer.");
+
         var products = new HashSet<Guid>();
         var units = new HashSet<(string Gtin, string Serial)>();
         var lines = new List<(Guid ProductId, decimal Quantity, ScannedUnit[] Codes, decimal DiscountPercent)>();
@@ -290,7 +294,14 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
                 Codes = line.Codes.Select(code => code.Payload)
             })
         };
-        object cartInput = lines.Any(l => l.DiscountPercent != 0) ? new { Cart = fingerprint, Discounts = lines.Select(l => l.DiscountPercent.ToString("0.##", CultureInfo.InvariantCulture)) } : (object)fingerprint;
+        object cartInput = lines.Any(l => l.DiscountPercent != 0) || manualDiscountReason is not null
+            ? new
+            {
+                Cart = fingerprint,
+                Discounts = lines.Select(l => l.DiscountPercent.ToString("0.##", CultureInfo.InvariantCulture)),
+                ManualDiscountReason = manualDiscountReason
+            }
+            : fingerprint;
         return ExecuteWriteAsync(request.RequestId, cartInput, async (connection, transaction) =>
         {
             foreach (var productId in lines.Select(line => line.ProductId).OrderBy(id => id))
@@ -312,7 +323,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
             var saleId = link.Parameters.Add("@saleId", SqlDbType.UniqueIdentifier);
             foreach (var line in lines)
             {
-                var movement = await SellLineAsync(connection, transaction, line.ProductId, line.Quantity, line.Codes, cashier, token, line.DiscountPercent);
+                var movement = await SellLineAsync(connection, transaction, line.ProductId, line.Quantity, line.Codes, cashier, token, line.DiscountPercent, manualDiscountReason);
                 number.Value = movements.Count + 1;
                 saleId.Value = movement.Id;
                 await link.ExecuteNonQueryAsync(token);
@@ -323,7 +334,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
     }
 
     private static async Task<SaleMovement> SellLineAsync(SqlConnection connection, SqlTransaction transaction,
-        Guid productId, decimal quantity, ScannedUnit[] codes, AccountInfo cashier, CancellationToken token, decimal discountPercent = 0)
+        Guid productId, decimal quantity, ScannedUnit[] codes, AccountInfo cashier, CancellationToken token, decimal discountPercent = 0, string? manualDiscountReason = null)
     {
         var product = await GetProductAsync(connection, transaction, productId, token, forUpdate: true);
         if (product.Stock < quantity)
@@ -331,18 +342,30 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
             throw RetailException.Conflict("Insufficient stock for this sale.");
         }
 
+        var effectiveDiscount = product.DiscountPercent;
+        if (discountPercent > product.DiscountPercent)
+        {
+            if (cashier.Role is not ("Manager" or "Admin"))
+                throw new RetailException(403, "A Manager or Admin must approve discounts above the configured product discount.");
+            if (string.IsNullOrWhiteSpace(manualDiscountReason))
+                throw RetailException.Invalid("Enter a reason for the manual discount.");
+            effectiveDiscount = discountPercent;
+        }
+
         var id = Guid.NewGuid();
         var movement = new SaleMovement(id, product.Id, quantity, product.Stock - quantity,
-            product.UnitPriceAmd, CalculateTotal(quantity, product.UnitPriceAmd, discountPercent));
+            product.UnitPriceAmd, CalculateTotal(quantity, product.UnitPriceAmd, effectiveDiscount));
         await using var command = new SqlCommand("""
-            INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail, DiscountPercent)
-            VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail, @discount);
+            INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail, DiscountPercent, DiscountReason)
+            VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail, @discount, @discountReason);
             """, connection, transaction);
         AddId(command, "@id", id);
         AddId(command, "@productId", product.Id);
         AddQuantity(command, "@quantity", quantity);
         command.Parameters.Add("@price", SqlDbType.BigInt).Value = product.UnitPriceAmd;
-        AddQuantity(command, "@discount", discountPercent);
+        AddQuantity(command, "@discount", effectiveDiscount);
+        command.Parameters.Add("@discountReason", SqlDbType.NVarChar, 500).Value =
+            effectiveDiscount > product.DiscountPercent ? manualDiscountReason! : DBNull.Value;
         command.Parameters.Add("@cashierId", SqlDbType.NVarChar, 450).Value = (object?)cashier.UserId ?? DBNull.Value;
         command.Parameters.Add("@cashierEmail", SqlDbType.NVarChar, 256).Value = (object?)cashier.Email ?? DBNull.Value;
         await command.ExecuteNonQueryAsync(token);
