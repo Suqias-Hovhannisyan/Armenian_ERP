@@ -64,8 +64,8 @@
     private string? error;
     private string Path => $"/api/model-editor/models/{Uri.EscapeDataString(Model.Key)}/fields";
     private bool IsReference => types.FirstOrDefault(type => type.Key == typeKey)?.BaseType == "reference";
-    private int NextPosition => Math.Min(10000, fields.Where(field => field.Position.HasValue)
-        .Select(field => field.Position!.Value).DefaultIfEmpty(0).Max() + 10);
+    private int NextPosition => Math.Min(10000, fields.Where(item => item.Position.HasValue)
+        .Select(item => item.Position!.Value).DefaultIfEmpty(0).Max() + 10);
 
     protected override Task OnInitializedAsync() => RunAsync(async client =>
     {
