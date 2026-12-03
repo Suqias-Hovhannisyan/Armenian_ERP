@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
+using ProductDto = Retail.Contracts.CashierProduct;
 
 namespace Retail.Pos.Windows;
 
@@ -51,7 +52,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        ProductList.ItemsSource = await api.Get<Product[]>("/api/products");
+        ProductList.ItemsSource = (await api.Get<ProductDto[]>("/api/products")).Select(Product.From).ToArray();
         PendingPanel.Visibility = Visibility.Collapsed;
         SalePanel.Visibility = Visibility.Visible;
         StatusText.Text = pending is null ? current.Email : "Կա չհաստատված վաճառք։ Սեղմիր «Կրկին հաստատել»։";
@@ -135,7 +136,7 @@ public partial class MainWindow : Window
         if (withPrefix && !marked)
             throw new InvalidOperationException("Ստուգիր Data Matrix կոդը։");
         var barcode = marked ? value.Substring(2, 14) : raw.Trim();
-        var product = await api.Get<Product>($"/api/products/by-barcode/{Uri.EscapeDataString(barcode)}");
+        var product = Product.From(await api.Get<ProductDto>($"/api/products/by-barcode/{Uri.EscapeDataString(barcode)}"));
         var profile = await api.Get<Identifiers>($"/api/products/{product.Id}/identifiers");
         if (profile.RequiresMarking && !marked)
         {
