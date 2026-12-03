@@ -19,6 +19,17 @@ public sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd
     Guid? CategoryId, string? CategoryName, Guid UnitId, string UnitName, string UnitCode,
     string? Barcode = null, string? DataMatrix = null, string? AtgCode = null, string? Gtin = null, bool RequiresMarking = false, decimal? CostPriceAmd = null,
     Guid? DiscountId = null, string? DiscountName = null, decimal DiscountPercent = 0);
+public sealed record CashierProduct(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock,
+    Guid? CategoryId, string? CategoryName, Guid UnitId, string UnitName, string UnitCode,
+    string? Barcode, string? DataMatrix, string? AtgCode, string? Gtin, bool RequiresMarking,
+    Guid? DiscountId, string? DiscountName, decimal DiscountPercent)
+{
+    public static CashierProduct From(Product product) => new(
+        product.Id, product.Sku, product.Name, product.UnitPriceAmd, product.Stock,
+        product.CategoryId, product.CategoryName, product.UnitId, product.UnitName, product.UnitCode,
+        product.Barcode, product.DataMatrix, product.AtgCode, product.Gtin, product.RequiresMarking,
+        product.DiscountId, product.DiscountName, product.DiscountPercent);
+}
 public sealed record ProductStock(Guid ProductId, decimal Quantity);
 public sealed record StockMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock);
 public sealed record SaleMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, long UnitPriceAmd, long TotalAmd);
