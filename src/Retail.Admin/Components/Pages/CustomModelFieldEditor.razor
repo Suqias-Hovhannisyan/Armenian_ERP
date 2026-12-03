@@ -24,7 +24,7 @@
             </div>
         }
         <div><label><input type="checkbox" @bind="showInForm" disabled="@busy" /> @T("Ցուցադրել ձևում")</label></div>
-        <button type="submit" disabled="@(busy || types.Length == 0)">@T("Ավելացնել դաշտ")</button>
+        <button type="submit" disabled="@(busy || !loaded)">@T("Ավելացնել դաշտ")</button>
     </form>
     @if (fields.Length > 0)
     {
@@ -60,7 +60,7 @@
     private FieldTypeDefinition[] types = [];
     private readonly Dictionary<string, int> positions = new(StringComparer.Ordinal);
     private string key = "", label = "", typeKey = "text", targetModelKey = "";
-    private bool busy, showInForm = true;
+    private bool busy, loaded, showInForm = true;
     private string? error;
     private string Path => $"/api/model-editor/models/{Uri.EscapeDataString(Model.Key)}/fields";
     private bool IsReference => types.FirstOrDefault(type => type.Key == typeKey)?.BaseType == "reference";
@@ -71,6 +71,7 @@
     {
         types = await client.GetFromJsonAsync<FieldTypeDefinition[]>("/api/model-editor/field-types") ?? [];
         await ReloadAsync(client);
+        loaded = true;
     });
 
     private async Task ReloadAsync(HttpClient client)
@@ -82,12 +83,18 @@
 
     private Task CreateAsync() => RunAsync(async client =>
     {
+        var fieldKey = key.Trim();
+        if (fieldKey is "id" or "name")
+        {
+            error = T("ID և անվանում դաշտերն արդեն կան։ Լրացուցիչ դաշտի համար ընտրիր այլ կոդ։");
+            return;
+        }
         using var response = await client.PostAsJsonAsync(Path, new
         {
-            key = key.Trim(), label = label.Trim(), typeKey, position = showInForm ? (int?)NextPosition : null,
+            key = fieldKey, label = label.Trim(), typeKey, position = showInForm ? (int?)NextPosition : null,
             targetModelKey = IsReference ? targetModelKey : null
         });
-        response.EnsureSuccessStatusCode();
+        if (!await ConfirmWriteAsync(response)) return;
         key = label = "";
         await ReloadAsync(client);
     });
@@ -95,9 +102,28 @@
     private Task PlaceAsync(CustomModelField field, int? position) => RunAsync(async client =>
     {
         using var response = await client.PutAsJsonAsync($"{Path}/{field.Key}/placement", new { position });
-        response.EnsureSuccessStatusCode();
+        if (!await ConfirmWriteAsync(response)) return;
         await ReloadAsync(client);
     });
+
+    private async Task<bool> ConfirmWriteAsync(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode) return true;
+        error = await RetailApiErrors.DetailAsync(response) ?? DescribeStatus(response.StatusCode);
+        return false;
+    }
+
+    private static string DescribeStatus(System.Net.HttpStatusCode? status) => status switch
+    {
+        System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden =>
+            T("Այս գործողության իրավունքը չունես։"),
+        System.Net.HttpStatusCode.NotFound =>
+            T("Ընտրված տարրը չի գտնվել։"),
+        System.Net.HttpStatusCode.BadRequest =>
+            T("Ստուգիր մուտքագրված տվյալները։"),
+        _ when status.HasValue => $"{T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")} (HTTP {(int)status.Value})",
+        _ => T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")
+    };
 
     private async Task RunAsync(Func<HttpClient, Task> work)
     {
@@ -111,9 +137,7 @@
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            error = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict }
-                ? T("Տվյալ կոդը կամ անվանումն արդեն օգտագործվում է։")
-                : T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+            error = DescribeStatus((ex as HttpRequestException)?.StatusCode);
         }
         finally { busy = false; }
     }
