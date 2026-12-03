@@ -4,16 +4,19 @@
 
 ## Գործարկում Visual Studio-ից
 
-Կիրառիր ստորև նշված SQL միգրացիաները։ Visual Studio-ում ընտրիր `Retail.Api` որպես Startup Project, ընտրիր նույնանուն պրոֆիլը և սեղմիր F5։ API-ն լսում է `http://localhost:5080` հասցեով։ Development պրոֆիլը Windows Authentication-ով միանում է `localhost\SQLEXPRESS` սերվերի `ArmeniaRetailERP_Dev` բազային։ Այլ բազայի համար սահմանիր `ConnectionStrings__Retail` և նորից բացիր Visual Studio-ն այդ միջավայրից։ Web Admin-ի համար ավելացրու `Retail.Admin` որպես երկրորդ startup project․ այն բացվում է 5081 պորտով։
+Նախ գործարկիր `Retail.DbMigrator`-ը՝ միգրացիաները կիրառելու համար։ Visual Studio-ում ընտրիր `Retail.Api` որպես Startup Project, ընտրիր նույնանուն պրոֆիլը և սեղմիր F5։ API-ն լսում է `http://localhost:5080` հասցեով։ Development պրոֆիլը Windows Authentication-ով միանում է `localhost\SQLEXPRESS` սերվերի `ArmeniaRetailERP_Dev` բազային։ Այլ բազայի համար սահմանիր `ConnectionStrings__Retail` և նորից բացիր Visual Studio-ն այդ միջավայրից։ Web Admin-ի համար ավելացրու `Retail.Admin` որպես երկրորդ startup project․ այն բացվում է 5081 պորտով։
 
 ## Տեղային գործարկում Windows-ում
 
 Պահանջվում են .NET 10 SDK, SQL Server և SQL Server Management Studio կամ sqlcmd։
 
 1. Ստեղծիր դատարկ փորձնական SQL Server բազա, օրինակ՝ `ArmeniaRetailERP_Dev`։
-2. Բացիր `src/Retail.Api/Database` պանակը և նույն բազայի վրա գործարկիր բացակայող միգրացիաները համարների աճման կարգով։ Նոր բազայի համար սկսիր 001-ից։ Եթե կիրառել ես 009-ը, գործարկիր `010-product-classification.sql` միգրացիան։ Այն ավելացնում է ապրանքների կատեգորիաներն ու չափման միավորները։ Գործող ապրանքներին նախապես նշանակվում է «Հատ»․ ստուգիր հատկապես կշռային ապրանքների միավորները։ Միավորը փոխելիս արդեն եղած քանակները չեն վերահաշվարկվում։
-   CSV ներմուծումն ու արտահանումը միացնելուց առաջ նույն բազայի վրա գործարկիր նաև `011-catalog-data-matrix.sql`, ապա՝ `012-product-cost.sql`։
+2. Սահմանիր բազայի connection string-ը և գործարկիր DbUp migration runner-ը։ Այն համարակալված SQL ֆայլերը կիրառում է հերթով և պահում կիրառված միգրացիաների պատմությունը `dbo.SchemaVersions` աղյուսակում։ Նոր միգրացիաները ավելացրու `src/Retail.Api/Database` պանակում։
 
+   ```powershell
+   $env:ConnectionStrings__Retail = 'Server=localhost\SQLEXPRESS;Database=ArmeniaRetailERP_Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+   dotnet run --project tools/Retail.DbMigrator
+   ```
 3. Տեղային փորձարկման համար նույն PowerShell պատուհանում սահմանիր երեք տարբեր դերային բանալի։ Առաջին Admin հաշիվը հաստատելու համար պետք է Admin բանալին։ Երբ առանձին օգտահաշիվները պատրաստ են, աշխատակիցները մուտք են գործում իրենց էլ․ փոստով և գաղտնաբառով։
 
 ```powershell
