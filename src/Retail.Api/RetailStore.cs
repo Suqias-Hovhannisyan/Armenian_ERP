@@ -450,7 +450,7 @@ internal sealed partial class RetailStore(string connectionString, IHttpContextA
         AddId(audit, "@id", Guid.NewGuid());
         audit.Parameters.Add("@userId", SqlDbType.NVarChar, 450).Value = (object?)actor?.UserId ?? DBNull.Value;
         audit.Parameters.Add("@email", SqlDbType.NVarChar, 256).Value = (object?)actor?.Email ?? DBNull.Value;
-        audit.Parameters.Add("@action", SqlDbType.NVarChar, 200).Value = (object?)(http?.Request.Method + " " + http?.Request.Path) ?? "System write";
+        audit.Parameters.Add("@action", SqlDbType.NVarChar, 200).Value = (object?)(http?.Request.Method + " " + http?.Request.Path.Value) ?? "System write";
         audit.Parameters.Add("@entityId", SqlDbType.UniqueIdentifier).Value = requestId;
         audit.Parameters.Add("@newValue", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(input, ResponseJson);
         await audit.ExecuteNonQueryAsync(token);
