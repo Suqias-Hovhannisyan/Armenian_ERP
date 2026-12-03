@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Retail.Contracts;
 
 namespace Retail.Admin.Components.Pages;
@@ -59,6 +60,22 @@ public partial class ModelEditor
         recordName = "";
         await LoadRecordsAsync(client);
         message = T("Գրառումն ավելացվել է։");
+    });
+
+    private Task DeleteCatalogRecordAsync(ModelRecord record) => RunAsync(async () =>
+    {
+        if (!await Js.InvokeAsync<bool>("confirm", T("Ջնջե՞լ «{0}»-ը։", record.Name))) return;
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.DeleteAsync($"{CatalogPath}/{catalogModelKey}/records/{record.Id:D}");
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            error = T("Ջնջել հնարավոր չէ․ գրառումն օգտագործվում է։");
+            return;
+        }
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound) response.EnsureSuccessStatusCode();
+
+        catalogRecords = catalogRecords.Where(item => item.Id != record.Id).ToArray();
+        message = T("«{0}»-ը ջնջված է։", record.Name);
     });
 
     private Task ToggleModelMenuAsync() => RunAsync(async () =>
