@@ -3,6 +3,9 @@
     <DockPanel Margin="22">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <Button x:Name="LogoutButton" DockPanel.Dock="Right" Content="Դուրս գալ" Click="OnLogout" Visibility="Collapsed"/>
+            <Button x:Name="SyncButton" DockPanel.Dock="Right" Content="Համաժամացնել" Click="OnRefresh"
+                    Visibility="{Binding Visibility, ElementName=LogoutButton}"/>
+            <TextBlock x:Name="ConnectionText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <TextBlock Text="Դրամարկղ" FontSize="26" FontWeight="SemiBold"/>
         </DockPanel>
         <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -64,7 +67,10 @@
                     </StackPanel>
                     <TextBlock x:Name="CartTotal" TextAlignment="Right" Margin="0,0,14,0" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TextBox Grid.Row="4" x:Name="ReceiptText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="105" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Վաճառքի հաստատում"/>
+                <StackPanel Grid.Row="4">
+                <TextBox x:Name="ReceiptText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="105" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Վաճառքի հաստատում"/>
+                <TextBox x:Name="QueueIssues" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="90" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Ստուգման ենթակա վաճառքներ"/>
+                </StackPanel>
             </Grid>
         </Grid>
     </DockPanel>

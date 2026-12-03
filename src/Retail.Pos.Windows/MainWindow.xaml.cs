@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Net;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using ProductDto = Retail.Contracts.CashierProduct;
 
 namespace Retail.Pos.Windows;
@@ -13,8 +13,11 @@ public partial class MainWindow : Window
     private readonly PosApi api = new();
     private readonly ObservableCollection<CartItem> items = [];
     private UserAccount? account;
-    private Checkout? pending;
+    private OfflineCatalog? catalog;
+    private SaleQueue? queue;
+    private bool connected;
     private bool busy;
+    private readonly DispatcherTimer syncTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
     public MainWindow()
     {
@@ -30,33 +33,96 @@ public partial class MainWindow : Window
             }
             else Email.Focus();
         });
-        Closed += (_, _) => api.Dispose();
+        syncTimer.Tick += async (_, _) =>
+        {
+            if (account is not null)
+                await Run(OpenAccount, focusScanner: false);
+        };
+        syncTimer.Start();
+        Closed += (_, _) => { syncTimer.Stop(); api.Dispose(); };
     }
 
     private async Task OpenAccount()
     {
-        var current = await api.Get<UserAccount>("/api/auth/me");
-        if (string.IsNullOrWhiteSpace(current.Email)) throw new InvalidOperationException("Օգտատիրոջ հաշիվը չի գտնվել։");
-        account = current;
-        pending = api.State.Read<Checkout>(LocalState.PendingKey(current.Email));
-        items.Clear();
-        if (pending is not null)
-            foreach (var line in pending.Items) items.Add(line);
-        LoginPanel.Visibility = Visibility.Collapsed;
-        LogoutButton.Visibility = Visibility.Visible;
-        PendingPanel.Visibility = Visibility.Visible;
-        SalePanel.Visibility = Visibility.Collapsed;
-        if (current.Role is not ("Admin" or "Manager" or "Cashier"))
+        OfflineCatalog? next;
+        try
         {
-            StatusText.Text = current.Email;
-            return;
+            var current = await api.Get<UserAccount>("/api/auth/me");
+            if (string.IsNullOrWhiteSpace(current.Email))
+                throw new InvalidOperationException("Օգտատիրոջ հաշիվը չի գտնվել։");
+
+            if (current.Role is not ("Admin" or "Manager" or "Cashier"))
+            {
+                api.State.Delete("offline-catalog");
+                account = null;
+                catalog = null;
+                queue = null;
+                items.Clear();
+                LoginPanel.Visibility = SalePanel.Visibility = Visibility.Collapsed;
+                LogoutButton.Visibility = PendingPanel.Visibility = Visibility.Visible;
+                StatusText.Text = current.Email;
+                return;
+            }
+
+            var products = (await api.Get<ProductDto[]>("/api/products")).Select(Product.From).ToArray();
+            next = new OfflineCatalog(current, DateTimeOffset.UtcNow, products);
+            api.State.Save("offline-catalog", next);
+            connected = true;
+        }
+        catch (Exception ex) when (IsConnectionFailure(ex))
+        {
+            connected = false;
+            next = catalog ?? api.State.Read<OfflineCatalog>("offline-catalog");
+            if (next is null)
+                throw new InvalidOperationException("Առանց կապի սկսելու համար նախ մեկ անգամ մուտք գործիր և ներբեռնիր ապրանքների ցանկը։");
         }
 
-        ProductList.ItemsSource = (await api.Get<ProductDto[]>("/api/products")).Select(Product.From).ToArray();
-        PendingPanel.Visibility = Visibility.Collapsed;
-        SalePanel.Visibility = Visibility.Visible;
-        StatusText.Text = pending is null ? current.Email : "Կա չհաստատված վաճառք։ Սեղմիր «Կրկին հաստատել»։";
+        if (account?.Email != next.Account.Email || queue is null)
+        {
+            var restoredQueue = new SaleQueue(api, next.Account.Email);
+            restoredQueue.RestoreLegacy();
+            queue = restoredQueue;
+            items.Clear();
+        }
+        account = next.Account;
+        catalog = next;
+        var selected = (ProductList.SelectedItem as Product)?.Id;
+        ProductList.ItemsSource = next.Products;
+        if (selected.HasValue)
+            ProductList.SelectedItem = next.Products.FirstOrDefault(product => product.Id == selected);
+
+        LoginPanel.Visibility = PendingPanel.Visibility = Visibility.Collapsed;
+        LogoutButton.Visibility = SalePanel.Visibility = Visibility.Visible;
+        await SyncQueue();
+    }
+
+    private static bool IsConnectionFailure(Exception ex) =>
+        ex is TaskCanceledException ||
+        ex is HttpRequestException request && (request.StatusCode is null || (int)request.StatusCode >= 500);
+
+    private async Task SyncQueue()
+    {
+        if (queue is null) return;
+        if (connected)
+        {
+            try { await queue.SyncAsync(ShowReceipt); }
+            catch (Exception ex) when (IsConnectionFailure(ex)) { connected = false; }
+        }
         UpdateCart();
+        var reviews = queue.Reviews.ToArray();
+        ConnectionText.Text = connected ? "Կապ կա" :
+            catalog?.CanSell == true ? "Անցանց · տեղային կատալոգ" : "Անցանց մուտքի ժամկետն ավարտվել է";
+        ConnectionText.Text += $" · Սպասող՝ {queue.PendingCount} · Ստուգման ենթակա՝ {reviews.Length}";
+        QueueIssues.Text = string.Join("\n", reviews);
+        QueueIssues.Visibility = reviews.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ShowReceipt(Checkout checkout, SaleReceipt receipt)
+    {
+        ReceiptText.Text = $"Վաճառք՝ {receipt.Id} · {receipt.TotalAmd} ֏\n" +
+            string.Join("\n", receipt.Lines.Select(line =>
+                $"{checkout.Items.First(item => item.Product.Id == line.ProductId).Product.Name} · {line.Quantity:0.###} · {line.TotalAmd} ֏ · {line.Id}"));
+        ReceiptText.Visibility = Visibility.Visible;
     }
 
     private async void OnResume(object sender, RoutedEventArgs e) => await Run(OpenAccount);
@@ -95,9 +161,14 @@ public partial class MainWindow : Window
     {
         api.Logout();
         account = null;
-        pending = null;
+        catalog = null;
+        queue = null;
+        connected = false;
         items.Clear();
         ProductList.ItemsSource = null;
+        ConnectionText.Text = "";
+        QueueIssues.Clear();
+        QueueIssues.Visibility = Visibility.Collapsed;
         ReceiptText.Clear();
         DiscountReasonInput.Clear();
         ReceiptText.Visibility = Visibility.Collapsed;
@@ -126,10 +197,10 @@ public partial class MainWindow : Window
 
     private async void OnScan(object sender, RoutedEventArgs e) => await Run(Scan);
 
-    private async Task Scan()
+    private Task Scan()
     {
         var raw = Scanner.Text.TrimEnd('\r', '\n');
-        if (raw.Length == 0) return;
+        if (raw.Length == 0) return Task.CompletedTask;
         var withPrefix = raw.StartsWith("]d2", StringComparison.Ordinal);
         var value = withPrefix ? raw[3..] : raw;
         var marked = value.Length >= 19 && value.StartsWith("01", StringComparison.Ordinal) &&
@@ -137,39 +208,49 @@ public partial class MainWindow : Window
         if (withPrefix && !marked)
             throw new InvalidOperationException("Ստուգիր Data Matrix կոդը։");
         var barcode = marked ? value.Substring(2, 14) : raw.Trim();
-        var product = Product.From(await api.Get<ProductDto>($"/api/products/by-barcode/{Uri.EscapeDataString(barcode)}"));
-        var profile = await api.Get<Identifiers>($"/api/products/{product.Id}/identifiers");
-        if (profile.RequiresMarking && !marked)
+        if (barcode.Length == 0) return Task.CompletedTask;
+        var key = BarcodeKey(barcode);
+        var product = catalog?.Products.FirstOrDefault(item =>
+            string.Equals(BarcodeKey(item.Barcode), key, StringComparison.OrdinalIgnoreCase) || item.Gtin == key)
+            ?? throw new InvalidOperationException("Կոդը չի գտնվել ապրանքների տեղային ցանկում։ Թարմացրու ցանկը, երբ կապը վերականգնվի։");
+        if (product.RequiresMarking && !marked)
         {
             Scanner.Clear();
             throw new InvalidOperationException("Սկանավորիր տվյալ փաթեթի Data Matrix կոդը։");
         }
-        if (marked && (!profile.RequiresMarking || profile.Gtin != barcode))
+        if (marked && (!product.RequiresMarking || product.Gtin != barcode))
             throw new InvalidOperationException("Դրոշմավորման կոդը չի համապատասխանում ապրանքին։");
         Add(product, 1, marked ? value : null);
         Scanner.Clear();
+        return Task.CompletedTask;
     }
 
-    private async void OnAdd(object sender, RoutedEventArgs e) => await Run(async () =>
+    private static string? BarcodeKey(string? barcode) =>
+        barcode is { Length: 8 or 12 or 13 or 14 } && barcode.All(char.IsAsciiDigit)
+            ? barcode.PadLeft(14, '0') : barcode;
+
+    private async void OnAdd(object sender, RoutedEventArgs e) => await Run(() =>
     {
         if (ProductList.SelectedItem is not Product product) throw new InvalidOperationException("Ընտրիր ապրանք։");
         if (!decimal.TryParse(Quantity.Text, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var count) &&
             !decimal.TryParse(Quantity.Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out count))
             throw new InvalidOperationException("Ստուգիր քանակը։");
-        if ((await api.Get<Identifiers>($"/api/products/{product.Id}/identifiers")).RequiresMarking)
+        if (product.RequiresMarking)
             throw new InvalidOperationException("Սկանավորիր յուրաքանչյուր փաթեթի Data Matrix կոդը սկաների դաշտում։");
         Add(product, count, null);
         Quantity.Text = "1";
+        return Task.CompletedTask;
     });
 
     private void Add(Product product, decimal count, string? mark)
     {
-        if (pending is not null) return;
+        if (!CanSell) throw new InvalidOperationException("Վաճառքի համար վերականգնիր կապը և թարմացրու մուտքը։");
         var existing = items.FirstOrDefault(item => item.Product.Id == product.Id);
         var oldQty = existing?.Quantity ?? 0;
         if (count <= 0 || count > 1_000_000 - oldQty || count != decimal.Round(count, 3))
             throw new InvalidOperationException("Քանակը պետք է լինի մինչև 1 000 000՝ առավելագույնը 3 տասնորդական նիշով։");
-        if (mark is not null && items.SelectMany(item => item.Codes).Any(code => code.Split('\u001d')[0] == mark.Split('\u001d')[0]))
+        if (mark is not null && (queue?.ContainsMark(mark) == true ||
+            items.SelectMany(item => item.Codes).Any(code => code.Split('\u001d')[0] == mark.Split('\u001d')[0])))
             throw new InvalidOperationException("Տվյալ միավորի դրոշմավորման կոդն արդեն սկանավորվել է։");
         if (existing is null && items.Count >= 500)
             throw new InvalidOperationException("Մեկ կտրոնում թույլատրվում է մինչև 500 տարբեր ապրանք։");
@@ -183,7 +264,7 @@ public partial class MainWindow : Window
 
     private void OnDiscount(object sender, RoutedEventArgs e)
     {
-        if (busy || pending is not null) return;
+        if (busy || !connected || account?.Role is not ("Admin" or "Manager")) return;
         if (Lines.SelectedItem is not CartItem item) { StatusText.Text = "Ընտրիր զամբյուղի տողը։"; return; }
         if ((!decimal.TryParse(DiscountInput.Text, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var value)
             && !decimal.TryParse(DiscountInput.Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value))
@@ -192,60 +273,60 @@ public partial class MainWindow : Window
             StatusText.Text = "Մուտքագրիր 0–100 տոկոս՝ առավելագույնը երկու տասնորդական նիշով։";
             return;
         }
+        if (value < item.Product.DiscountPercent)
+        {
+            StatusText.Text = "Ձեռքով զեղչը չի կարող փոքր լինել ապրանքի գործող զեղչից։";
+            return;
+        }
         items[items.IndexOf(item)] = item with { DiscountPercent = value };
         UpdateCart();
     }
 
     private void OnRemove(object sender, RoutedEventArgs e)
     {
-        if (busy || pending is not null || Lines.SelectedItem is not CartItem item) return;
+        if (busy || Lines.SelectedItem is not CartItem item) return;
         items.Remove(item);
         UpdateCart();
     }
 
     private async void OnCheckout(object sender, RoutedEventArgs e) => await Run(async () =>
     {
-        if (account is null || items.Count == 0) return;
-        var key = LocalState.PendingKey(account.Email);
-        if (pending is null)
+        if (queue is null || items.Count == 0) return;
+        if (!CanSell) throw new InvalidOperationException("Վաճառքի համար վերականգնիր կապը և թարմացրու մուտքը։");
+
+        var reason = DiscountReasonInput.Text.Trim();
+        if (items.Any(item => item.DiscountPercent > item.Product.DiscountPercent))
         {
-            var checkout = new Checkout(Guid.NewGuid(), items.ToArray(), DiscountReasonInput.Text.Trim());
-            api.State.Save(key, checkout);
-            pending = checkout;
-            UpdateCart();
+            if (!connected || account?.Role is not ("Admin" or "Manager"))
+                throw new InvalidOperationException("Ձեռքով զեղչի համար անհրաժեշտ է կապ և ղեկավարի իրավունք։ Հեռացրու այդ տողը և կրկին ավելացրու ապրանքը։");
+            if (reason.Length == 0)
+                throw new InvalidOperationException("Նշիր ձեռքով զեղչի պատճառը։");
         }
-        SaleReceipt receipt;
-        try { receipt = await api.Sell(pending); }
-        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.NotFound)
-        {
-            api.State.Delete(key);
-            pending = null;
-            UpdateCart();
-            throw;
-        }
-        if (receipt.Id == Guid.Empty || receipt.Lines?.Length != items.Count)
-            throw new InvalidOperationException("Թերի հաստատում։ Կրկին հաստատիր նույն վաճառքը։");
-        ReceiptText.Text = $"Վաճառք՝ {receipt.Id} · {receipt.TotalAmd} ֏\n" +
-            string.Join("\n", receipt.Lines.Select(line =>
-                $"{items.First(i => i.Product.Id == line.ProductId).Product.Name} · {line.Quantity:0.###} · {line.TotalAmd} ֏ · {line.Id}"));
+
+        var checkout = new Checkout(Guid.NewGuid(), items.ToArray(), reason, UseServerDiscount: true);
+        queue.Enqueue(checkout);
+        ReceiptText.Text = $"Պահպանվել է տեղում՝ {checkout.RequestId} · {items.Sum(item => item.Total):0} ֏";
         ReceiptText.Visibility = Visibility.Visible;
-        api.State.Delete(key);
-        pending = null;
         items.Clear();
         DiscountReasonInput.Clear();
         UpdateCart();
-        StatusText.Text = "Վաճառքը գրանցվել է։";
+        await SyncQueue();
+        StatusText.Text = ConnectionText.Text;
     });
+
+    private bool CanSell => connected || catalog?.CanSell == true;
 
     private void UpdateCart()
     {
         CartTotal.Text = $"Ընդամենը՝ {items.Sum(item => item.Total):0} ֏";
-        CheckoutButton.Content = pending is null ? "Գրանցել վաճառքը" : "Կրկին հաստատել";
-        CheckoutButton.IsEnabled = items.Count > 0;
-        ScanItem.IsEnabled = Scanner.IsEnabled = ManualEntry.IsEnabled = RemoveItem.IsEnabled = DiscountControls.IsEnabled = pending is null;
+        CheckoutButton.Content = connected ? "Գրանցել վաճառքը" : "Պահպանել անցանց վաճառքը";
+        CheckoutButton.IsEnabled = CanSell && items.Count > 0;
+        ScanItem.IsEnabled = Scanner.IsEnabled = ManualEntry.IsEnabled = CanSell;
+        RemoveItem.IsEnabled = items.Count > 0;
+        DiscountControls.IsEnabled = connected && account?.Role is ("Admin" or "Manager");
     }
 
-    private async Task Run(Func<Task> work)
+    private async Task Run(Func<Task> work, bool focusScanner = true)
     {
         if (busy) return;
         busy = true;
@@ -254,13 +335,13 @@ public partial class MainWindow : Window
         catch (SessionExpired ex) { ResetLogin(); StatusText.Text = ex.Message; }
         catch (Exception ex)
         {
-            StatusText.Text = pending is null ? ex.Message : $"{ex.Message} Կրկին հաստատիր նույն վաճառքը։";
+            StatusText.Text = ex.Message;
         }
         finally
         {
             busy = false;
             LoginPanel.IsEnabled = PendingPanel.IsEnabled = SalePanel.IsEnabled = LogoutButton.IsEnabled = true;
-            if (SalePanel.IsVisible && Scanner.IsEnabled)
+            if (focusScanner && SalePanel.IsVisible && Scanner.IsEnabled)
             {
                 Scanner.Focus();
                 Scanner.SelectAll();

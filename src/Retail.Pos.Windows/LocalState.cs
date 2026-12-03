@@ -10,6 +10,8 @@ internal sealed class LocalState(Uri server)
     private readonly string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ArmeniaRetailERP", "Pos", Hash(server.AbsoluteUri));
 
+    public static string QueueKey(string email) => "sales-" + Hash(email.ToUpperInvariant());
+
     public static string PendingKey(string email) => "checkout-" + Hash(email.ToUpperInvariant());
 
     public T? Read<T>(string name)
@@ -28,7 +30,11 @@ internal sealed class LocalState(Uri server)
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value);
         try
         {
-            File.WriteAllBytes(path + ".tmp", ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser));
+            using (var output = new FileStream(path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                output.Write(ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser));
+                output.Flush(flushToDisk: true);
+            }
             File.Move(path + ".tmp", path, true);
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
