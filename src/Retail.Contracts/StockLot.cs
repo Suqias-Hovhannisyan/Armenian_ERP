@@ -2,3 +2,7 @@ namespace Retail.Contracts;
 
 public sealed record StockLotRow(Guid Id, string Product, string Sku, string LotCode,
     DateOnly ExpiryDate, decimal ReceivedQuantity, decimal RemainingQuantity);
+
+public sealed record StockLotWriteOffRequest(Guid RequestId, decimal Quantity, decimal ExpectedRemaining, string? Reason);
+public sealed record StockLotWriteOff(Guid Id, Guid LotId, Guid ProductId, decimal Quantity,
+    decimal PreviousRemaining, decimal RemainingQuantity, decimal Stock, string Reason);
