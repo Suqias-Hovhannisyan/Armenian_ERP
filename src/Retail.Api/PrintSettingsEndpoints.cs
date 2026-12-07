@@ -65,19 +65,21 @@ internal static class PrintSettingsEndpoints
                 group.SelectMany(model => model.Fields).DistinctBy(field => field.Key, StringComparer.Ordinal).ToArray()))
             .ToList();
         using var command = new SqlCommand("""
-            SELECT m.ModelKey, m.Label, f.FieldKey, f.Label
+            SELECT m.ModelKey, m.Label, f.FieldKey, f.Label, m.LabelEn, m.LabelRu
             FROM dbo.CustomModels m
             LEFT JOIN dbo.CustomModelFields f ON f.ModelKey=m.ModelKey AND f.FormPosition IS NOT NULL
             ORDER BY m.ModelKey, f.FormPosition, f.FieldKey;
             """, connection);
         using var reader = await command.ExecuteReaderAsync(token);
-        var rows = new List<(string Key, string Label, PrintField? Field)>();
+        var rows = new List<(string Key, string Label, PrintField? Field, string? LabelEn, string? LabelRu)>();
         while (await reader.ReadAsync(token))
             rows.Add((reader.GetString(0), reader.GetString(1),
-                reader.IsDBNull(2) ? null : new PrintField(reader.GetString(2), reader.GetString(3))));
+                reader.IsDBNull(2) ? null : new PrintField(reader.GetString(2), reader.GetString(3)),
+                reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5)));
         foreach (var group in rows.GroupBy(row => row.Key, StringComparer.Ordinal))
             models.Add(new PrintModel(ListViews.CustomPrefix + group.Key, group.First().Label,
-                [new("name", "Անվանում"), .. group.Select(row => row.Field).OfType<PrintField>()]));
+                [new("name", "Անվանում"), .. group.Select(row => row.Field).OfType<PrintField>()],
+                group.First().LabelEn, group.First().LabelRu));
         return models.OrderBy(model => model.Label).ToArray();
     }
 }

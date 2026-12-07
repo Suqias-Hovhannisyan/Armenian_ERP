@@ -5,7 +5,8 @@ using Microsoft.Data.SqlClient;
 namespace Retail.Api;
 
 internal sealed record ModelMenuSettings([property: System.Text.Json.Serialization.JsonRequired] bool ShowInMenu);
-internal sealed record NewCatalogModel(string? Key, string? Label);
+internal sealed record NewCatalogModel(string? Key, string? Label, string? LabelEn, string? LabelRu);
+internal sealed record ModelLabelSettings(string? LabelEn, string? LabelRu);
 
 
 internal sealed class CatalogModels(string connectionString)
@@ -28,6 +29,11 @@ internal sealed class CatalogModels(string connectionString)
             await catalog.SetMenuAsync(key, input.ShowInMenu, token);
             return Results.NoContent();
         });
+        models.MapPut("/{key}/translations", async (string key, ModelLabelSettings input, CancellationToken token) =>
+        {
+            await catalog.SetTranslationsAsync(key, input, token);
+            return Results.NoContent();
+        });
         models.MapPost("/", async (NewCatalogModel request, CancellationToken token) =>
             Results.Json(await catalog.CreateModelAsync(request, token), statusCode: 201));
         models.MapGet("/{key}/records", (string key, CancellationToken token) => catalog.ListRecordsAsync(key, token));
@@ -38,11 +44,12 @@ internal sealed class CatalogModels(string connectionString)
     {
         using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        using var command = new SqlCommand("SELECT ModelKey, Label, ShowInMenu FROM dbo.CustomModels ORDER BY Label, ModelKey;", connection);
+        using var command = new SqlCommand("SELECT ModelKey, Label, ShowInMenu, LabelEn, LabelRu FROM dbo.CustomModels ORDER BY Label, ModelKey;", connection);
         using var reader = await command.ExecuteReaderAsync(token);
         var models = new List<ConfigurableModel>();
         while (await reader.ReadAsync(token))
-            models.Add(new(reader.GetString(0), reader.GetString(1), reader.GetBoolean(2)));
+            models.Add(new(reader.GetString(0), reader.GetString(1), reader.GetBoolean(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4)));
         return models;
     }
 
@@ -58,14 +65,36 @@ internal sealed class CatalogModels(string connectionString)
             throw RetailException.Missing("Model was not found.");
     }
 
-    private async Task<ConfigurableModel> CreateModelAsync(NewCatalogModel request, CancellationToken token)
+    private static string? OptionalLabel(string? label) =>
+        string.IsNullOrWhiteSpace(label) ? null : ValidateName(label);
+
+    private async Task SetTranslationsAsync(string key, ModelLabelSettings input, CancellationToken token)
     {
-        var model = new ConfigurableModel(ValidateKey(request.Key), ValidateName(request.Label));
+        key = ValidateKey(key);
+        var labelEn = OptionalLabel(input.LabelEn);
+        var labelRu = OptionalLabel(input.LabelRu);
         using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        using var command = new SqlCommand("INSERT INTO dbo.CustomModels(ModelKey, Label) VALUES (@key, @label);", connection);
+        using var command = new SqlCommand(
+            "UPDATE dbo.CustomModels SET LabelEn=@en, LabelRu=@ru WHERE ModelKey=@key;", connection);
+        command.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = key;
+        command.Parameters.Add("@en", SqlDbType.NVarChar, 200).Value = (object?)labelEn ?? DBNull.Value;
+        command.Parameters.Add("@ru", SqlDbType.NVarChar, 200).Value = (object?)labelRu ?? DBNull.Value;
+        if (await command.ExecuteNonQueryAsync(token) == 0)
+            throw RetailException.Missing("Model was not found.");
+    }
+
+    private async Task<ConfigurableModel> CreateModelAsync(NewCatalogModel request, CancellationToken token)
+    {
+        var model = new ConfigurableModel(ValidateKey(request.Key), ValidateName(request.Label),
+            LabelEn: OptionalLabel(request.LabelEn), LabelRu: OptionalLabel(request.LabelRu));
+        using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(token);
+        using var command = new SqlCommand("INSERT INTO dbo.CustomModels(ModelKey, Label, LabelEn, LabelRu) VALUES (@key, @label, @en, @ru);", connection);
         command.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = model.Key;
         command.Parameters.Add("@label", SqlDbType.NVarChar, 200).Value = model.Label;
+        command.Parameters.Add("@en", SqlDbType.NVarChar, 200).Value = (object?)model.LabelEn ?? DBNull.Value;
+        command.Parameters.Add("@ru", SqlDbType.NVarChar, 200).Value = (object?)model.LabelRu ?? DBNull.Value;
         await InsertAsync(command, "This model key is already in use.", token);
         return model;
     }

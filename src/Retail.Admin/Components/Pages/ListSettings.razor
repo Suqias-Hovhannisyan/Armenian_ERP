@@ -16,7 +16,7 @@
             }
             @foreach (var view in customViews)
             {
-                <option value="@view.Key">@view.Label</option>
+                <option value="@view.Key">@LocalizedLabel(view.Label, view.LabelEn, view.LabelRu)</option>
             }
         </select></SearchableOptions>
         @if (error is not null) { <p class="notice error" role="alert">@error</p> }

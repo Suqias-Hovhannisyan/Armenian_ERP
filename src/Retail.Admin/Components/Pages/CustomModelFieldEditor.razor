@@ -4,7 +4,7 @@
 <ModelSchemaWatcher SessionId="@SessionId" Ready="@(!busy)" Changed="RefreshEditorAsync" />
 
 <section class="card">
-    <h3>@Model.Label · @T("Մոդելի դաշտեր")</h3>
+    <h3>@LocalizedLabel(Model.Label, Model.LabelEn, Model.LabelRu) · @T("Մոդելի դաշտեր")</h3>
     @if (error is not null) { <p role="alert" class="notice error">@error</p> }
     <form class="editor-create" @onsubmit="CreateAsync" @onsubmit:preventDefault>
         <div><label for="custom-field-key">@T("Կոդ")</label><input id="custom-field-key" @bind="key" maxlength="64" pattern="[a-z][a-z0-9_]*" required disabled="@busy" /></div>
@@ -21,14 +21,14 @@
                 <label for="custom-field-target">@T("Մոդել")</label>
                 <SearchableOptions><select id="custom-field-target" @bind="targetModelKey" required disabled="@busy">
                     <option value="">—</option>
-                    @foreach (var target in Models) { <option value="@target.Key">@target.Label</option> }
+                    @foreach (var target in Models) { <option value="@target.Key">@LocalizedLabel(target.Label, target.LabelEn, target.LabelRu)</option> }
                 </select></SearchableOptions>
             </div>
         }
         <div><label class="catalog-pick"><input type="checkbox" @bind="showInForm" disabled="@busy" /> @T("Ցուցադրել ձևում")</label></div>
         <button type="submit" disabled="@(busy || !loaded)">@T("Ավելացնել դաշտ")</button>
     </form>
-    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="model-fields" Title="@(Model.Label + " · " + T("Մոդելի դաշտեր"))"><table>
+    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="model-fields" Title="@(LocalizedLabel(Model.Label, Model.LabelEn, Model.LabelRu) + " · " + T("Մոդելի դաշտեր"))"><table>
             <thead><tr><th scope="col" data-print-field="Key">@T("Կոդ")</th><th scope="col" data-print-field="Label">@T("Անվանում")</th><th scope="col" data-print-field="Type">@T("Տեսակ")</th><th scope="col" data-print-field="Position">@T("Ձևում")</th></tr></thead>
             <tbody>
                 @if (!BuiltIn)

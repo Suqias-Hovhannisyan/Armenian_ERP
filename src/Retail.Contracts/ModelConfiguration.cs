@@ -2,7 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Retail.Contracts;
 
-public sealed record ConfigurableModel(string Key, string Label, bool ShowInMenu = false);
+public sealed record ConfigurableModel(string Key, string Label, bool ShowInMenu = false,
+    string? LabelEn = null, string? LabelRu = null);
 public sealed record ModelRecord(Guid Id, string Name);
 public sealed record FieldTypeDefinition(string Key, string Label, string BaseType);
 

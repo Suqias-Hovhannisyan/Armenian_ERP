@@ -12,7 +12,7 @@ internal static class ModelSchemaRevision
             await connection.OpenAsync(token);
             using var command = new SqlCommand("""
                 SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', CONCAT(
-                    (SELECT ModelKey, Label, ShowInMenu FROM dbo.CustomModels ORDER BY ModelKey FOR JSON PATH),
+                    (SELECT ModelKey, Label, ShowInMenu, LabelEn, LabelRu FROM dbo.CustomModels ORDER BY ModelKey FOR JSON PATH),
                     (SELECT ModelKey, FieldKey, Label, FieldType, TypeKey, FormPosition, TargetModelKey
                      FROM dbo.CustomModelFields ORDER BY ModelKey, FieldKey FOR JSON PATH, INCLUDE_NULL_VALUES),
                     (SELECT ModelKey, FieldKey, Label, FieldType, TypeKey, FormPosition, TargetModelKey

@@ -1,7 +1,7 @@
 namespace Retail.Contracts;
 
 public sealed record ListViewField(string Key, string Label);
-public sealed record ListViewDefinition(string Key, string Label, ListViewField[] Fields);
+public sealed record ListViewDefinition(string Key, string Label, ListViewField[] Fields, string? LabelEn = null, string? LabelRu = null);
 public sealed record ListViewRule(string Key, bool CanGroup, bool CanSort);
 
 public static class ListViews

@@ -16,17 +16,20 @@ public partial class ModelEditor
     private string targetModelKey = "";
     private string modelKey = "";
     private string modelLabel = "";
+    private string newLabelEn = "", newLabelRu = "";
+    private string editLabelEn = "", editLabelRu = "";
     private string recordName = "";
 
     private Task CreateModelAsync() => RunAsync(async () =>
     {
         using var client = await Sessions.CreateClientAsync(SessionId);
         var key = modelKey.Trim();
-        using var response = await client.PostAsJsonAsync(CatalogPath, new { key, label = modelLabel.Trim() });
+        using var response = await client.PostAsJsonAsync(CatalogPath, new { key, label = modelLabel.Trim(), labelEn = newLabelEn, labelRu = newLabelRu });
         response.EnsureSuccessStatusCode();
         catalogModelKey = targetModelKey = key;
-        modelKey = modelLabel = recordName = "";
+        modelKey = modelLabel = recordName = newLabelEn = newLabelRu = "";
         await ReloadCatalogAsync(client);
+        LoadTranslationInputs();
         message = T("Մոդելը ստեղծվել է։");
     });
 
@@ -42,8 +45,28 @@ public partial class ModelEditor
     {
         catalogModelKey = args.Value?.ToString() ?? "";
         recordName = "";
+        LoadTranslationInputs();
         using var client = await Sessions.CreateClientAsync(SessionId);
         await LoadRecordsAsync(client);
+    });
+
+    private void LoadTranslationInputs()
+    {
+        var selected = catalogModels.FirstOrDefault(model => model.Key == catalogModelKey);
+        editLabelEn = selected?.LabelEn ?? "";
+        editLabelRu = selected?.LabelRu ?? "";
+    }
+
+    private Task SaveTranslationsAsync() => RunAsync(async () =>
+    {
+        using var client = await Sessions.CreateClientAsync(SessionId);
+        using var response = await client.PutAsJsonAsync(
+            $"{CatalogPath}/{Uri.EscapeDataString(catalogModelKey)}/translations",
+            new { labelEn = editLabelEn, labelRu = editLabelRu });
+        response.EnsureSuccessStatusCode();
+        await ReloadCatalogAsync(client);
+        LoadTranslationInputs();
+        message = T("Թարգմանությունները պահպանվել են։");
     });
 
     private async Task LoadRecordsAsync(HttpClient client)
