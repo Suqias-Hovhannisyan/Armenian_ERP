@@ -3,7 +3,7 @@
     <nav class="primary-nav" aria-label="@T("Հիմնական նավիգացիա")">
           @if (Role is not null)
             {
-        <details class="warehouse-menu" open="@(CurrentPage is "products" or "new" or "categories" or "units" or "warehouse" or "stockAdjustments" or "stockLots")">
+        <details class="warehouse-menu" open="@(CurrentPage is "products" or "new" or "categories" or "units" or "warehouse" or "stockAdjustments" or "stockLots" or "productPackaging")">
           
                 <summary>@T("Պահեստ")</summary>
                 <div class="warehouse-links">
@@ -18,6 +18,10 @@
                     <a href="/warehouse/lots" aria-current="@PageState("stockLots")">@T("Խմբաքանակներ")</a>
                     <a href="/warehouse/adjustments" aria-current="@PageState("stockAdjustments")">@T("Գույքագրում և դուրսգրում")</a>
                     <span class="nav-caption">@T("Կազմաձևում")</span>
+                    @if (Role == "Admin")
+                    {
+                        <a href="/products/packages" aria-current="@PageState("productPackaging")">@T("Ապրանքի փաթեթավորումներ")</a>
+                    }
                     <a href="/warehouse/categories" aria-current="@PageState("categories")">@T("Կատեգորիաներ")</a>
                     <a href="/warehouse/units" aria-current="@PageState("units")">@T("Չափման միավորներ")</a>
                 }

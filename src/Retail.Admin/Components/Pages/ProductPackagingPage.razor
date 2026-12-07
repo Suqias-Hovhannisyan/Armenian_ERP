@@ -1,0 +1,86 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" class="wrap editor">
+    <section class="card">
+        <h2>@T("Ապրանքի փաթեթավորումներ")</h2>
+        @if (notice is not null) { <p class="notice" role="status">@notice</p> }
+        <form class="editor-create" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div>
+                <label for="pack-product">@T("Ապրանք")</label>
+                <SearchableOptions><select id="pack-product" @bind="productId" disabled="@Locked" required>
+                    <option value="">—</option>
+                    @foreach (var item in products.Where(item => !item.RequiresMarking))
+                    { <option value="@item.Id">@item.Name · @item.Sku</option> }
+                </select></SearchableOptions>
+            </div>
+            <div><label for="pack-name">@T("Անվանում")</label><input id="pack-name" @bind="name" maxlength="100" disabled="@Locked" required /></div>
+            <div><label for="pack-barcode">@T("Փաթեթավորման շտրիխկոդ")</label><input id="pack-barcode" @bind="barcode" maxlength="64" disabled="@Locked" required /></div>
+            <div><label for="pack-units">@T("Փաթեթի հիմնական միավորների քանակ")</label><input id="pack-units" type="number" min="1.001" max="1000000" step="0.001" @bind="units" disabled="@Locked" required /></div>
+            <button type="submit" disabled="@busy">@(pending is null ? T("Պահպանել") : T("Կրկին փորձել"))</button>
+        </form>
+        <PagedList Items="@packages" Context="rows">
+            <div class="table-scroll"><table>
+                <thead><tr><th>@T("Ապրանք")</th><th>@T("Անվանում")</th><th>@T("Փաթեթավորման շտրիխկոդ")</th><th>@T("Փաթեթի հիմնական միավորների քանակ")</th></tr></thead>
+                <tbody>
+                @foreach (var item in rows)
+                {
+                    <tr @key="item.Id"><th scope="row">@(products.FirstOrDefault(product => product.Id == item.ProductId)?.Name ?? "—")</th>
+                        <td>@item.Name</td><td><code>@item.Barcode</code></td><td>@item.UnitsPerPackage.ToString("0.###")</td></tr>
+                }
+                </tbody>
+            </table></div>
+        </PagedList>
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private const string Path = "/api/products/packages";
+    private Product[] products = [];
+    private ProductPackage[] packages = [];
+    private Guid? productId;
+    private string name = "", barcode = "";
+    private decimal units = 12;
+    private bool busy;
+    private ProductPackageRequest? pending;
+    private string? notice;
+    private bool Locked => busy || pending is not null;
+
+    protected override Task OnInitializedAsync() => RunAsync(async client =>
+    {
+        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        packages = await client.GetFromJsonAsync<ProductPackage[]>(Path) ?? [];
+    });
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        if (productId is not Guid id) return;
+        pending ??= new(Guid.NewGuid(), id, name, barcode, units);
+        using var response = await client.PostAsJsonAsync(Path, pending);
+        if ((int)response.StatusCode is >= 400 and < 500)
+        {
+            pending = null;
+            notice = await RetailApiErrors.DetailAsync(response) ?? T("Ստուգիր մուտքագրված տվյալները։");
+            return;
+        }
+        response.EnsureSuccessStatusCode();
+        var saved = await response.Content.ReadFromJsonAsync<ProductPackage>() ?? throw new System.Text.Json.JsonException();
+        packages = [.. packages.Where(item => item.Id != saved.Id), saved];
+        pending = null;
+        name = barcode = "";
+        notice = T("Պահպանվել է։");
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        notice = null;
+        try { using var client = await Sessions.CreateClientAsync(SessionId); await action(client); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        { notice = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։"); }
+        finally { busy = false; }
+    }
+}

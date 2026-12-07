@@ -130,7 +130,23 @@
                         @if (active == line.LineId)
                         {
                             <form @onsubmit="() => Receive(line)" @onsubmit:preventDefault>
-                                <label>@T("Քանակ") <input type="number" min=".001" step=".001" @bind="receiveQty" required /></label>
+                                @if (packages.Any(item => item.ProductId == line.ProductId))
+                                {
+                                    <label>@T("Փաթեթավորում")
+                                        <SearchableOptions><select @bind="receivePackageId" @bind:after="() => ResetReceiveQuantity(line)">
+                                            <option value="">@UnitLabel(line.UnitCode,line.UnitName)</option>
+                                            @foreach (var pack in packages.Where(item => item.ProductId == line.ProductId))
+                                            {
+                                                <option value="@pack.Id">@pack.Name · @pack.UnitsPerPackage.ToString("0.###") @UnitLabel(line.UnitCode,line.UnitName)</option>
+                                            }
+                                        </select></SearchableOptions>
+                                    </label>
+                                }
+                                <label>@T("Քանակ") <input type="number" min=".001" step=".001" @bind="receiveQty" @bind:event="oninput" required /></label>
+                                @if (receivePackageId.HasValue)
+                                {
+                                    <p>@T("Քանակը հիմնական միավորով") · @BaseReceiptQuantity(line).ToString("0.###") @UnitLabel(line.UnitCode,line.UnitName)</p>
+                                }
                                 @if (NeedsOpeningCost(line))
                                 {
                                     <label>@T("Առկա մնացորդի մեկ միավորի ինքնարժեք, ֏")
@@ -196,6 +212,7 @@
         FocusLine(row);
     }
 
+    private ProductPackage[] packages = [];
     private static string? BarcodeKey(string? value) =>
         value is { Length: 8 or 12 or 13 or 14 } && value.All(char.IsAsciiDigit) ? value.PadLeft(14, '0') : value;
 
@@ -206,7 +223,9 @@
         var key = BarcodeKey(barcode);
         scan = "";
         message = error = null;
-        var found = products.FirstOrDefault(p => string.Equals(BarcodeKey(p.Barcode), key, StringComparison.OrdinalIgnoreCase) || BarcodeKey(p.Gtin) == key);
+        var package = packages.FirstOrDefault(item => string.Equals(BarcodeKey(item.Barcode), key, StringComparison.OrdinalIgnoreCase));
+        var found = products.FirstOrDefault(p => package is not null ? p.Id == package.ProductId :
+            string.Equals(BarcodeKey(p.Barcode), key, StringComparison.OrdinalIgnoreCase) || BarcodeKey(p.Gtin) == key);
         if (found is null)
         {
             newBarcode = newSku = barcode;
@@ -215,7 +234,7 @@
             showDialog = true;
             return;
         }
-        AddToDraft(found);
+        AddToDraft(found, package?.UnitsPerPackage ?? 1);
     }
 
     private ElementReference createDialog;
@@ -258,7 +277,7 @@
         AddToDraft(created);
     });
 
-    private void AddToDraft(Product found)
+    private void AddToDraft(Product found, decimal units = 1)
     {
         var row = draft.LastOrDefault(r => r.ProductId == found.Id);
         if (row is null)
@@ -266,10 +285,10 @@
             row = draft.FirstOrDefault(r => r.ProductId is null);
             if (row is null) { row = new DraftLine(); draft.Add(row); }
             row.ProductId = found.Id;
-            row.Quantity = 1;
+            row.Quantity = units;
             DefaultPrice(row);
         }
-        else if (row.Quantity + 1 <= 1000000) row.Quantity++;
+        else if (row.Quantity + units <= 1000000) row.Quantity += units;
         else { error = T("Ստուգիր մուտքագրված տվյալները։"); return; }
         FocusLine(row);
         message = $"{found.Name} · {row.Quantity:0.###} {UnitLabel(found.UnitCode, found.UnitName)}";
@@ -278,6 +297,10 @@
     private List<DraftLine> draft = [new()];
     private Guid? active;
     private decimal receiveQty;
+    private Guid? receivePackageId;
+    private decimal BaseReceiptQuantity(Line line) => receiveQty *
+        (packages.FirstOrDefault(item => item.Id == receivePackageId && item.ProductId == line.ProductId)?.UnitsPerPackage ?? 1);
+    private void ResetReceiveQuantity(Line line) => receiveQty = receivePackageId.HasValue ? 1 : line.Quantity - line.Received;
     private decimal? openingCost;
     private bool NeedsOpeningCost(Line line) =>
         products.FirstOrDefault(p => p.Id == line.ProductId) is { Stock: > 0, CostPriceAmd: null };
@@ -318,6 +341,7 @@
         var links = await client.GetFromJsonAsync<SupplierLink[]>("/api/purchase/product-suppliers") ?? [];
         supplierLinks = links.ToLookup(link => link.ProductId, link => link.SupplierId);
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        packages = await client.GetFromJsonAsync<ProductPackage[]>("/api/products/packages") ?? [];
         lines = await client.GetFromJsonAsync<Line[]>("/api/purchase/orders") ?? [];
         orderTotals = lines.GroupBy(l => l.Number).ToDictionary(g => g.Key, g => g.Sum(l => Total(l.Quantity, l.UnitPriceAmd, l.DiscountPercent)));
     }
@@ -344,7 +368,7 @@
 
     private string receiveLotCode = "";
     private DateOnly? receiveLotExpiry;
-    private void SelectLine(Line line) { receiveLotCode = ""; receiveLotExpiry = null; active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
+    private void SelectLine(Line line) { receivePackageId = null; receiveLotCode = ""; receiveLotExpiry = null; active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
     private void SelectSupplier(ChangeEventArgs args) =>
         SetSupplier(Guid.TryParse(args.Value?.ToString(), out var id) ? suppliers.FirstOrDefault(item => item.Id == id) : null);
 
@@ -371,7 +395,7 @@
         }
         return Write("/api/purchase/orders", new { lines = draft }, () => draft = [new()]);
     }
-    private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = receiveQty, openingUnitCostAmd = NeedsOpeningCost(line) ? openingCost : null,
+    private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = BaseReceiptQuantity(line), openingUnitCostAmd = NeedsOpeningCost(line) ? openingCost : null,
         lotCode = !line.Marked && !string.IsNullOrWhiteSpace(receiveLotCode) ? receiveLotCode.Trim() : null,
         expiryDate = line.Marked ? null : receiveLotExpiry,
         markingCodes = codes.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) }, () => active = null);

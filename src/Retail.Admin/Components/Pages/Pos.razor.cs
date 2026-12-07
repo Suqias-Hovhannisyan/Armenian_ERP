@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using Retail.Contracts;
 using Product = Retail.Contracts.CashierProduct;
 
 namespace Retail.Admin.Components.Pages;
@@ -12,6 +13,7 @@ public partial class Pos
     [Inject] private EditorSessions Sessions { get; set; } = default!;
     [Inject] private IJSRuntime Js { get; set; } = default!;
     private Product[] products = [];
+    private ProductPackage[] packages = [];
     private readonly List<CartLine> cart = [];
     private ElementReference scanInput;
     private string selectedId = "", scan = "", codes = "";
@@ -36,6 +38,7 @@ public partial class Pos
     protected override Task OnInitializedAsync() => RunAsync(async client =>
     {
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        packages = await client.GetFromJsonAsync<ProductPackage[]>("/api/products/packages") ?? [];
         using var response = await client.GetAsync("/api/pos/test-terminal");
         if (response.IsSuccessStatusCode)
             testTerminal = (await response.Content.ReadFromJsonAsync<TestTerminal>())?.Enabled == true;
@@ -73,8 +76,14 @@ public partial class Pos
             throw new PosError(T("Ստուգիր Data Matrix կոդը և կրկին սկանավորիր։"));
         var lookup = isMark ? payload.Substring(2, 14) : raw.Trim();
         if (lookup.Length == 0) throw new PosError(T("Մուտքագրիր ապրանքի շտրիխկոդը։"));
-        var product = await client.GetFromJsonAsync<Product>($"/api/products/by-barcode/{Uri.EscapeDataString(lookup)}")
-            ?? throw new JsonException();
+        var package = isMark ? null : packages.FirstOrDefault(item => string.Equals(PackageKey(item.Barcode), PackageKey(lookup), StringComparison.OrdinalIgnoreCase));
+        Product product;
+        if (package is not null)
+            product = products.FirstOrDefault(item => item.Id == package.ProductId)
+                ?? throw new PosError(T("Թարմացրու ապրանքացանկը։"));
+        else
+            product = await client.GetFromJsonAsync<Product>($"/api/products/by-barcode/{Uri.EscapeDataString(lookup)}")
+                ?? throw new JsonException();
         var setting = await GetProfileAsync(client, product.Id);
         if (setting.RequiresMarking && !isMark)
         {
@@ -87,11 +96,14 @@ public partial class Pos
         }
         else
         {
-            Add(product, setting, 1, isMark ? [raw] : []);
+            Add(product, setting, package?.UnitsPerPackage ?? 1, isMark ? [raw] : []);
         }
         scan = "";
         focusScanner = true;
     });
+
+    private static string PackageKey(string barcode) =>
+        barcode.Length is 8 or 12 or 13 or 14 && barcode.All(char.IsAsciiDigit) ? barcode.PadLeft(14, '0') : barcode;
 
     private bool focusScanner;
     protected override async Task OnAfterRenderAsync(bool firstRender)

@@ -111,6 +111,12 @@ internal sealed class ProductIdentifiers(string connectionString)
         if (await cmd.ExecuteScalarAsync(token) is not null)
             throw RetailException.Conflict("Another product already uses this barcode or GTIN.");
         cmd.CommandText = """
+            SELECT TOP (1) 1 FROM dbo.ProductPackages WITH (UPDLOCK,HOLDLOCK)
+            WHERE BarcodeLookup IN (@lookup,@gtin) OR (ProductId=@id AND @marked=1);
+            """;
+        if (await cmd.ExecuteScalarAsync(token) is not null)
+            throw RetailException.Conflict("This barcode or marking mode conflicts with product packaging.");
+        cmd.CommandText = """
             UPDATE dbo.Products SET Barcode=@barcode,Gtin=@gtin,AtgCode=@atg,RequiresMarking=@marked,
                 CatalogDataMatrix=CASE WHEN Gtin=@gtin THEN CatalogDataMatrix END WHERE Id=@id;
             """;
@@ -122,7 +128,7 @@ internal sealed class ProductIdentifiers(string connectionString)
 
     private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    private static string? ValidateBarcode(string? text)
+    internal static string? ValidateBarcode(string? text)
     {
         var barcode = Optional(text);
         if (barcode is not null && (barcode.Length > 64 ||
@@ -131,7 +137,7 @@ internal sealed class ProductIdentifiers(string connectionString)
         return barcode;
     }
 
-    private static string? LookupKey(string? barcode) =>
+    internal static string? LookupKey(string? barcode) =>
         barcode is { Length: 8 or 12 or 13 or 14 } && barcode.All(char.IsAsciiDigit)
             ? barcode.PadLeft(14, '0') : barcode;
 

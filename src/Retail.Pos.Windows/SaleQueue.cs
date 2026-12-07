@@ -3,7 +3,7 @@ using System.Net.Http;
 
 namespace Retail.Pos.Windows;
 
-internal sealed record OfflineCatalog(UserAccount Account, DateTimeOffset VerifiedAt, Product[] Products)
+internal sealed record OfflineCatalog(UserAccount Account, DateTimeOffset VerifiedAt, Product[] Products, Retail.Contracts.ProductPackage[]? Packages = null)
 {
     public bool CanSell => Account.Role is "Admin" or "Manager" or "Cashier"
         && DateTimeOffset.UtcNow < VerifiedAt.AddHours(24);
