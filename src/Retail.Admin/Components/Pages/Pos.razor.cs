@@ -31,6 +31,11 @@ public partial class Pos
     protected override Task OnInitializedAsync() => RunAsync(async client =>
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? []);
 
+    private static string ReceiptUnit(Retail.Contracts.SaleLinePricing pricing) => pricing.UnitCode switch
+    {
+        "KG" => T("կգ"), "L" => T("լ"), "UNIT" => T("հատ"), _ => pricing.UnitName
+    };
+
     private string ProductName(Guid id) =>
         products.FirstOrDefault(item => item.Id == id)?.Name ?? id.ToString();
 
@@ -242,6 +247,5 @@ public partial class Pos
     {
         public decimal Total => decimal.Round(Quantity * Product.UnitPriceAmd * (1 - DiscountPercent / 100m), 0, MidpointRounding.AwayFromZero);
     }
-    private sealed record Receipt(Guid Id, long TotalAmd, ReceiptLine[] Lines);
-    private sealed record ReceiptLine(Guid Id, Guid ProductId, decimal Quantity, long TotalAmd);
+    private sealed record Receipt(Guid Id, long TotalAmd, Retail.Contracts.SaleMovement[] Lines);
 }

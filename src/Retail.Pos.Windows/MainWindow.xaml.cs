@@ -132,7 +132,7 @@ public partial class MainWindow : Window
     private SalePrintReceipt ShowReceipt(Checkout checkout, SaleReceipt receipt)
     {
         var names = checkout.Items.ToDictionary(item => item.Product.Id, item => item.Product.Name);
-        var lines = receipt.Lines.Select(line => new SalePrintLine(names[line.ProductId], line.Quantity, line.TotalAmd)).ToArray();
+        var lines = receipt.Lines.Select(line => new SalePrintLine(names[line.ProductId], line.Quantity, line.UnitPriceAmd, line.TotalAmd, line.Pricing)).ToArray();
         ReceiptText.Text = $"Վաճառք՝ {receipt.Id} · {receipt.TotalAmd} ֏\n" +
             string.Join("\n", receipt.Lines.Select(line =>
                 $"{names[line.ProductId]} · {line.Quantity:0.###} · {line.TotalAmd} ֏ · {line.Id}"));

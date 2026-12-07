@@ -32,4 +32,6 @@ public sealed record CashierProduct(Guid Id, string Sku, string Name, long UnitP
 }
 public sealed record ProductStock(Guid ProductId, decimal Quantity);
 public sealed record StockMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock);
-public sealed record SaleMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, long UnitPriceAmd, long TotalAmd);
+public sealed record SaleMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, long UnitPriceAmd, long TotalAmd, SaleLinePricing? Pricing = null);
+
+public sealed record SaleLinePricing(string UnitCode, string UnitName, long GrossAmd, decimal DiscountPercent, long DiscountAmd);

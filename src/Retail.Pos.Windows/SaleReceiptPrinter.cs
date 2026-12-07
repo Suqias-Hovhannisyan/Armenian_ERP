@@ -6,7 +6,7 @@ using System.Windows.Media;
 
 namespace Retail.Pos.Windows;
 
-internal sealed record SalePrintLine(string Name, decimal Quantity, long TotalAmd);
+internal sealed record SalePrintLine(string Name, decimal Quantity, long UnitPriceAmd, long TotalAmd, Retail.Contracts.SaleLinePricing? Pricing);
 internal sealed record SalePrintReceipt(Guid Id, long TotalAmd, SalePrintLine[] Lines);
 
 internal static class SaleReceiptPrinter
@@ -77,9 +77,25 @@ internal static class SaleReceiptPrinter
             table.Columns.Add(new TableColumn { Width = new GridLength(2, GridUnitType.Star) });
             table.Columns.Add(new TableColumn { Width = new GridLength(3, GridUnitType.Star) });
             var rows = new TableRowGroup();
-            rows.Rows.Add(Row("Ապրանք", "Քանակ", "Գումար, ֏", bold: true));
+            rows.Rows.Add(Row("Ապրանք", "Քանակ", "Վճար, ֏", bold: true));
             foreach (var line in sale.Lines)
+            {
                 rows.Rows.Add(Row(line.Name, $"{line.Quantity:0.###}", $"{line.TotalAmd:0}", bold: false));
+                var unit = line.Pricing?.UnitCode switch
+                {
+                    "KG" => "կգ", "L" => "լ", "UNIT" => "հատ", _ => line.Pricing?.UnitName
+                };
+                var details = $"Միավորի գին՝ {line.UnitPriceAmd} ֏" + (unit is null ? "" : $" / {unit}");
+                if (line.Pricing is { } pricing)
+                    details += $"\nՄինչև զեղչը՝ {pricing.GrossAmd} ֏ · Զեղչ՝ {pricing.DiscountPercent:0.##}% ({pricing.DiscountAmd} ֏)";
+                var breakdown = new TableRow();
+                breakdown.Cells.Add(new TableCell(new Paragraph(new Run(details))
+                {
+                    Margin = new Thickness(0, 0, 0, 4),
+                    FontSize = 10
+                }) { ColumnSpan = 3, Padding = new Thickness(2) });
+                rows.Rows.Add(breakdown);
+            }
             rows.Rows.Add(Row("Ընդամենը", "", $"{sale.TotalAmd:0}", bold: true));
             table.RowGroups.Add(rows);
             section.Blocks.Add(table);
