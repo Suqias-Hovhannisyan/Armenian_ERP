@@ -67,6 +67,16 @@
                 <label for="pos-discount-reason">@T("Զեղչի պատճառ")</label>
                 <textarea id="pos-discount-reason" maxlength="500" @bind="manualDiscountReason" disabled="@Locked"></textarea>
                 <strong>@T("Ընդամենը՝ {0} ֏", cart.Sum(line => line.Total))</strong>
+                @if (testTerminal)
+                {
+                    <label for="test-card-outcome">@T("Վճարում · Թեստային տերմինալ")</label>
+                    <select id="test-card-outcome" @bind="testCardOutcome" disabled="@Locked">
+                        <option value="">@T("Սովորական վաճառք")</option>
+                        <option value="approved">@T("Քարտով · հաստատված")</option>
+                        <option value="declined">@T("Քարտով · մերժված")</option>
+                        <option value="timeout">@T("Քարտով · պատասխանը կորել է")</option>
+                    </select>
+                }
                 <button id="pos-checkout" type="button" @onclick="CheckoutAsync" disabled="@busy">@(pendingId.HasValue ? T("Ստուգել վաճառքի հաստատումը") : T("Գրանցել վաճառքը"))</button>
             </div>
         }

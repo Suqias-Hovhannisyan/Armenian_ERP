@@ -11,9 +11,9 @@ public sealed record DiscountAssignment([property: JsonRequired] Guid? Id);
 public sealed record ScannedProductRequest(Guid RequestId, string? Barcode, string? Sku, string? Name, long UnitPriceAmd, decimal? CostPriceAmd);
 public sealed record ProductCodes(string? Barcode, string? Gtin, string? AtgCode, string? DataMatrix, bool RequiresMarking);
 public sealed record StockRequest(Guid RequestId, Guid ProductId, decimal Quantity, string[]? MarkingCodes = null);
-public sealed record CartRequest(Guid RequestId, CartLineRequest?[]? Lines, string? ManualDiscountReason = null);
+public sealed record CartRequest(Guid RequestId, CartLineRequest?[]? Lines, string? ManualDiscountReason = null, string? TestCardOutcome = null);
 public sealed record CartLineRequest(Guid ProductId, decimal Quantity, string[]? MarkingCodes = null, decimal DiscountPercent = 0);
-public sealed record CartReceipt(Guid Id, long TotalAmd, IReadOnlyList<SaleMovement> Lines);
+public sealed record CartReceipt(Guid Id, long TotalAmd, IReadOnlyList<SaleMovement> Lines, string? PaymentMethod = null);
 public sealed record ReturnRequest(Guid RequestId, decimal Quantity, string[]? MarkingCodes = null, string? Reason = null);
 public sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock,
     Guid? CategoryId, string? CategoryName, Guid UnitId, string UnitName, string UnitCode,

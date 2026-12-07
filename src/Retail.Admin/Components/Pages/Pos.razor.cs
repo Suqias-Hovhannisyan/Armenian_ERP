@@ -25,11 +25,18 @@ public partial class Pos
     private string? error, notice;
     private string manualDiscountReason = "";
     private Guid? pendingId;
+    private bool testTerminal;
+    private string testCardOutcome = "";
     private bool busy;
     private bool Locked => busy || pendingId.HasValue;
 
     protected override Task OnInitializedAsync() => RunAsync(async client =>
-        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? []);
+    {
+        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        using var response = await client.GetAsync("/api/pos/test-terminal");
+        if (response.IsSuccessStatusCode)
+            testTerminal = (await response.Content.ReadFromJsonAsync<TestTerminal>())?.Enabled == true;
+    });
 
     private static string ReceiptUnit(Retail.Contracts.SaleLinePricing pricing) => pricing.UnitCode switch
     {
@@ -189,6 +196,7 @@ public partial class Pos
         {
             requestId = pendingId.Value,
             manualDiscountReason,
+            testCardOutcome = testCardOutcome.Length == 0 ? null : testCardOutcome,
             lines = cart.Select(line => new { productId = line.Product.Id, line.Quantity, line.DiscountPercent, markingCodes = line.Codes })
         };
         using var response = await client.PostAsJsonAsync("/api/sales/cart", body);
@@ -212,6 +220,7 @@ public partial class Pos
         printAfterRender = true;
         cart.Clear();
         manualDiscountReason = "";
+        testCardOutcome = "";
         pendingId = null;
         notice = T("Վաճառքը գրանցվել է։ Ընդամենը՝ {0} ֏։", result.TotalAmd);
         focusScanner = true;
@@ -242,6 +251,7 @@ public partial class Pos
     }
 
     private sealed class PosError(string message) : Exception(message);
+    private sealed record TestTerminal(bool Enabled);
     private sealed record Profile(bool RequiresMarking, string? Gtin);
     private sealed record CartLine(Product Product, decimal Quantity, string[] Codes, decimal DiscountPercent = 0)
     {

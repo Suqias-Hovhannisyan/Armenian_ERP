@@ -68,6 +68,13 @@
                     <TextBlock x:Name="CartTotal" TextAlignment="Right" Margin="0,0,14,0" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
                 <StackPanel Grid.Row="4">
+                <ComboBox x:Name="TestTerminalOptions" SelectedIndex="0" Visibility="Collapsed"
+                          AutomationProperties.Name="Վճարում · Թեստային տերմինալ">
+                    <ComboBoxItem Content="Սովորական վաճառք" Tag=""/>
+                    <ComboBoxItem Content="Քարտով · Թեստային տերմինալ · հաստատված" Tag="approved"/>
+                    <ComboBoxItem Content="Քարտով · Թեստային տերմինալ · մերժված" Tag="declined"/>
+                    <ComboBoxItem Content="Քարտով · Թեստային տերմինալ · պատասխանը կորել է" Tag="timeout"/>
+                </ComboBox>
                 <TextBox x:Name="ReceiptText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="105" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Վաճառքի հաստատում"/>
                 <Button x:Name="PrintReceiptButton" Content="Կրկին տպել հաստատված վաճառքի անվանացանկը" HorizontalAlignment="Left"
                         Click="OnPrintReceipt" Visibility="Collapsed"/>

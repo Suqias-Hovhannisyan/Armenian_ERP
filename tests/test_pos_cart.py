@@ -159,6 +159,20 @@ def verify(base):
     result = call("POST", f"/api/sales/{reason_sale['lines'][0]['id']}/returns",
                   reason_return, (201,), role="Cashier")
     assert result["quantity"] == 0.5
+    if call("GET", "/api/pos/test-terminal")["enabled"]:
+        test_product = product("Terminal simulation", 150)
+        call("POST", "/api/receipts", request_body(productId=test_product, quantity=2), (201,))
+        test_line = {"productId": test_product, "quantity": 1}
+        sell(request_body(lines=[test_line], testCardOutcome="declined"), 409)
+        assert call("GET", f"/api/products/{test_product}/stock")["quantity"] == 2
+        interrupted = request_body(lines=[test_line], testCardOutcome="timeout")
+        sell(interrupted, 503)
+        recovered = sell(interrupted)
+        assert recovered["paymentMethod"] == "test_card" and recovered["totalAmd"] == 150
+        assert sell(interrupted) == recovered
+        assert call("GET", f"/api/products/{test_product}/stock")["quantity"] == 1
+        assert sell(request_body(lines=[test_line], testCardOutcome="approved"))["paymentMethod"] == "test_card"
+
     competing = product("Competing stock item", 100)
     call("POST", "/api/receipts", request_body(productId=competing, quantity=1), (201,))
     competing_sales = [

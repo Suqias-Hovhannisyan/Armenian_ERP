@@ -18,7 +18,7 @@ internal sealed partial class RetailStore
                 token);
         }
 
-        public Task<string> CheckoutAsync(CartRequest request, AccountInfo cashier, CancellationToken token)
+        public Task<string> CheckoutAsync(CartRequest request, AccountInfo cashier, CancellationToken token, Action? onNewSale = null)
         {
             if (request.Lines is not { Length: > 0 and <= 500 })
                 throw RetailException.Invalid("Provide between 1 and 500 cart lines.");
@@ -60,6 +60,7 @@ internal sealed partial class RetailStore
                     ManualDiscountReason = manualDiscountReason
                 }
                 : fingerprint;
+            if (request.TestCardOutcome is not null) cartInput = new { Cart = cartInput, request.TestCardOutcome };
             return store.ExecuteWriteAsync(request.RequestId, cartInput, async (connection, transaction) =>
             {
                 foreach (var productId in lines.Select(line => line.ProductId).OrderBy(id => id))
@@ -87,7 +88,9 @@ internal sealed partial class RetailStore
                     await link.ExecuteNonQueryAsync(token);
                     movements.Add(movement);
                 }
-                return new CartReceipt(receiptId, movements.Sum(line => line.TotalAmd), movements);
+                onNewSale?.Invoke();
+                return new CartReceipt(receiptId, movements.Sum(line => line.TotalAmd), movements,
+                    request.TestCardOutcome is null ? null : "test_card");
             }, token);
         }
 
