@@ -9,6 +9,8 @@ internal sealed partial class RetailStore
     {
         var group = app.MapGroup("/api/purchase/payables").WithMetadata(new InventoryManagement());
         group.MapGet("/", (RetailStore store, CancellationToken token) => store.ReadPayablesAsync(token));
+        group.MapGet("/invoices/{invoiceId:guid}", (Guid invoiceId, RetailStore store, CancellationToken token) =>
+            store.ReadSupplierInvoiceAsync(invoiceId, token));
         group.MapPost("/invoices", async (SupplierInvoiceRequest request, RetailStore store, CancellationToken token) =>
             Results.Content(await store.CreateSupplierInvoiceAsync(request, token), "application/json", statusCode: 201));
         group.MapPost("/invoices/{invoiceId:guid}/payments", async (Guid invoiceId, SupplierPaymentRequest request, RetailStore store, CancellationToken token) =>
@@ -46,6 +48,39 @@ internal sealed partial class RetailStore
             invoices.Add(new(reader.GetGuid(0),reader.GetGuid(1),reader.GetString(2),reader.GetString(3),
                 DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),reader.GetInt64(6)));
         return new(receipts.ToArray(),invoices.ToArray());
+    }
+
+    private async Task<SupplierInvoiceHistory> ReadSupplierInvoiceAsync(Guid id, CancellationToken token)
+    {
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync(token);
+        using var command = new SqlCommand("""
+            SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd
+            FROM dbo.SupplierInvoices i JOIN dbo.PurchaseSuppliers s ON s.Id=i.SupplierId WHERE i.Id=@id;
+
+            SELECT m.Id,o.Number,p.Name,m.QuantityDelta
+            FROM dbo.SupplierInvoiceReceipts ir JOIN dbo.PurchaseReceipts r ON r.MovementId=ir.MovementId
+            JOIN dbo.StockMovements m ON m.Id=r.MovementId JOIN dbo.Products p ON p.Id=m.ProductId
+            JOIN dbo.PurchaseLines l ON l.Id=r.LineId JOIN dbo.PurchaseOrders o ON o.Id=l.OrderId
+            WHERE ir.InvoiceId=@id ORDER BY o.Number,m.OccurredAtUtc,m.Id;
+
+            SELECT Id,PaymentDate,AmountAmd,Reference FROM dbo.SupplierInvoicePayments
+            WHERE InvoiceId=@id ORDER BY PaymentDate,Id;
+            """, connection);
+        AddId(command,"@id",id);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token)) throw RetailException.Missing("Supplier invoice not found.");
+        var invoice = new SupplierInvoiceRow(reader.GetGuid(0),reader.GetGuid(1),reader.GetString(2),reader.GetString(3),
+            DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),0);
+        await reader.NextResultAsync(token);
+        var receipts = new List<SupplierInvoiceReceipt>();
+        while (await reader.ReadAsync(token))
+            receipts.Add(new(reader.GetGuid(0),reader.GetInt64(1),reader.GetString(2),reader.GetDecimal(3)));
+        await reader.NextResultAsync(token);
+        var payments = new List<SupplierPaymentRow>();
+        while (await reader.ReadAsync(token))
+            payments.Add(new(reader.GetGuid(0),DateOnly.FromDateTime(reader.GetDateTime(1)),reader.GetInt64(2),reader.GetString(3)));
+        return new(invoice with { PaidAmd = payments.Sum(payment => payment.AmountAmd) },receipts.ToArray(),payments.ToArray());
     }
 
     private Task<string> CreateSupplierInvoiceAsync(SupplierInvoiceRequest request, CancellationToken token)
