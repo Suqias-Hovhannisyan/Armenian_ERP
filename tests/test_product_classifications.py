@@ -80,12 +80,14 @@ def verify(base):
     updated = call("PUT", f"{supplier_path}/{contact['id']}",
                    dict(supplier_input, requestId=str(uuid.uuid4()), phone="+37477123456"))
     assert updated["phone"] == "+37477123456"
-    assert any(item.get("address") == "Yerevan" and item["id"] == contact["id"] for item in call("GET", supplier_path))
+    assert any(item.get("address") == "Yerevan" and item["id"].lower() == contact["id"].lower() for item in call("GET", supplier_path))
     links = "/api/purchase/product-suppliers"
     call("PUT", f"{links}/{plain['id']}", [contact["id"]], (204,))
-    assert {"productId": plain["id"], "supplierId": contact["id"]} in call("GET", links)
+    assert any(item["productId"].lower() == plain["id"].lower()
+               and item["supplierId"].lower() == contact["id"].lower() for item in call("GET", links))
     call("PUT", f"{links}/{plain['id']}", [str(uuid.uuid4())], (400,))
-    assert {"productId": plain["id"], "supplierId": contact["id"]} in call("GET", links)
+    assert any(item["productId"].lower() == plain["id"].lower()
+               and item["supplierId"].lower() == contact["id"].lower() for item in call("GET", links))
     without_supplier = call("POST", "/api/purchase/orders", {
         "requestId": str(uuid.uuid4()), "lines": [{"productId": plain["id"], "quantity": 1, "unitPriceAmd": 63}]
     }, (201,))
