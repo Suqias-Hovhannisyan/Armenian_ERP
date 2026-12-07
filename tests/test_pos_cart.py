@@ -271,7 +271,27 @@ def verify(base):
     assert later_balance["purchaseOrderNumber"] is None
     assert call("GET", f"/api/products/{tracked}/stock")["quantity"] == 1
 
-    print("PASS: mixed receipt, returns, atomic rejection, idempotent retry, and competing stock sales.")
+    packaged = product("Packaged product", 100)
+    other = product("Product with a primary barcode", 100)
+    primary_barcode = "ITEM-" + uuid.uuid4().hex
+    package_barcode = "PACK-" + uuid.uuid4().hex
+    call("PUT", f"/api/products/{other}/identifiers", {"barcode": primary_barcode}, (204,), role="Admin")
+    package_path = "/api/products/packages"
+    package_body = request_body(productId=packaged, name="Box of 12", barcode=package_barcode, unitsPerPackage=12)
+    call("POST", package_path, package_body, (403,), role="Cashier")
+    package = call("POST", package_path, package_body, (201,), role="Admin")
+    assert call("POST", package_path, package_body, (201,), role="Admin") == package
+    call("POST", package_path, dict(package_body, requestId=str(uuid.uuid4())), (409,), role="Admin")
+    call("POST", package_path, dict(package_body, requestId=str(uuid.uuid4()), barcode=primary_barcode), (409,), role="Admin")
+    call("PUT", f"/api/products/{other}/identifiers", {"barcode": package_barcode}, (409,), role="Admin")
+    lookup = call("GET", f"/api/products/by-barcode/{primary_barcode}", role="Cashier")
+    assert lookup["id"] == other
+    cashier_packages = call("GET", package_path, role="Cashier")
+    record, = [item for item in cashier_packages if item["barcode"] == package_barcode]
+    assert record["productId"] == packaged and record["unitsPerPackage"] == 12
+    assert "costPriceAmd" not in record
+
+    print("PASS: mixed receipt, returns, atomic rejection, idempotent retry, competing stock sales, and product packaging.")
 
 
 if __name__ == "__main__":
