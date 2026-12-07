@@ -28,6 +28,7 @@
                             <tr @key="lot.Id"><th scope="row">@lot.Product · @lot.Sku</th><td>@lot.LotCode</td>
                                 <td>@lot.ExpiryDate.ToString("d")</td><td>@lot.ReceivedQuantity.ToString("0.###")</td><td>@lot.RemainingQuantity.ToString("0.###")</td>
                                 <td>
+                                    <button class="secondary" type="button" disabled="@Locked" @onclick="() => OpenHistoryAsync(lot)">@T("Դուրսգրումների պատմություն")</button>
                                     @if (lot.RemainingQuantity > 0)
                                     {
                                         <button class="secondary" type="button" disabled="@Locked" @onclick="() => SelectLot(lot)">@T("Դուրսգրում")</button>
@@ -41,13 +42,39 @@
         @if (error) { <p role="alert">@T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p> }
         <button type="button" class="secondary" disabled="@Locked" @onclick="LoadAsync">@T("Թարմացնել")</button>
     </section>
+    @if (historyLot is { } viewed)
+    {
+        <section class="card">
+            <div class="heading">
+                <h2>@T("Դուրսգրումների պատմություն") · @viewed.Product · @viewed.LotCode</h2>
+                <button type="button" class="secondary" disabled="@Locked" @onclick="() => historyLot = null">@T("Փակել")</button>
+            </div>
+            @if (history.Length == 0) { <p>@T("Այս խմբաքանակի համար դուրսգրումներ չկան։")</p> }
+            else
+            {
+                <PagedList @key="viewed.Id" Items="@history" Context="entries">
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="stock-lot-writeoffs" Title="@(T("Դուրսգրումների պատմություն") + " · " + viewed.LotCode)"><table>
+                        <thead><tr><th data-print-field="OccurredAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th data-print-field="Quantity">@T("Դուրսգրվող քանակ")</th><th data-print-field="Reason">@T("Պատճառ")</th></tr></thead>
+                        <tbody>
+                        @foreach (var entry in entries)
+                        {
+                            <tr @key="entry.Id"><th scope="row">@entry.OccurredAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("g")</th>
+                                <td>@entry.Quantity.ToString("0.###")</td><td>@entry.Reason</td></tr>
+                        }
+                        </tbody>
+                    </table></PrintableTable></div>
+                </PagedList>
+            }
+        </section>
+    }
 </main>
 
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     private StockLotRow[]? lots;
     private bool busy, error;
-    private StockLotRow? selected;
+    private StockLotRow? selected, historyLot;
+    private StockLotWriteOffEntry[] history = [];
     private StockLotWriteOffRequest? pending;
     private decimal? quantity;
     private string reason = "";
@@ -55,6 +82,28 @@
     private bool Locked => busy || pending is not null;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task OpenHistoryAsync(StockLotRow lot)
+    {
+        if (Locked) return;
+        busy = true;
+        error = false;
+        historyLot = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            await LoadHistoryAsync(client, lot);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        { error = true; }
+        finally { busy = false; }
+    }
+
+    private async Task LoadHistoryAsync(HttpClient client, StockLotRow lot)
+    {
+        history = await client.GetFromJsonAsync<StockLotWriteOffEntry[]>($"/api/inventory/lots/{lot.Id:D}/write-offs") ?? [];
+        historyLot = lot;
+    }
 
     private void SelectLot(StockLotRow lot)
     {
@@ -89,6 +138,7 @@
             pending = null;
             selected = null;
             notice = T("Խմբաքանակի դուրսգրումը գրանցվել է։");
+            if (historyLot?.Id == lot.Id) await LoadHistoryAsync(client, lot);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         { error = true; }

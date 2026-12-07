@@ -6,3 +6,5 @@ public sealed record StockLotRow(Guid Id, string Product, string Sku, string Lot
 public sealed record StockLotWriteOffRequest(Guid RequestId, decimal Quantity, decimal ExpectedRemaining, string? Reason);
 public sealed record StockLotWriteOff(Guid Id, Guid LotId, Guid ProductId, decimal Quantity,
     decimal PreviousRemaining, decimal RemainingQuantity, decimal Stock, string Reason);
+
+public sealed record StockLotWriteOffEntry(Guid Id, DateTimeOffset OccurredAtUtc, decimal Quantity, string Reason);

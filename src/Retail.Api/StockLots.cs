@@ -9,6 +9,8 @@ internal sealed partial class RetailStore
     {
         var lots = app.MapGroup("/api/inventory/lots").WithMetadata(new InventoryManagement());
         lots.MapGet("/", (RetailStore store, CancellationToken token) => store.ReadStockLotsAsync(token));
+        lots.MapGet("/{lotId:guid}/write-offs", (Guid lotId, RetailStore store, CancellationToken token) =>
+            store.ReadStockLotWriteOffsAsync(lotId, token));
         lots.MapPost("/{lotId:guid}/write-offs", async (Guid lotId, StockLotWriteOffRequest request, RetailStore store, CancellationToken token) =>
             Results.Content(await store.WriteOffStockLotAsync(lotId, request, token), "application/json", statusCode: 201));
     }
@@ -27,6 +29,24 @@ internal sealed partial class RetailStore
         while (await reader.ReadAsync(token))
             rows.Add(new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
                 DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetDecimal(5),reader.GetDecimal(6)));
+        return rows.ToArray();
+    }
+
+    private async Task<StockLotWriteOffEntry[]> ReadStockLotWriteOffsAsync(Guid lotId, CancellationToken token)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync(token);
+        using var command = new SqlCommand("""
+            SELECT m.Id,m.OccurredAtUtc,-m.QuantityDelta,m.Reason
+            FROM dbo.StockLotWriteOffs w JOIN dbo.StockMovements m ON m.Id=w.MovementId
+            WHERE w.LotId=@lot ORDER BY m.OccurredAtUtc DESC,m.Id DESC;
+            """, connection);
+        AddId(command, "@lot", lotId);
+        using var reader = await command.ExecuteReaderAsync(token);
+        var rows = new List<StockLotWriteOffEntry>();
+        while (await reader.ReadAsync(token))
+            rows.Add(new(reader.GetGuid(0),new DateTimeOffset(reader.GetDateTime(1),TimeSpan.Zero),
+                reader.GetDecimal(2),reader.GetString(3)));
         return rows.ToArray();
     }
 
