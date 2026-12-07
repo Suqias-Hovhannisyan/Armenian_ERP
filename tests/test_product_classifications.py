@@ -88,8 +88,11 @@ def verify(base):
     call("PUT", f"{links}/{plain['id']}", [str(uuid.uuid4())], (400,))
     assert any(item["productId"].lower() == plain["id"].lower()
                and item["supplierId"].lower() == contact["id"].lower() for item in call("GET", links))
+    order_product = call("POST", "/api/products", {
+        "requestId": str(uuid.uuid4()), "sku": "UNASSIGNED-" + suffix, "name": "Unassigned purchase " + suffix, "unitPriceAmd": 100
+    }, (201,))
     without_supplier = call("POST", "/api/purchase/orders", {
-        "requestId": str(uuid.uuid4()), "lines": [{"productId": plain["id"], "quantity": 1, "unitPriceAmd": 63}]
+        "requestId": str(uuid.uuid4()), "lines": [{"productId": order_product["id"], "quantity": 1, "unitPriceAmd": 63}]
     }, (201,))
     assert any(item["number"] == without_supplier["number"] and item.get("supplier") is None
                for item in call("GET", "/api/purchase/orders"))
