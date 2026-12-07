@@ -226,6 +226,26 @@ def verify(base):
     assert sum("id" in result for result in competing_results) == 1
     assert call("GET", f"/api/products/{competing}/stock")["quantity"] == 0
 
+    tracked = product("Lot-tracked food", 300)
+    tomorrow = (datetime.now(timezone(timedelta(hours=4))).date() + timedelta(days=1)).isoformat()
+    later = (datetime.now(timezone(timedelta(hours=4))).date() + timedelta(days=5)).isoformat()
+    call("POST", "/api/receipts", request_body(productId=tracked, quantity=2, lotCode="LATER", expiryDate=later), (201,))
+    call("POST", "/api/receipts", request_body(productId=tracked, quantity=1, lotCode="SOON", expiryDate=tomorrow), (201,))
+    call("POST", "/api/receipts", request_body(productId=tracked, quantity=1), (400,))
+
+    tracked_sku = next(item["sku"] for item in call("GET", "/api/products", role="Manager") if item["id"] == tracked)
+
+    def lot_stock():
+        return {row["lotCode"]: row["remainingQuantity"] for row in call("GET", "/api/inventory/lots", role="Manager")
+                if row["sku"] == tracked_sku}
+
+    lot_sale = sell(request_body(lines=[{"productId": tracked, "quantity": 1.5}]))
+    assert lot_stock() == {"SOON": 0, "LATER": 1.5}
+    lot_return = request_body(quantity=0.5)
+    refund(lot_sale["lines"][0], lot_return, 201)
+    refund(lot_sale["lines"][0], lot_return, 201)
+    assert lot_stock() == {"SOON": 0.5, "LATER": 1.5}
+
     print("PASS: mixed receipt, returns, atomic rejection, idempotent retry, and competing stock sales.")
 
 

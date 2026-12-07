@@ -31,6 +31,8 @@ internal sealed partial class RetailStore
                 Quantity = FormatQuantity(request.Quantity), Reason = reason }, async (connection, transaction) =>
             {
                 var product = await GetProductAsync(connection, transaction, request.ProductId, token, forUpdate: true);
+                if (await HasStockLotsAsync(connection, transaction, product.Id, token))
+                    throw RetailException.Conflict("This product requires a lot-specific stock adjustment.");
                 if (product.RequiresMarking)
                     throw RetailException.Conflict("Marked products require individual code reconciliation.");
                 if (product.Stock != request.ExpectedStock)
@@ -56,7 +58,9 @@ internal sealed partial class RetailStore
         {
             ValidateQuantity(request.Quantity);
             var codes = MarkingLedger.Parse(request.MarkingCodes);
+            var lotCode = request.LotCode?.Trim();
             object receipt = new { Operation = "receipt", request.ProductId, Quantity = FormatQuantity(request.Quantity) };
+            if (lotCode is not null || request.ExpiryDate.HasValue) receipt = new { Receipt = receipt, LotCode = lotCode, request.ExpiryDate };
             if (purchaseLineId.HasValue) receipt = new { Receipt = receipt, purchaseLineId };
             if (openingUnitCost is decimal cost)
             {
@@ -72,6 +76,7 @@ internal sealed partial class RetailStore
                     await SetStockAsync(connection, transaction, movement.ProductId, movement.Stock, token);
                     await AddMovementAsync(connection, transaction, movement.Id, product.Id, null, "receipt",
                         request.Quantity, null, null, token);
+                    await ReceiveLotAsync(connection, transaction, product, movement, lotCode, request.ExpiryDate, token);
                     await MarkingLedger.ApplyAsync(connection, transaction, product.Id, movement.Id, null, "receipt", request.Quantity, codes, token);
                     if (purchaseLineId is Guid lineId)
                         await PurchasingService.LinkReceiptAsync(connection, transaction, lineId, product, movement, openingUnitCost, token);

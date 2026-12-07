@@ -1,0 +1,52 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" class="wrap editor">
+    <section class="card">
+        @if (lots is null) { <p role="status">@T("Բեռնվում է…")</p> }
+        else if (lots.Length == 0) { <p>@T("Խմբաքանակներ չկան։")</p> }
+        else
+        {
+            <PagedList Items="@lots" Context="rows">
+                <div class="table-scroll"><table>
+                    <thead><tr><th>@T("Ապրանք")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Պիտանելիության ժամկետ")</th><th>@T("Ստացված քանակ")</th><th>@T("Մնացորդ")</th></tr></thead>
+                    <tbody>
+                        @foreach (var lot in rows)
+                        {
+                            <tr @key="lot.Id"><th scope="row">@lot.Product · @lot.Sku</th><td>@lot.LotCode</td>
+                                <td>@lot.ExpiryDate.ToString("d")</td><td>@lot.ReceivedQuantity.ToString("0.###")</td><td>@lot.RemainingQuantity.ToString("0.###")</td></tr>
+                        }
+                    </tbody>
+                </table></div>
+            </PagedList>
+        }
+        @if (error) { <p role="alert">@T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p> }
+        <button type="button" class="secondary" disabled="@busy" @onclick="LoadAsync">@T("Թարմացնել")</button>
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private StockLotRow[]? lots;
+    private bool busy, error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        busy = true;
+        error = false;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            lots = await client.GetFromJsonAsync<StockLotRow[]>("/api/inventory/lots") ?? [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            lots ??= [];
+            error = true;
+        }
+        finally { busy = false; }
+    }
+}

@@ -137,6 +137,11 @@
                                         <input type="number" min="0" max="1000000000" step="0.000001" @bind="openingCost" required />
                                     </label>
                                 }
+                                @if (!line.Marked)
+                                {
+                                    <label>@T("Խմբաքանակի կոդ") <input @bind="receiveLotCode" maxlength="64" /></label>
+                                    <label>@T("Պիտանելիության ժամկետ") <input type="date" @bind="receiveLotExpiry" /></label>
+                                }
                                 @if (line.Marked)
                                 {
                                     <label>@T("Միավորների Data Matrix կոդեր") <textarea @bind="codes" required></textarea></label>
@@ -337,7 +342,9 @@
         return available.Length == 0 ? suppliers : available;
     }
 
-    private void SelectLine(Line line) { active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
+    private string receiveLotCode = "";
+    private DateOnly? receiveLotExpiry;
+    private void SelectLine(Line line) { receiveLotCode = ""; receiveLotExpiry = null; active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
     private void SelectSupplier(ChangeEventArgs args) =>
         SetSupplier(Guid.TryParse(args.Value?.ToString(), out var id) ? suppliers.FirstOrDefault(item => item.Id == id) : null);
 
@@ -365,6 +372,8 @@
         return Write("/api/purchase/orders", new { lines = draft }, () => draft = [new()]);
     }
     private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = receiveQty, openingUnitCostAmd = NeedsOpeningCost(line) ? openingCost : null,
+        lotCode = !line.Marked && !string.IsNullOrWhiteSpace(receiveLotCode) ? receiveLotCode.Trim() : null,
+        expiryDate = line.Marked ? null : receiveLotExpiry,
         markingCodes = codes.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) }, () => active = null);
     private Task Write(string path, object values, Action onSaved, bool update = false) => Run(async client =>
     {
