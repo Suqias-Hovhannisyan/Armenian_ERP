@@ -65,7 +65,7 @@
                 <div class="warehouse-links">
                     @foreach (var model in Models.Where(model => model.ShowInMenu))
                     {
-                        <a href="@($"/models/{model.Key}")" aria-current="@(ActiveModel == model.Key ? "page" : null)">@model.Label</a>
+                        <a href="@($"/models/{model.Key}")" aria-current="@(ActiveModel == model.Key ? "page" : null)">@LocalizedLabel(model.Label, model.LabelEn, model.LabelRu)</a>
                     }
                 </div>
             </details>

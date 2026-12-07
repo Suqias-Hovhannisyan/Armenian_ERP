@@ -11,7 +11,7 @@
             <option value="">@T("Ընտրիր մոդելը")</option>
             @foreach (var model in models)
             {
-                <option value="@model.Key">@T(model.Label) (@model.Key)</option>
+                <option value="@model.Key">@LocalizedLabel(model.Label, model.LabelEn, model.LabelRu) (@model.Key)</option>
             }
         </select></SearchableOptions>
         @if (error is not null) { <p role="alert" class="notice error">@error</p> }

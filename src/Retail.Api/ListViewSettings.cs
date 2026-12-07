@@ -85,13 +85,13 @@ internal static class ListViewSettings
 
     private static async Task<ListViewDefinition[]> DescribeBuiltInAsync(SqlConnection connection, CancellationToken token) =>
         (await BuiltInModels.DescribePrintModelsAsync(connection, token)).Select(model =>
-            new ListViewDefinition(BuiltInViewKeys.Prefix + model.Key, model.Label + " · Մոդելի գրառումներ",
+            new ListViewDefinition(BuiltInViewKeys.Prefix + model.Key, model.Label,
                 model.Fields.Select(field => new ListViewField(field.Key, field.Label)).ToArray())).ToArray();
 
     private static async Task<ListViewDefinition[]> ReadCustomModelsAsync(SqlConnection connection, string? key, CancellationToken token)
     {
         using var command = new SqlCommand("""
-            SELECT m.ModelKey, m.Label, f.FieldKey, f.Label
+            SELECT m.ModelKey, m.Label, f.FieldKey, f.Label, m.LabelEn, m.LabelRu
             FROM dbo.CustomModels m
             LEFT JOIN dbo.CustomModelFields f ON f.ModelKey=m.ModelKey AND f.FormPosition IS NOT NULL
             WHERE @key IS NULL OR m.ModelKey=@key
@@ -99,12 +99,17 @@ internal static class ListViewSettings
             """, connection);
         command.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = (object?)key ?? DBNull.Value;
         using var reader = await command.ExecuteReaderAsync(token);
-        var rows = new List<(string Key, string Label, ListViewField? Field)>();
+        var rows = new List<(string Key, string Label, ListViewField? Field, string? LabelEn, string? LabelRu)>();
         while (await reader.ReadAsync(token))
             rows.Add((reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null :
-                new ListViewField(ListViews.CustomValuePrefix + reader.GetString(2), reader.GetString(3))));
+                new ListViewField(ListViews.CustomValuePrefix + reader.GetString(2), reader.GetString(3)),
+                reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5)));
         return rows.GroupBy(row => row.Key, StringComparer.Ordinal)
-            .Select(group => ListViews.Custom(group.Key, group.First().Label, group.Select(row => row.Field).OfType<ListViewField>()))
+            .Select(group => ListViews.Custom(group.Key, group.First().Label, group.Select(row => row.Field).OfType<ListViewField>()) with
+            {
+                LabelEn = group.First().LabelEn,
+                LabelRu = group.First().LabelRu
+            })
             .ToArray();
     }
 }

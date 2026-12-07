@@ -1,7 +1,7 @@
 namespace Retail.Contracts;
 
 public sealed record PrintField(string Key, string Label);
-public sealed record PrintModel(string Key, string Label, PrintField[] Fields);
+public sealed record PrintModel(string Key, string Label, PrintField[] Fields, string? LabelEn = null, string? LabelRu = null);
 
 public static class PrintModels
 {

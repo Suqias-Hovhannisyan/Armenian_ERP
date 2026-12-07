@@ -275,7 +275,7 @@ else
         "catalogSettings" => T("Ցուցակների կարգավորումներ"), "discounts" => T("Զեղչեր"), "categories" => T("Կատեգորիաներ"), "units" => T("Չափման միավորներ"),
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
         "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),
-        "fieldTypes" => T("Դաշտերի տեսակներ"), "customModel" => navigationModels.FirstOrDefault(model => model.Key == ModelKey)?.Label ?? T("Մոդել"),
+        "fieldTypes" => T("Դաշտերի տեսակներ"), "customModel" => navigationModels.FirstOrDefault(model => model.Key == ModelKey) is { } custom ? LocalizedLabel(custom.Label, custom.LabelEn, custom.LabelRu) : T("Մոդել"),
         "inventoryReport" => T("Պահեստի գնահատում"), "employeeSalesReport" => T("Աշխատակիցների վաճառքներ"),
         "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),
         "register" => T("Գրանցում"), "login" => T("Մուտք"), _ => T("Ապրանքներ")

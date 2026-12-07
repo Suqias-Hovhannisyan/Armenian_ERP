@@ -35,6 +35,14 @@
                         <label for="model-label">@T("Մոդելի անվանում")</label>
                         <input id="model-label" @bind="modelLabel" maxlength="200" placeholder="@T("Ապրանքանիշ")" required disabled="@busy" />
                     </div>
+                    <div>
+                        <label for="model-label-en">@T("Անվանում անգլերեն")</label>
+                        <input id="model-label-en" @bind="newLabelEn" maxlength="200" disabled="@busy" />
+                    </div>
+                    <div>
+                        <label for="model-label-ru">@T("Անվանում ռուսերեն")</label>
+                        <input id="model-label-ru" @bind="newLabelRu" maxlength="200" disabled="@busy" />
+                    </div>
                     <button id="create-model" disabled="@busy">@T("Ստեղծել մոդել")</button>
                 </form>
                 @if (catalogModels.Length > 0 || builtInModels.Length > 0)
@@ -48,7 +56,7 @@
                         }
                         @foreach (var model in catalogModels)
                         {
-                            <option value="@model.Key">@model.Label (@model.Key)</option>
+                            <option value="@model.Key">@LocalizedLabel(model.Label, model.LabelEn, model.LabelRu) (@model.Key)</option>
                         }
                     </select></SearchableOptions>
                     @if (SelectedBuiltIn is { } builtIn)
@@ -63,6 +71,17 @@
                     }
                     else if (catalogModels.FirstOrDefault(model => model.Key == catalogModelKey) is { } activeModel)
                     {
+                        <form class="editor-create" @onsubmit="SaveTranslationsAsync" @onsubmit:preventDefault @key="activeModel.Key">
+                            <div>
+                                <label for="edit-model-label-en">@T("Անվանում անգլերեն")</label>
+                                <input id="edit-model-label-en" @bind="editLabelEn" maxlength="200" disabled="@busy" />
+                            </div>
+                            <div>
+                                <label for="edit-model-label-ru">@T("Անվանում ռուսերեն")</label>
+                                <input id="edit-model-label-ru" @bind="editLabelRu" maxlength="200" disabled="@busy" />
+                            </div>
+                            <button type="submit" disabled="@busy">@T("Պահպանել թարգմանությունները")</button>
+                        </form>
                         <button type="button" class="secondary" @onclick="ToggleModelMenuAsync" disabled="@busy">
                             @(activeModel.ShowInMenu ? T("Հեռացնել մենյուից") : T("Ավելացնել մենյուում"))
                         </button>
@@ -240,6 +259,7 @@
         {
             catalogModelKey = SelectedModel ?? "";
             await ReloadCatalogAsync(client);
+            LoadTranslationInputs();
         }
         fieldTypes = await client.GetFromJsonAsync<FieldTypeDefinition[]>("/api/model-editor/field-types") ?? [];
         ApplyEditorState(state);

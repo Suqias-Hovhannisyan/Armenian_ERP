@@ -20,6 +20,14 @@ internal static class UiText
         return arguments.Length == 0 ? format : string.Format(CultureInfo.CurrentCulture, format, arguments);
     }
 
+    public static string LocalizedLabel(string source, string? english = null, string? russian = null) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
+        {
+            "en" when english is not null => english,
+            "ru" when russian is not null => russian,
+            _ => T(source)
+        };
+
     private static Dictionary<string, string[]> LoadTranslations()
     {
         var result = new Dictionary<string, string[]>(StringComparer.Ordinal);
