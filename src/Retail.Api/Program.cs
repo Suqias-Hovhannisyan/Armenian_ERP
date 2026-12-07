@@ -104,8 +104,27 @@ app.MapPost("/api/receipts", async (StockRequest request, RetailStore.InventoryS
 app.MapPost("/api/sales", async (HttpContext context, StockRequest request, RetailStore.SalesService store, CancellationToken cancellationToken) =>
     Results.Content(await store.SellAsync(request, AccountInfo.Current(context), cancellationToken), "application/json", statusCode: 201));
 
+app.MapGet("/api/pos/test-terminal", () => new { Enabled = app.Configuration.GetValue<bool>("Pos:EnableTestTerminal") });
 app.MapPost("/api/sales/cart", async (HttpContext context, CartRequest request, RetailStore.SalesService store, CancellationToken cancellationToken) =>
-    Results.Content(await store.CheckoutAsync(request, AccountInfo.Current(context), cancellationToken), "application/json", statusCode: 201));
+{
+    if (request.TestCardOutcome is not null)
+    {
+        if (!app.Configuration.GetValue<bool>("Pos:EnableTestTerminal"))
+            throw new RetailException(403, "The test terminal is disabled.");
+        if (request.TestCardOutcome is not ("approved" or "declined" or "timeout"))
+            throw RetailException.Invalid("Invalid test terminal outcome.");
+        if (request.TestCardOutcome == "declined")
+            throw RetailException.Conflict("Test terminal: card payment declined.");
+    }
+
+    var newSale = false;
+    var receipt = await store.CheckoutAsync(request, AccountInfo.Current(context), cancellationToken, () => newSale = true);
+    if (newSale && request.TestCardOutcome == "timeout")
+        return Results.Problem("Test terminal: confirmation interrupted. Retry the same checkout.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    return Results.Content(receipt, "application/json", statusCode: 201);
+});
 
 app.MapPost("/api/sales/{id:guid}/returns", async (HttpContext context, Guid id, ReturnRequest request, RetailStore.SalesService store, CancellationToken cancellationToken) =>
     Results.Content(await store.ReturnAsync(id, request, cancellationToken, actor: AccountInfo.Current(context)), "application/json", statusCode: 201));

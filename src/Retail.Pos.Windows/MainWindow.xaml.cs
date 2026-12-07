@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<CartItem> items = [];
     private UserAccount? account;
     private OfflineCatalog? catalog;
+    private sealed record TestTerminal(bool Enabled);
     private SaleQueue? queue;
     private bool connected;
     private bool busy;
@@ -66,6 +67,17 @@ public partial class MainWindow : Window
                 return;
             }
 
+            try
+            {
+                var terminal = await api.Get<TestTerminal>("/api/pos/test-terminal");
+                TestTerminalOptions.Visibility = terminal.Enabled ? Visibility.Visible : Visibility.Collapsed;
+                if (!terminal.Enabled) TestTerminalOptions.SelectedIndex = 0;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                TestTerminalOptions.SelectedIndex = 0;
+                TestTerminalOptions.Visibility = Visibility.Collapsed;
+            }
             var products = (await api.Get<ProductDto[]>("/api/products")).Select(Product.From).ToArray();
             next = new OfflineCatalog(current, DateTimeOffset.UtcNow, products);
             api.State.Save("offline-catalog", next);
@@ -357,7 +369,17 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Նշիր ձեռքով զեղչի պատճառը։");
         }
 
-        var checkout = new Checkout(Guid.NewGuid(), items.ToArray(), reason, UseServerDiscount: true);
+        var outcome = (TestTerminalOptions.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string;
+        if (outcome?.Length == 0) outcome = null;
+        if (outcome is not null && !connected)
+            throw new InvalidOperationException("Թեստային քարտային վճարման համար անհրաժեշտ է սերվերի կապ։");
+        var checkout = new Checkout(Guid.NewGuid(), items.ToArray(), reason, UseServerDiscount: true, TestCardOutcome: outcome);
+        if (outcome == "declined")
+        {
+            await api.Sell(checkout);
+            throw new InvalidOperationException("Թեստային տերմինալից ստացվել է անսպասելի պատասխան։");
+        }
+        TestTerminalOptions.SelectedIndex = 0;
         queue.Enqueue(checkout);
         ReceiptText.Text = $"Պահպանվել է տեղում՝ {checkout.RequestId} · {items.Sum(item => item.Total):0} ֏";
         ReceiptText.Visibility = Visibility.Visible;

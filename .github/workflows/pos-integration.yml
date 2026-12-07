@@ -17,6 +17,7 @@ jobs:
           ACCEPT_EULA: Y
           MSSQL_SA_PASSWORD: 'Pos-Test-Only!1836'
     env:
+      Pos__EnableTestTerminal: 'true'
       ConnectionStrings__Retail: 'Server=localhost,1433;Database=PosIntegration;User ID=sa;Password=Pos-Test-Only!1836;Encrypt=True;TrustServerCertificate=True'
       RetailAccess__AdminToken: integration-admin-key-for-ephemeral-database
       RetailAccess__ManagerToken: integration-manager-key-for-ephemeral-database
