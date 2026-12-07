@@ -16,6 +16,42 @@ internal sealed partial class RetailStore
             return new ProductStock(product.Id, product.Stock);
         }
 
+        public Task<string> AdjustAsync(StockAdjustmentRequest request, CancellationToken token)
+        {
+            var reason = request.Reason?.Trim();
+            if (request.Kind is not ("count" or "writeoff") || reason is not { Length: > 0 and <= 500 } ||
+                request.ExpectedStock is < 0 or > MaximumStock || request.Quantity is < 0 or > MaximumStock ||
+                decimal.Round(request.Quantity, 3) != request.Quantity ||
+                decimal.Round(request.ExpectedStock, 3) != request.ExpectedStock ||
+                (request.Kind == "writeoff" && request.Quantity == 0))
+                throw RetailException.Invalid("Provide a valid stock adjustment and reason.");
+
+            return store.ExecuteWriteAsync(request.RequestId, new { Operation = "adjust-stock", request.ProductId,
+                request.Kind, ExpectedStock = FormatQuantity(request.ExpectedStock),
+                Quantity = FormatQuantity(request.Quantity), Reason = reason }, async (connection, transaction) =>
+            {
+                var product = await GetProductAsync(connection, transaction, request.ProductId, token, forUpdate: true);
+                if (product.RequiresMarking)
+                    throw RetailException.Conflict("Marked products require individual code reconciliation.");
+                if (product.Stock != request.ExpectedStock)
+                    throw RetailException.Conflict("Stock changed. Reload and verify the count.");
+                var stock = request.Kind == "count" ? request.Quantity : product.Stock - request.Quantity;
+                if (stock < 0) throw RetailException.Conflict("The write-off exceeds available stock.");
+                if (product.UnitCode == "UNIT" && stock != decimal.Truncate(stock))
+                    throw RetailException.Invalid("Enter a whole number for this product.");
+                var delta = stock - product.Stock;
+                var adjustment = new StockAdjustment(Guid.NewGuid(), product.Id, request.Kind, product.Stock, stock, delta, reason);
+                if (delta != 0)
+                {
+                    await SetStockAsync(connection, transaction, product.Id, stock, token);
+                    await AddMovementAsync(connection, transaction, adjustment.Id, product.Id, null,
+                        request.Kind, delta, null, null, token, reason);
+                }
+
+                return adjustment;
+            }, token);
+        }
+
         public Task<string> ReceiveAsync(StockRequest request, CancellationToken token, Guid? purchaseLineId = null, decimal? openingUnitCost = null)
         {
             ValidateQuantity(request.Quantity);

@@ -1,0 +1,105 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    <section class="card">
+        <h2>@T("Գույքագրում և դուրսգրում")</h2>
+        <p>@T("Դրոշմավորված ապրանքների մնացորդը փոխվում է միավորների կոդերով։")</p>
+        @if (notice is not null) { <p role="status">@notice</p> }
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@(busy || pending is not null)">@T("Թարմացնել")</button>
+        <form class="editor-create" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div>
+                <label for="adjust-product">@T("Ապրանք")</label>
+                <SearchableOptions><select id="adjust-product" @bind="productId" @bind:after="Reset" required disabled="@Locked">
+                    <option value="">—</option>
+                    @foreach (var product in products.Where(product => !product.RequiresMarking))
+                    {
+                        <option value="@product.Id">@product.Name · @product.Sku</option>
+                    }
+                </select></SearchableOptions>
+            </div>
+            <div>
+                <label for="adjust-kind">@T("Գործողություն")</label>
+                <SearchableOptions><select id="adjust-kind" @bind="kind" @bind:after="Reset" disabled="@Locked">
+                    <option value="count">@T("Գույքագրում")</option>
+                    <option value="writeoff">@T("Դուրսգրում")</option>
+                </select></SearchableOptions>
+            </div>
+            @if (Selected is { } item)
+            {
+                <div><p>@T("Մնացորդ") · @item.Stock.ToString("0.###") @item.UnitName</p></div>
+                <div>
+                    <label for="adjust-quantity">@(kind == "count" ? T("Փաստացի մնացորդ") : T("Դուրսգրվող քանակ"))</label>
+                    <input id="adjust-quantity" type="number" min="@(kind == "count" ? "0" : "0.001")"
+                           step="0.001" @bind="quantity" disabled="@Locked" required />
+                </div>
+                <div><label for="adjust-reason">@T("Պատճառ")</label><input id="adjust-reason" maxlength="500" @bind="reason" disabled="@Locked" required /></div>
+                <button type="submit" disabled="@busy">@(pending is null ? T("Պահպանել") : T("Կրկին փորձել"))</button>
+            }
+        </form>
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private Product[] products = [];
+    private Guid? productId;
+    private string kind = "count", reason = "";
+    private decimal? quantity;
+    private StockAdjustmentRequest? pending;
+    private string? notice;
+    private bool busy;
+    private bool Locked => busy || pending is not null;
+    private Product? Selected => products.FirstOrDefault(product => product.Id == productId);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void Reset()
+    {
+        quantity = null;
+        notice = null;
+    }
+
+    private Task LoadAsync() => RunAsync(async client =>
+    {
+        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        Reset();
+    });
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        if (pending is null && Selected is { } product && quantity is decimal amount)
+            pending = new(Guid.NewGuid(), product.Id, kind, product.Stock, amount, reason);
+        if (pending is null) return;
+
+        using var response = await client.PostAsJsonAsync("/api/inventory/adjustments", pending);
+        if ((int)response.StatusCode is >= 400 and < 500)
+        {
+            pending = null;
+            notice = T("Ուղղումը մերժվել է։ Ստուգիր տվյալները և թարմացրու մնացորդը։");
+            return;
+        }
+
+        response.EnsureSuccessStatusCode();
+        var saved = await response.Content.ReadFromJsonAsync<StockAdjustment>() ?? throw new System.Text.Json.JsonException();
+        products = products.Select(item => item.Id == saved.ProductId ? item with { Stock = saved.Stock } : item).ToArray();
+        pending = null;
+        quantity = null;
+        reason = "";
+        notice = T("Մնացորդը հաստատվել է։");
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        notice = null;
+        try { using var client = await Sessions.CreateClientAsync(SessionId); await action(client); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            notice = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+        }
+        finally { busy = false; }
+    }
+}

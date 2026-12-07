@@ -139,6 +139,9 @@ app.MapListViews(connectionString);
 app.MapSalesHistory(connectionString);
 app.MapManagementReports(connectionString);
 app.MapBusinessAssistant(connectionString);
+app.MapPost("/api/inventory/adjustments", async (StockAdjustmentRequest request, RetailStore.InventoryService store, CancellationToken token) =>
+    Results.Content(await store.AdjustAsync(request, token), "application/json", statusCode: 201))
+    .WithMetadata(new InventoryManagement());
 app.MapBuiltInModels(connectionString);
 app.MapModelSchemaRevision(connectionString);
 app.MapPrintSettings(connectionString);
