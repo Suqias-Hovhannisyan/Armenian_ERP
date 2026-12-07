@@ -1,4 +1,5 @@
 <Window x:Class="Retail.Pos.Windows.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:Retail.Pos.Windows"
     Title="ArmeniaRetailERP · Դրամարկղ" Width="980" Height="730" MinWidth="680" MinHeight="560" WindowStartupLocation="CenterScreen">
     <DockPanel Margin="22">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
@@ -41,7 +42,7 @@
                 <Grid Grid.Row="1" Margin="0,8,0,12" x:Name="ManualEntry">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,10,0"><Label Target="{Binding ElementName=ProductList}" Content="Ապրանք"/>
-                        <ComboBox x:Name="ProductList" DisplayMemberPath="Label" Padding="7,5" IsTextSearchEnabled="True" TextSearch.TextPath="Label"/>
+                        <local:SearchableComboBox x:Name="ProductList" DisplayMemberPath="Label" Padding="7,5"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="0,0,8,0"><Label Content="Քանակ" Target="{Binding ElementName=Quantity}"/><TextBox x:Name="Quantity" Text="1"/></StackPanel>
                     <Button x:Name="AddItem" Grid.Column="2" VerticalAlignment="Bottom" Content="Ավելացնել" Click="OnAdd"/>
@@ -68,13 +69,13 @@
                     <TextBlock x:Name="CartTotal" TextAlignment="Right" Margin="0,0,14,0" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
                 <StackPanel Grid.Row="4">
-                <ComboBox x:Name="TestTerminalOptions" SelectedIndex="0" Visibility="Collapsed"
+                <local:SearchableComboBox x:Name="TestTerminalOptions" SelectedIndex="0" Visibility="Collapsed"
                           AutomationProperties.Name="Վճարում · Թեստային տերմինալ">
                     <ComboBoxItem Content="Սովորական վաճառք" Tag=""/>
                     <ComboBoxItem Content="Քարտով · Թեստային տերմինալ · հաստատված" Tag="approved"/>
                     <ComboBoxItem Content="Քարտով · Թեստային տերմինալ · մերժված" Tag="declined"/>
                     <ComboBoxItem Content="Քարտով · Թեստային տերմինալ · պատասխանը կորել է" Tag="timeout"/>
-                </ComboBox>
+                </local:SearchableComboBox>
                 <TextBox x:Name="ReceiptText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="105" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" AutomationProperties.Name="Վաճառքի հաստատում"/>
                 <Button x:Name="PrintReceiptButton" Content="Կրկին տպել հաստատված վաճառքի անվանացանկը" HorizontalAlignment="Left"
                         Click="OnPrintReceipt" Visibility="Collapsed"/>
