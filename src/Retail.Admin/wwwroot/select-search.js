@@ -59,6 +59,7 @@
             this.panel.addEventListener("pointerdown", event => event.preventDefault());
             this.reposition = () => { if (!this.panel.hidden) this.position(); };
             this.changed = () => this.refresh();
+            this.forwardFocus = () => this.input.focus();
             this.invalid = event => {
                 event.preventDefault();
                 this.input.focus();
@@ -79,6 +80,7 @@
         disconnectedCallback() {
             this.observer.disconnect();
             this.native?.removeEventListener("change", this.changed);
+            this.native?.removeEventListener("focus", this.forwardFocus);
             this.native?.removeEventListener("invalid", this.invalid);
             this.native = null;
             window.removeEventListener("scroll", this.reposition, true);
@@ -89,19 +91,24 @@
             const select = this.querySelector("select");
             if (select !== this.native) {
                 this.native?.removeEventListener("change", this.changed);
+                this.native?.removeEventListener("focus", this.forwardFocus);
                 this.native?.removeEventListener("invalid", this.invalid);
                 this.native = select;
                 if (select) {
                     select.tabIndex = -1;
                     select.setAttribute("aria-hidden", "true");
                     select.addEventListener("change", this.changed);
+                    select.addEventListener("focus", this.forwardFocus);
                     select.addEventListener("invalid", this.invalid);
                 }
             }
 
             const searchLabel = this.getAttribute("search-label") ?? "";
             this.input.placeholder = searchLabel;
-            const label = select?.getAttribute("aria-label") || select?.labels?.[0]?.textContent.trim() || searchLabel;
+            const labelText = Array.from(select?.labels?.[0]?.childNodes ?? [])
+                .filter(node => node !== this && node !== select)
+                .map(node => node.textContent.trim()).filter(Boolean).join(" ");
+            const label = select?.getAttribute("aria-label") || labelText || searchLabel;
             this.input.setAttribute("aria-label", label);
             this.panel.setAttribute("aria-label", label);
             this.input.disabled = !select || select.matches(":disabled");
