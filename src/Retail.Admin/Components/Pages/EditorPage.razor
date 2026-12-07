@@ -13,6 +13,7 @@
 @page "/purchase/suppliers"
 @page "/purchase/payables"
 @page "/settings/purchase"
+@page "/settings/registers"
 @page "/settings/catalog"
 @page "/settings/print"
 @page "/reports/business-assistant"
@@ -180,6 +181,11 @@ else if (Page == "supplierPayables")
     if (account.Role is "Admin" or "Manager") { <SupplierPayablesPage SessionId="@(sessionId!)" /> }
     else { <main id="main-content"><p role="alert">@T("Այս գործողության իրավունքը չունես։")</p></main> }
 }
+else if (Page == "registerSettings")
+{
+    if (account.Role == "Admin") { <RegisterSettingsPage SessionId="@(sessionId!)" /> }
+    else { <main id="main-content"><p role="alert">@T("Այս գործողության իրավունքը չունես։")</p></main> }
+}
 else if (Page == "businessAssistant")
 {
     if (account.Role is "Admin" or "Manager") { <BusinessAssistantPage SessionId="@(sessionId!)" /> }
@@ -283,7 +289,7 @@ else
         "/login" => "login", "/register" => "register", "/accounts" => "accounts",
         "/sales/discounts" => "discounts", "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
-        "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/purchase/payables" => "supplierPayables", "/settings/purchase" => "settings", "/settings/catalog" => "catalogSettings", "/settings/print" => "printSettings",
+        "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/purchase/payables" => "supplierPayables", "/settings/purchase" => "settings", "/settings/registers" => "registerSettings", "/settings/catalog" => "catalogSettings", "/settings/print" => "printSettings",
         "/settings/field-types" => "fieldTypes", "/warehouse/adjustments" => "stockAdjustments", "/reports/business-assistant" => "businessAssistant", "/reports/dashboard" => "dashboard", "/reports/inventory" => "inventoryReport", "/reports/employee-sales" => "employeeSalesReport",
         "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", "/admin" => "admin", _ => "products"
     };
@@ -296,7 +302,7 @@ else
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
         "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),
         "fieldTypes" => T("Դաշտերի տեսակներ"), "customModel" => navigationModels.FirstOrDefault(model => model.Key == ModelKey) is { } custom ? LocalizedLabel(custom.Label, custom.LabelEn, custom.LabelRu) : T("Մոդել"),
-        "stockAdjustments" => T("Գույքագրում և դուրսգրում"), "supplierPayables" => T("Մատակարարների հաշիվներ և պարտքեր"), "businessAssistant" => T("Խանութի օգնական"), "dashboard" => T("Վաճառքի վահանակ"), "inventoryReport" => T("Պահեստի գնահատում"), "employeeSalesReport" => T("Աշխատակիցների վաճառքներ"),
+        "stockAdjustments" => T("Գույքագրում և դուրսգրում"), "supplierPayables" => T("Մատակարարների հաշիվներ և պարտքեր"), "registerSettings" => T("Դրամարկղների կարգավորումներ"), "businessAssistant" => T("Խանութի օգնական"), "dashboard" => T("Վաճառքի վահանակ"), "inventoryReport" => T("Պահեստի գնահատում"), "employeeSalesReport" => T("Աշխատակիցների վաճառքներ"),
         "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),
         "register" => T("Գրանցում"), "login" => T("Մուտք"), _ => T("Ապրանքներ")
     };

@@ -18,7 +18,7 @@ internal sealed partial class RetailStore
                 token);
         }
 
-        public Task<string> CheckoutAsync(CartRequest request, AccountInfo cashier, CancellationToken token, Action? onNewSale = null)
+        public Task<string> CheckoutAsync(CartRequest request, AccountInfo cashier, CancellationToken token, Action? onNewSale = null, bool simulateFiscal = false)
         {
             if (request.Lines is not { Length: > 0 and <= 500 })
                 throw RetailException.Invalid("Provide between 1 and 500 cart lines.");
@@ -75,11 +75,13 @@ internal sealed partial class RetailStore
                     await GetProductAsync(connection, transaction, productId, token, forUpdate: true);
 
                 var receiptId = Guid.NewGuid();
+                var testFiscalReference = simulateFiscal ? $"TEST-{receiptId:N}" : null;
                 await using var header = new SqlCommand(
-                    "INSERT INTO dbo.PosReceipts(Id, PaymentMethod, RegisterCode) VALUES (@receiptId, @paymentMethod, @register);", connection, transaction);
+                    "INSERT INTO dbo.PosReceipts(Id, PaymentMethod, RegisterCode, TestFiscalReference) VALUES (@receiptId, @paymentMethod, @register, @testFiscal);", connection, transaction);
                 AddId(header, "@receiptId", receiptId);
                 header.Parameters.Add("@paymentMethod", SqlDbType.VarChar, 12).Value = (object?)paymentMethod ?? DBNull.Value;
                 header.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = (object?)register ?? DBNull.Value;
+                header.Parameters.Add("@testFiscal", SqlDbType.VarChar, 40).Value = (object?)testFiscalReference ?? DBNull.Value;
                 await header.ExecuteNonQueryAsync(token);
 
                 var movements = new List<SaleMovement>(lines.Count);
@@ -100,7 +102,7 @@ internal sealed partial class RetailStore
                 }
                 onNewSale?.Invoke();
                 return new CartReceipt(receiptId, movements.Sum(line => line.TotalAmd), movements,
-                    paymentMethod);
+                    paymentMethod, testFiscalReference);
             }, token);
         }
 
@@ -195,6 +197,23 @@ internal sealed partial class RetailStore
                     await AddMovementAsync(connection, transaction, movement.Id, product.Id, saleId, "return",
                         request.Quantity, movement.UnitPriceAmd, movement.TotalAmd, token, request.Reason);
                     await MarkingLedger.ApplyAsync(connection, transaction, product.Id, movement.Id, saleId, "return", request.Quantity, codes, token);
+                    using var fiscal = new SqlCommand("""
+                        INSERT dbo.PosTestFiscalReturns(MovementId, ReceiptId, TestFiscalReference)
+                        OUTPUT INSERTED.ReceiptId
+                        SELECT @movement,r.Id,@reference
+                        FROM dbo.PosReceiptLines l JOIN dbo.PosReceipts r ON r.Id=l.ReceiptId
+                        WHERE l.SaleId=@sale AND r.TestFiscalReference IS NOT NULL;
+                        """, connection, transaction);
+                    var returnReference = $"TEST-R-{movement.Id:N}";
+                    AddId(fiscal, "@movement", movement.Id);
+                    AddId(fiscal, "@sale", saleId);
+                    fiscal.Parameters.Add("@reference", SqlDbType.VarChar, 40).Value = returnReference;
+                    if (await fiscal.ExecuteScalarAsync(token) is Guid originalReceipt)
+                        movement = movement with
+                        {
+                            TestFiscalReference = returnReference,
+                            OriginalTestFiscalReference = $"TEST-{originalReceipt:N}"
+                        };
                     return movement;
                 }, token);
         }

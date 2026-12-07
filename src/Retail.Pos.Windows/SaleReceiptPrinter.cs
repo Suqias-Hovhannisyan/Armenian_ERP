@@ -7,10 +7,18 @@ using System.Windows.Media;
 namespace Retail.Pos.Windows;
 
 internal sealed record SalePrintLine(string Name, decimal Quantity, long UnitPriceAmd, long TotalAmd, Retail.Contracts.SaleLinePricing? Pricing);
-internal sealed record SalePrintReceipt(Guid Id, long TotalAmd, SalePrintLine[] Lines);
+internal sealed record SalePrintReceipt(Guid Id, long TotalAmd, SalePrintLine[] Lines, string? TestFiscalReference = null);
 
 internal static class SaleReceiptPrinter
 {
+    internal static string TestFiscalLabel() =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
+        {
+            "en" => "Test fiscal receipt:",
+            "ru" => "Тестовый фискальный чек:",
+            _ => "Թեստային ՀԴՄ կտրոն՝"
+        };
+
     public static Task PrintDefaultAsync(SalePrintReceipt[] sales)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -72,6 +80,8 @@ internal static class SaleReceiptPrinter
                 Margin = new Thickness(0, 0, 0, 4)
             });
             section.Blocks.Add(new Paragraph(new Run($"Վաճառքի ID՝ {sale.Id}")) { Margin = new Thickness(0, 0, 0, 6) });
+            if (sale.TestFiscalReference is { } testReference)
+                section.Blocks.Add(new Paragraph(new Bold(new Run($"{TestFiscalLabel()} {testReference}"))));
             var table = new Table { CellSpacing = 0 };
             table.Columns.Add(new TableColumn { Width = new GridLength(5, GridUnitType.Star) });
             table.Columns.Add(new TableColumn { Width = new GridLength(2, GridUnitType.Star) });

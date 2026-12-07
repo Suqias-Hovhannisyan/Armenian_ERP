@@ -95,6 +95,10 @@
             @if (printError is not null) { <p class="notice error" role="alert">@printError</p> }
             <div hidden>
                 <div @ref="receiptPrintContent">
+                    @if (receipt.TestFiscalReference is { } testReference)
+                    {
+                        <p><strong>@T("Թեստային ՀԴՄ կտրոն՝ {0}", testReference)</strong></p>
+                    }
                     <table>
                         <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th>
                             <th scope="col">@T("Միավորի գին, ֏")</th><th scope="col">@T("Մինչև զեղչը")</th>

@@ -117,7 +117,10 @@ internal static class BusinessAssistant
             await using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(token);
             using var command = new SqlCommand("""
-                SELECT DISTINCT RegisterCode FROM dbo.PosReceipts WHERE RegisterCode IS NOT NULL ORDER BY RegisterCode;
+                SELECT Code FROM dbo.PosRegisters
+                UNION
+                SELECT RegisterCode FROM dbo.PosReceipts WHERE RegisterCode IS NOT NULL
+                ORDER BY Code;
                 """, connection);
             await using var reader = await command.ExecuteReaderAsync(token);
             var registers = new List<string>();

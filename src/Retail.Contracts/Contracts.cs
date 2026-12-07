@@ -13,7 +13,8 @@ public sealed record ProductCodes(string? Barcode, string? Gtin, string? AtgCode
 public sealed record StockRequest(Guid RequestId, Guid ProductId, decimal Quantity, string[]? MarkingCodes = null);
 public sealed record CartRequest(Guid RequestId, CartLineRequest?[]? Lines, string? ManualDiscountReason = null, string? TestCardOutcome = null, string? PaymentMethod = null, string? RegisterCode = null);
 public sealed record CartLineRequest(Guid ProductId, decimal Quantity, string[]? MarkingCodes = null, decimal DiscountPercent = 0);
-public sealed record CartReceipt(Guid Id, long TotalAmd, IReadOnlyList<SaleMovement> Lines, string? PaymentMethod = null);
+public sealed record CartReceipt(Guid Id, long TotalAmd, IReadOnlyList<SaleMovement> Lines, string? PaymentMethod = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TestFiscalReference = null);
 public sealed record ReturnRequest(Guid RequestId, decimal Quantity, string[]? MarkingCodes = null, string? Reason = null);
 public sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock,
     Guid? CategoryId, string? CategoryName, Guid UnitId, string UnitName, string UnitCode,
@@ -32,6 +33,8 @@ public sealed record CashierProduct(Guid Id, string Sku, string Name, long UnitP
 }
 public sealed record ProductStock(Guid ProductId, decimal Quantity);
 public sealed record StockMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock);
-public sealed record SaleMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, long UnitPriceAmd, long TotalAmd, SaleLinePricing? Pricing = null);
+public sealed record SaleMovement(Guid Id, Guid ProductId, decimal Quantity, decimal Stock, long UnitPriceAmd, long TotalAmd, SaleLinePricing? Pricing = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TestFiscalReference = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginalTestFiscalReference = null);
 
 public sealed record SaleLinePricing(string UnitCode, string UnitName, long GrossAmd, decimal DiscountPercent, long DiscountAmd);
