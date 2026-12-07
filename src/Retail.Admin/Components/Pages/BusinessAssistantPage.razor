@@ -90,6 +90,22 @@
             <p>@T("Սպասվող կանխիկ") · @Money(opening + day.CashSalesAmd - day.CashReturnsAmd + adjustment)</p>
             <p>@T("Տարբերություն") · @Money(counted - (opening + day.CashSalesAmd - day.CashReturnsAmd + adjustment))</p>
             @if (day.Closure is not null) { <p role="status">@T("Փակումը պահպանված է։")</p> }
+            @if (day.ChangesSinceClosure is { } changes)
+            {
+                <section class="notice" role="status">
+                    <h3>@T("Փակման և ընթացիկ գրառումների տարբերություն")</h3>
+                    <p>@T("Փակման պահպանված գումարները ցուցադրված են վերևում։ Ստորև նշված են նույն միջակայքի ընթացիկ տարբերությունները։")</p>
+                    <dl class="sales-dashboard-metrics">
+                        <div><dt>@T("Սպասվող կանխիկի փոփոխություն")</dt><dd>@Money(changes.NetCashAmd)</dd></div>
+                        <div><dt>@T("Կանխիկ")</dt><dd>@Money(changes.CashSalesAmd)</dd></div>
+                        <div><dt>@T("Քարտով")</dt><dd>@Money(changes.CardSalesAmd)</dd></div>
+                        <div><dt>@T("Չնշված վճարման եղանակ")</dt><dd>@Money(changes.UnknownSalesAmd)</dd></div>
+                        <div><dt>@T("Թեստային վճարումներ")</dt><dd>@Money(changes.TestSalesAmd)</dd></div>
+                        <div><dt>@T("Վերադարձներ")</dt><dd>@Money(changes.ReturnsAmd)</dd></div>
+                        <div><dt>@T("Կանխիկ վերադարձներ")</dt><dd>@Money(changes.CashReturnsAmd)</dd></div>
+                    </dl>
+                </section>
+            }
         }
     </section>
 

@@ -219,11 +219,20 @@ internal static class BusinessAssistant
         command.Parameters.Add("@start", SqlDbType.DateTime2).Value = start.AddHours(startHour);
         command.Parameters.Add("@end", SqlDbType.DateTime2).Value = start.AddHours(endHour);
         await using var reader = await command.ExecuteReaderAsync(token);
+        CashDay? snapshot = null;
         if (await reader.ReadAsync(token))
-            return new(reader.GetDecimal(0),reader.GetDecimal(1),reader.GetDecimal(2),reader.GetDecimal(3),reader.GetDecimal(4),
-                new(reader.GetDecimal(5),reader.GetDecimal(6),reader.GetDecimal(7)), reader.GetDecimal(8));
+            snapshot = new(reader.GetDecimal(0), reader.GetDecimal(1), reader.GetDecimal(2), reader.GetDecimal(3), reader.GetDecimal(4),
+                new(reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7)), reader.GetDecimal(8));
+
         await reader.NextResultAsync(token);
         await reader.ReadAsync(token);
-        return new(reader.GetDecimal(0),reader.GetDecimal(1),reader.GetDecimal(2),reader.GetDecimal(3),reader.GetDecimal(4), CashReturnsAmd: reader.GetDecimal(5));
+        var current = new CashDay(reader.GetDecimal(0), reader.GetDecimal(1), reader.GetDecimal(2), reader.GetDecimal(3),
+            reader.GetDecimal(4), CashReturnsAmd: reader.GetDecimal(5));
+        if (snapshot is null) return current;
+        var changes = new CashDayChanges(current.CashSalesAmd - snapshot.CashSalesAmd,
+            current.CardSalesAmd - snapshot.CardSalesAmd, current.UnknownSalesAmd - snapshot.UnknownSalesAmd,
+            current.TestSalesAmd - snapshot.TestSalesAmd, current.ReturnsAmd - snapshot.ReturnsAmd,
+            current.CashReturnsAmd - snapshot.CashReturnsAmd);
+        return changes == new CashDayChanges(0, 0, 0, 0, 0, 0) ? snapshot : snapshot with { ChangesSinceClosure = changes };
     }
 }
