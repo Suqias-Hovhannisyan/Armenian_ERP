@@ -7,10 +7,13 @@
 <main class="wrap editor" id="main-content">
     @if (error is not null) { <p class="notice error" role="alert">@error</p> }
     @if (message is not null) { <p class="notice success" role="status">@message</p> }
-    <button type="button" class="secondary" disabled="@busy" @onclick="Reload">@T("Թարմացնել")</button>
     @if (SuppliersOnly)
     {
         <section class="card">
+            <div class="heading">
+                <h2>@T("Մատակարարներ")</h2>
+                <button type="button" class="secondary" disabled="@busy" @onclick="Reload">@T("Թարմացնել")</button>
+            </div>
             <form @onsubmit="AddSupplier" @onsubmit:preventDefault>
                 <label for="edit-supplier">@T("Ընտրիր մատակարարին խմբագրելու համար")</label>
                 <SearchableOptions><select id="edit-supplier" value="@editingSupplier" @onchange="SelectSupplier">
@@ -44,7 +47,10 @@
     else
     {
         <section class="card">
-            <h2>@T("Նոր գնման պատվեր")</h2>
+            <div class="heading">
+                <h2>@T("Նոր գնման պատվեր")</h2>
+                <button type="button" class="secondary" disabled="@busy" @onclick="Reload">@T("Թարմացնել")</button>
+            </div>
             <form class="scan-order" @onsubmit="ScanProduct" @onsubmit:preventDefault>
                 <label for="purchase-scan">@T("Սկանավորել ապրանքի շտրիխկոդը")</label>
                 <div><input id="purchase-scan" @bind="scan" @bind:event="oninput" autocomplete="off" disabled="@busy" />
@@ -101,9 +107,11 @@
 
                     </tbody></table></PrintableTable></div>
                 </PagedList>
-                <p><strong>@T("Պատվերի գումար") · @draft.Sum(r => Total(r.Quantity, r.UnitPriceAmd, r.DiscountPercent)) ֏</strong></p>
-                <button type="button" class="secondary" disabled="@busy" @onclick="AppendLine">@T("Ավելացնել տող")</button>
-                <button disabled="@(busy || products.Length == 0)">@T("Հաստատել պատվերը")</button>
+                <div class="purchase-summary">
+                    <button type="button" class="secondary" disabled="@busy" @onclick="AppendLine">@T("Ավելացնել տող")</button>
+                    <strong>@T("Պատվերի գումար") · @draft.Sum(r => Total(r.Quantity, r.UnitPriceAmd, r.DiscountPercent)) ֏</strong>
+                    <button type="submit" disabled="@(busy || products.Length == 0)">@T("Հաստատել պատվերը")</button>
+                </div>
             </form>
         </section>
         <section class="card">
