@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Product = Retail.Contracts.CashierProduct;
 
 namespace Retail.Admin.Components.Pages;
@@ -9,6 +10,7 @@ public partial class Pos
 {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Inject] private EditorSessions Sessions { get; set; } = default!;
+    [Inject] private IJSRuntime Js { get; set; } = default!;
     private Product[] products = [];
     private readonly List<CartLine> cart = [];
     private ElementReference scanInput;
@@ -16,6 +18,10 @@ public partial class Pos
     private decimal quantity = 1;
     private Profile? profile;
     private Receipt? receipt;
+    private Dictionary<Guid, string> receiptNames = [];
+    private ElementReference receiptPrintContent;
+    private bool printAfterRender, printing;
+    private string? printError;
     private string? error, notice;
     private string manualDiscountReason = "";
     private Guid? pendingId;
@@ -79,6 +85,33 @@ public partial class Pos
         {
             focusScanner = false;
             await scanInput.FocusAsync();
+        }
+        if (printAfterRender)
+        {
+            printAfterRender = false;
+            await PrintReceiptAsync();
+        }
+    }
+
+    private async Task PrintReceiptAsync()
+    {
+        if (receipt is null || printing) return;
+        printing = true;
+        printError = null;
+        try
+        {
+            var opened = await Js.InvokeAsync<bool>("retailPrint.open", receiptPrintContent,
+                T("Վաճառքի ապրանքների անվանացանկ"), T("Վաճառքի ID՝ {0}", receipt.Id), Array.Empty<string>());
+            if (!opened) printError = T("Չհաջողվեց տպել անվանացանկը։ Վաճառքը գրանցված է։");
+        }
+        catch (Exception ex) when (ex is JSException or OperationCanceledException)
+        {
+            printError = T("Չհաջողվեց տպել անվանացանկը։ Վաճառքը գրանցված է։");
+        }
+        finally
+        {
+            printing = false;
+            StateHasChanged();
         }
     }
 
@@ -165,7 +198,13 @@ public partial class Pos
         var result = await response.Content.ReadFromJsonAsync<Receipt>();
         if (result is null || result.Id == Guid.Empty || result.Lines?.Length != cart.Count)
             throw new JsonException();
+        var names = cart.ToDictionary(item => item.Product.Id, item => item.Product.Name);
+        if (result.Lines.Any(line => !names.ContainsKey(line.ProductId)))
+            throw new JsonException();
+        receiptNames = names;
         receipt = result;
+        printError = null;
+        printAfterRender = true;
         cart.Clear();
         manualDiscountReason = "";
         pendingId = null;
