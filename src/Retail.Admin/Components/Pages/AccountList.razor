@@ -9,12 +9,12 @@
                         <AntiforgeryToken />
                         <input type="hidden" name="id" value="@user.Id" />
                         <label class="visually-hidden" for="@user.Id">@user.Email</label>
-                        <select id="@user.Id" name="role">
+                        <SearchableOptions><select id="@user.Id" name="role">
                             <option selected="@(user.Role is null)" value="">@T("Առանց հասանելիության")</option>
                             <option selected="@(user.Role == "Cashier")" value="Cashier">@T("Գանձապահ")</option>
                             <option selected="@(user.Role == "Manager")" value="Manager">@T("Մենեջեր")</option>
                             <option selected="@(user.Role == "Admin")" value="Admin">@T("Ադմինիստրատոր")</option>
-                        </select>
+                        </select></SearchableOptions>
                         <button type="submit">@T("Պահպանել")</button>
                     </form></td></tr>
                 }

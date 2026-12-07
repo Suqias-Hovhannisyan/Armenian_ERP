@@ -9,13 +9,13 @@
     <h2>@T("Ապրանքի ձև")</h2>
     <form>
         <label for="editor-product">@T("Ապրանք")</label>
-        <select id="editor-product" value="@selectedProduct" @onchange="SelectProductAsync" disabled="@(busy || EditingCore)">
+        <SearchableOptions><select id="editor-product" value="@selectedProduct" @onchange="SelectProductAsync" disabled="@(busy || EditingCore)">
             <option value="">@T("Ընտրիր ապրանքը")</option>
             @foreach (var option in products)
             {
                 <option value="@option.Id.ToString()">@option.Name (@option.Sku)</option>
             }
-        </select>
+        </select></SearchableOptions>
     </form>
     @if (loadedProduct is { } product)
     {
@@ -51,21 +51,21 @@
                 <label for="@($"value-{field.Key}")">@field.Label</label>
                 @if (field.Type == "reference")
                 {
-                    <select id="@($"value-{field.Key}")" @bind="values[field.Key]" disabled="@busy">
+                    <SearchableOptions><select id="@($"value-{field.Key}")" @bind="values[field.Key]" disabled="@busy">
                         <option value="">@T("Չսահմանված")</option>
                         @foreach (var option in referenceOptions[field.Key])
                         {
                             <option value="@option.Id">@option.Name</option>
                         }
-                    </select>
+                    </select></SearchableOptions>
                 }
                 else if (field.Type == "boolean")
                 {
-                    <select id="@($"value-{field.Key}")" @bind="values[field.Key]" disabled="@busy">
+                    <SearchableOptions><select id="@($"value-{field.Key}")" @bind="values[field.Key]" disabled="@busy">
                         <option value="">@T("Չսահմանված")</option>
                         <option value="true">@T("Այո")</option>
                         <option value="false">@T("Ոչ")</option>
-                    </select>
+                    </select></SearchableOptions>
                 }
                 else if (field.Type == "multiline")
                 {

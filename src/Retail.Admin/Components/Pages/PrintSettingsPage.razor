@@ -7,13 +7,13 @@
 <main id="main-content" tabindex="-1" class="wrap editor">
     <section class="card">
         <label for="print-model">@T("Մոդել")</label>
-        <select id="print-model" value="@selected?.Key" @onchange="SelectAsync" disabled="@busy">
+        <SearchableOptions><select id="print-model" value="@selected?.Key" @onchange="SelectAsync" disabled="@busy">
             <option value="">@T("Ընտրիր մոդելը")</option>
             @foreach (var model in models)
             {
                 <option value="@model.Key">@T(model.Label) (@model.Key)</option>
             }
-        </select>
+        </select></SearchableOptions>
         @if (error is not null) { <p role="alert" class="notice error">@error</p> }
         @if (saved) { <p role="status" class="notice success">@T("Պահպանվել է։")</p> }
         @if (loaded && selected is not null)

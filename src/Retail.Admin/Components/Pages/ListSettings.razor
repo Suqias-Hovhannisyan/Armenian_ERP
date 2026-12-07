@@ -8,7 +8,7 @@
     <section class="card">
         <button type="button" class="secondary" @onclick="RefreshAsync" disabled="@busy">@T("Թարմացնել մոդելներն ու դաշտերը")</button>
         <label for="list-model">@T("Մոդել")</label>
-        <select id="list-model" value="@model" @onchange="ChangeModelAsync" disabled="@busy">
+        <SearchableOptions><select id="list-model" value="@model" @onchange="ChangeModelAsync" disabled="@busy">
             <option value="products">@T("Ապրանքացանկ")</option>
             @foreach (var view in ListViews.BuiltIn)
             {
@@ -18,7 +18,7 @@
             {
                 <option value="@view.Key">@view.Label</option>
             }
-        </select>
+        </select></SearchableOptions>
         @if (error is not null) { <p class="notice error" role="alert">@error</p> }
         @if (saved) { <p class="notice success" role="status">@T("Պահպանվել է։")</p> }
         @if (fields.Length > 0)

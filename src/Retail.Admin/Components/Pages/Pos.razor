@@ -18,13 +18,13 @@
         </form>
         <form @onsubmit="AddSelected" @onsubmit:preventDefault>
             <label for="pos-product">@T("Ընտրել ապրանք ցանկից")</label>
-            <select id="pos-product" @bind="selectedId" @bind:after="SelectAsync" required disabled="@Locked">
+            <SearchableOptions><select id="pos-product" @bind="selectedId" @bind:after="SelectAsync" required disabled="@Locked">
                 <option value="">@T("Ընտրիր ապրանքը")</option>
                 @foreach (var product in products)
                 {
                     <option value="@product.Id">@product.Name (@product.Sku)</option>
                 }
-            </select>
+            </select></SearchableOptions>
             @if (profile?.RequiresMarking == true)
             {
                 <label for="pos-codes">@T("Data Matrix կոդեր՝ յուրաքանչյուր միավորը առանձին տողում")</label>
@@ -70,12 +70,12 @@
                 @if (testTerminal)
                 {
                     <label for="test-card-outcome">@T("Վճարում · Թեստային տերմինալ")</label>
-                    <select id="test-card-outcome" @bind="testCardOutcome" disabled="@Locked">
+                    <SearchableOptions><select id="test-card-outcome" @bind="testCardOutcome" disabled="@Locked">
                         <option value="">@T("Սովորական վաճառք")</option>
                         <option value="approved">@T("Քարտով · հաստատված")</option>
                         <option value="declined">@T("Քարտով · մերժված")</option>
                         <option value="timeout">@T("Քարտով · պատասխանը կորել է")</option>
-                    </select>
+                    </select></SearchableOptions>
                 }
                 <button id="pos-checkout" type="button" @onclick="CheckoutAsync" disabled="@busy">@(pendingId.HasValue ? T("Ստուգել վաճառքի հաստատումը") : T("Գրանցել վաճառքը"))</button>
             </div>

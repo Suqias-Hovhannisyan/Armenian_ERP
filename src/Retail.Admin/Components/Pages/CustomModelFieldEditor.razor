@@ -11,18 +11,18 @@
         <div><label for="custom-field-label">@T("Անվանում")</label><input id="custom-field-label" @bind="label" maxlength="200" required disabled="@busy" /></div>
         <div>
             <label for="custom-field-type">@T("Տեսակ")</label>
-            <select id="custom-field-type" @bind="typeKey" disabled="@busy">
+            <SearchableOptions><select id="custom-field-type" @bind="typeKey" disabled="@busy">
                 @foreach (var type in types) { <option value="@type.Key">@T(type.Label)</option> }
-            </select>
+            </select></SearchableOptions>
         </div>
         @if (IsReference)
         {
             <div>
                 <label for="custom-field-target">@T("Մոդել")</label>
-                <select id="custom-field-target" @bind="targetModelKey" required disabled="@busy">
+                <SearchableOptions><select id="custom-field-target" @bind="targetModelKey" required disabled="@busy">
                     <option value="">—</option>
                     @foreach (var target in Models) { <option value="@target.Key">@target.Label</option> }
-                </select>
+                </select></SearchableOptions>
             </div>
         }
         <div><label class="catalog-pick"><input type="checkbox" @bind="showInForm" disabled="@busy" /> @T("Ցուցադրել ձևում")</label></div>

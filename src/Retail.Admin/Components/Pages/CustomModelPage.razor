@@ -29,21 +29,21 @@
                             <label for="@id">@field.Label</label>
                             @if (field.Type == "reference")
                             {
-                                <select id="@id" @bind="inputs[field.Key]" disabled="@busy">
+                                <SearchableOptions><select id="@id" @bind="inputs[field.Key]" disabled="@busy">
                                     <option value="">@T("Չսահմանված")</option>
                                     @foreach (var option in references[field.TargetModelKey!])
                                     {
                                         <option value="@option.Id.ToString("D")">@option.Name</option>
                                     }
-                                </select>
+                                </select></SearchableOptions>
                             }
                             else if (field.Type == "boolean")
                             {
-                                <select id="@id" @bind="inputs[field.Key]" disabled="@busy">
+                                <SearchableOptions><select id="@id" @bind="inputs[field.Key]" disabled="@busy">
                                     <option value="">@T("Չսահմանված")</option>
                                     <option value="true">@T("Այո")</option>
                                     <option value="false">@T("Ոչ")</option>
-                                </select>
+                                </select></SearchableOptions>
                             }
                             else if (field.Type == "multiline")
                             {

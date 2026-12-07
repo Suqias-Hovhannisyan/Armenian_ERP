@@ -10,12 +10,12 @@
             <div><label for="type-label">@T("Անվանում")</label><input id="type-label" @bind="label" maxlength="200" required disabled="@busy" /></div>
             <div>
                 <label for="base-type">@T("Հիմքային տեսակ")</label>
-                <select id="base-type" @bind="baseType" disabled="@busy">
+                <SearchableOptions><select id="base-type" @bind="baseType" disabled="@busy">
                     @foreach (var type in ModelFieldTypes.BuiltIn)
                     {
                         <option value="@type.Key">@T(type.Label)</option>
                     }
-                </select>
+                </select></SearchableOptions>
             </div>
             <button type="submit" disabled="@busy">@T("Ավելացնել տեսակ")</button>
         </form>
