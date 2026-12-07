@@ -138,6 +138,7 @@ app.MapCatalogView(connectionString);
 app.MapListViews(connectionString);
 app.MapSalesHistory(connectionString);
 app.MapManagementReports(connectionString);
+app.MapBusinessAssistant(connectionString);
 app.MapBuiltInModels(connectionString);
 app.MapModelSchemaRevision(connectionString);
 app.MapPrintSettings(connectionString);

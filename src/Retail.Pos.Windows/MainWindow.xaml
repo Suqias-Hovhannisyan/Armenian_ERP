@@ -160,6 +160,12 @@
                                         <TextBox x:Name="Quantity" Text="1"/>
                                     </DockPanel>
                                 </StackPanel>
+                                <Label Content="{x:Static local:PaymentText.Label}" Target="{Binding ElementName=PaymentMethodOptions}"/>
+                                <ComboBox x:Name="PaymentMethodOptions" SelectedIndex="0" MinHeight="38" Margin="0,0,0,8"
+                                          AutomationProperties.Name="{x:Static local:PaymentText.Label}">
+                                    <ComboBoxItem Content="{x:Static local:PaymentText.Cash}" Tag="cash"/>
+                                    <ComboBoxItem Content="{x:Static local:PaymentText.Card}" Tag="card"/>
+                                </ComboBox>
                                 <local:SearchableComboBox x:Name="TestTerminalOptions" SelectedIndex="0" Visibility="Collapsed"
                                           AutomationProperties.Name="Վճարում · Թեստային տերմինալ">
                                     <ComboBoxItem Content="Սովորական վաճառք" Tag=""/>

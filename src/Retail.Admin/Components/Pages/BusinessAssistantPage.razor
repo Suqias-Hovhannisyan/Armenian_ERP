@@ -1,0 +1,228 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Retail.Contracts
+@using System.Globalization
+@inject EditorSessions Sessions
+
+<main id="main-content" tabindex="-1" class="wrap editor">
+    @if (error) { <p class="notice error" role="alert">@T("Տվյալները չհաջողվեց պահպանել կամ բեռնել։")</p> }
+    @if (busy) { <p role="status">@T("Բեռնվում է…")</p> }
+    <nav class="section-nav" aria-label="@T("Խանութի օգնական")">
+        <a href="#restock">@T("Գնման առաջարկներ")</a>
+        <a href="#cash-close">@T("Հերթափոխի փակում")</a>
+        <a href="#stock-alerts">@T("Պաշարի զգուշացումներ")</a>
+        <a href="#profit">@T("Շահութաբերություն ըստ ապրանքի")</a>
+    </nav>
+
+    <section id="restock" class="card">
+        <h2>@T("Գնման առաջարկներ")</h2>
+        <p>@T("Հաշվարկը հիմնված է վերջին 30 օրվա վաճառքի վրա և հանում է առկա ու պատվիրված պաշարը։")</p>
+        <form class="editor-create" @onsubmit="LoadReportAsync" @onsubmit:preventDefault>
+            <div><label for="coverage-days">@T("Պաշարի օրեր")</label><input id="coverage-days" type="number" min="1" max="90" @bind="coverage" disabled="@busy" /></div>
+            <button type="submit" disabled="@busy">@T("Հաշվարկել")</button>
+        </form>
+        @if (report is { } current)
+        {
+            @if (current.Suggestions.Length == 0) { <p>@T("Գնման առաջարկներ չկան։")</p> }
+            else
+            {
+                <p>@T("Մեկ նախագծի համար ընտրիր մինչև 25 ապրանք։")</p>
+                @if (selected.Count > 0) { <a class="create-product" href="@DraftUrl">@T("Բացել գնման պատվերի նախագիծը")</a> }
+                <PagedList Items="@current.Suggestions" Context="suggestions">
+                    <div class="table-scroll"><table>
+                        <thead><tr><th>@T("Ընտրել")</th><th>@T("Ապրանք")</th><th>@T("Մնացորդ")</th><th>@T("Միջին օրական վաճառք")</th><th>@T("Պատվիրված քանակ")</th><th>@T("Առաջարկվող քանակ")</th><th>@T("Մատակարար")</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in suggestions)
+                            {
+                                <tr @key="item.ProductId">
+                                    <td><input type="checkbox" aria-label="@item.Name" checked="@selected.Contains(item.ProductId)"
+                                               disabled="@(busy || selected.Count >= 25 && !selected.Contains(item.ProductId) || item.SuggestedQuantity > 1000000)"
+                                               @onchange="args => Select(item.ProductId, args.Value is true)" /></td>
+                                    <th scope="row">@item.Name <small>@item.Sku</small></th><td>@Qty(item.Stock)</td>
+                                    <td>@Qty(item.DailySales)</td><td>@Qty(item.Ordered)</td><td>@Qty(item.SuggestedQuantity)</td><td>@(item.Supplier ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table></div>
+                </PagedList>
+            }
+        }
+    </section>
+
+    <section id="cash-close" class="card">
+        <h2>@T("Հերթափոխի փակում")</h2>
+        <form class="editor-create" @onsubmit="LoadCashAsync" @onsubmit:preventDefault>
+            <div><label for="cash-date">@T("Ամսաթիվ")</label><input id="cash-date" type="date" @bind="date" disabled="@busy" required /></div>
+            <div><label for="shift-start">@T("Սկզբի ժամ (ՀՀ)")</label><input id="shift-start" type="number" min="0" max="23" @bind="startHour" disabled="@busy" required /></div>
+            <div><label for="shift-end">@T("Ավարտի ժամ (ՀՀ, մինչև 24)")</label><input id="shift-end" type="number" min="1" max="24" @bind="endHour" disabled="@busy" required /></div>
+            <button type="submit" disabled="@(busy || startHour >= endHour)">@T("Ցուցադրել")</button>
+        </form>
+        @if (cash is { } day && CashUrl() == shownCashUrl)
+        {
+            <dl class="sales-dashboard-metrics">
+                <div><dt>@T("Կանխիկ")</dt><dd>@Money(day.CashSalesAmd)</dd></div>
+                <div><dt>@T("Քարտով")</dt><dd>@Money(day.CardSalesAmd)</dd></div>
+                <div><dt>@T("Չնշված վճարման եղանակ")</dt><dd>@Money(day.UnknownSalesAmd)</dd></div>
+                <div><dt>@T("Թեստային վճարումներ")</dt><dd>@Money(day.TestSalesAmd)</dd></div>
+                <div><dt>@T("Վերադարձներ")</dt><dd>@Money(day.ReturnsAmd)</dd></div>
+            </dl>
+            <p>@T("Կանխիկի ճշգրտման մեջ ներառիր կանխիկ վերադարձները, մուտքերն ու ելքերը։ Չնշված վաճառքներից ավելացրու միայն հաստատված կանխիկը։")</p>
+            <form class="editor-create" @onsubmit="CloseCashAsync" @onsubmit:preventDefault>
+                <div><label for="cash-opening">@T("Բացման կանխիկ")</label><input id="cash-opening" type="number" min="0" step="1" @bind="opening" disabled="@(busy || day.Closure is not null)" required /></div>
+                <div><label for="cash-adjust">@T("Կանխիկի ճշգրտում")</label><input id="cash-adjust" type="number" step="1" @bind="adjustment" disabled="@(busy || day.Closure is not null)" required /></div>
+                <div><label for="cash-counted">@T("Հաշվված կանխիկ")</label><input id="cash-counted" type="number" min="0" step="1" @bind="counted" disabled="@(busy || day.Closure is not null)" required /></div>
+                @if (day.Closure is null)
+                {
+                    <div><label><input type="checkbox" @bind="synced" disabled="@busy" /> @T("Դրամարկղերը համաժամացված են")</label></div>
+                    <button type="submit" disabled="@(busy || !synced)">@T("Պահպանել փակումը")</button>
+                }
+            </form>
+            <p>@T("Սպասվող կանխիկ") · @Money(opening + day.CashSalesAmd + adjustment)</p>
+            <p>@T("Տարբերություն") · @Money(counted - opening - day.CashSalesAmd - adjustment)</p>
+            @if (day.Closure is not null) { <p role="status">@T("Փակումը պահպանված է։")</p> }
+        }
+    </section>
+
+    <section id="stock-alerts" class="card">
+        <h2>@T("Պաշարի զգուշացումներ")</h2>
+        <p>@T("Ընտրիր ապրանքը և գրանցիր պահեստում ստուգված մոտակա պիտանելիության ժամկետը։ Դատարկ ամսաթիվը մաքրում է նշումը։")</p>
+        <form class="editor-create" @onsubmit="SaveExpiryAsync" @onsubmit:preventDefault>
+            <div>
+                <label for="expiry-product">@T("Ապրանք")</label>
+                <SearchableOptions><select id="expiry-product" @bind="expiryProduct" disabled="@busy" required>
+                    <option value="">—</option>
+                    @foreach (var item in products) { <option value="@item.Id">@item.Name · @item.Sku</option> }
+                </select></SearchableOptions>
+            </div>
+            <div><label for="expiry-date">@T("Պիտանելիության ժամկետ")</label><input id="expiry-date" type="date" @bind="expiry" disabled="@busy" /></div>
+            <button disabled="@(busy || expiryProduct is null)" type="submit">@T("Պահպանել")</button>
+        </form>
+        @if (report is { } stockReport)
+        {
+            @if (stockReport.Alerts.Length == 0) { <p>@T("Պաշարի զգուշացումներ չկան։")</p> }
+            else
+            {
+                <PagedList Items="@stockReport.Alerts" Context="alerts">
+                    <div class="table-scroll"><table>
+                        <thead><tr><th>@T("Ապրանք")</th><th>@T("Մնացորդ")</th><th>@T("Պիտանելիության ժամկետ")</th><th>@T("Վերջին 30 օրում չի վաճառվել")</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in alerts)
+                            {
+                                <tr @key="item.ProductId"><th scope="row">@item.Name</th><td>@Qty(item.Stock)</td>
+                                    <td>@(item.ExpiryDate?.ToString("d") ?? "—")</td><td>@(item.SlowMoving ? T("Այո") : T("Ոչ"))</td></tr>
+                            }
+                        </tbody>
+                    </table></div>
+                </PagedList>
+            }
+        }
+    </section>
+
+    <section id="profit" class="card">
+        <h2>@T("Շահութաբերություն ըստ ապրանքի")</h2>
+        <p>@T("Վերջին 30 օրվա զուտ վաճառքն ու համախառն շահույթը՝ վաճառքի պահին գրանցված ինքնարժեքով։")</p>
+        @if (report is { } profitReport)
+        {
+            @if (profitReport.Profit.Length == 0) { <p>@T("Վաճառքի տվյալներ չկան։")</p> }
+            else
+            {
+                <PagedList Items="@profitReport.Profit" Context="profit">
+                    <div class="table-scroll"><table>
+                        <thead><tr><th>@T("Ապրանք")</th><th>@T("Մաքուր վաճառք")</th><th>@T("Համախառն շահույթ")</th><th>@T("Առանց ինքնարժեքի շարժեր")</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in profit)
+                            {
+                                <tr><th scope="row">@item.Name</th><td>@Money(item.NetSalesAmd)</td>
+                                    <td>@(item.GrossProfitAmd is decimal amount ? Money(amount) : "—")</td><td>@item.UncostedEvents</td></tr>
+                            }
+                        </tbody>
+                    </table></div>
+                </PagedList>
+            }
+        }
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    private const string Path = "/api/reports/business-assistant";
+    private BusinessAssistantReport? report;
+    private CashDay? cash;
+    private Product[] products = [];
+    private readonly HashSet<Guid> selected = [];
+    private int coverage = 7;
+    private DateOnly date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
+    private int startHour, endHour = 24;
+    private string? shownCashUrl;
+    private decimal opening, adjustment, counted;
+    private Guid? expiryProduct;
+    private DateOnly? expiry;
+    private bool busy, error, synced;
+
+    private string DraftUrl => "/purchase/orders?suggested=" + Uri.EscapeDataString(string.Join(",",
+        report!.Suggestions.Where(item => selected.Contains(item.ProductId))
+            .Select(item => FormattableString.Invariant($"{item.ProductId:D}:{item.SuggestedQuantity:0.###}"))));
+
+    protected override Task OnInitializedAsync() => RunAsync(async client =>
+    {
+        products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        await LoadReportAsync(client);
+        await LoadCashAsync(client);
+    });
+
+    private void Select(Guid id, bool add)
+    {
+        if (add && selected.Count < 25) selected.Add(id);
+        if (!add) selected.Remove(id);
+    }
+
+    private Task LoadReportAsync() => RunAsync(LoadReportAsync);
+    private async Task LoadReportAsync(HttpClient client)
+    {
+        report = await client.GetFromJsonAsync<BusinessAssistantReport>($"{Path}/?coverageDays={coverage}");
+        selected.Clear();
+    }
+
+    private Task LoadCashAsync() => RunAsync(LoadCashAsync);
+    private async Task LoadCashAsync(HttpClient client)
+    {
+        cash = await client.GetFromJsonAsync<CashDay>(CashUrl());
+        shownCashUrl = CashUrl();
+        opening = cash?.Closure?.OpeningAmd ?? 0;
+        adjustment = cash?.Closure?.CashAdjustmentAmd ?? 0;
+        counted = cash?.Closure?.CountedCashAmd ?? 0;
+        synced = false;
+    }
+
+    private string CashUrl() => $"{Path}/cash/{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}?startHour={startHour}&endHour={endHour}";
+    private Task CloseCashAsync() => RunAsync(async client =>
+    {
+        if (!synced || cash is null || cash.Closure is not null || CashUrl() != shownCashUrl) return;
+        using var response = await client.PostAsJsonAsync(CashUrl(), new CashDayClose(opening, adjustment, counted));
+        response.EnsureSuccessStatusCode();
+        await LoadCashAsync(client);
+    });
+
+    private Task SaveExpiryAsync() => RunAsync(async client =>
+    {
+        if (expiryProduct is not Guid id) return;
+        using var response = await client.PutAsJsonAsync($"{Path}/expiry/{id:D}", new { expiryDate = expiry });
+        response.EnsureSuccessStatusCode();
+        await LoadReportAsync(client);
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        error = false;
+        try { using var client = await Sessions.CreateClientAsync(SessionId); await action(client); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = true;
+        }
+        finally { busy = false; }
+    }
+
+    private static string Qty(decimal value) => value.ToString("0.###");
+    private static string Money(decimal value) => $"{value:N0} ֏";
+}

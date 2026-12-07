@@ -154,6 +154,7 @@
 
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public string? SuggestedLines { get; set; }
     [Parameter] public bool SuppliersOnly { get; set; }
     [Parameter] public bool CanEditSupplierFields { get; set; }
     private static readonly BuiltInModel SupplierModel = new("suppliers", "Մատակարարներ", "/purchase/suppliers");
@@ -281,7 +282,25 @@
     private string? error, message;
     private bool busy;
     private readonly Dictionary<string,Guid> pending = new();
-    protected override Task OnInitializedAsync() => Reload();
+    protected override Task OnInitializedAsync() => Run(async client =>
+    {
+        await Load(client);
+        if (SuppliersOnly || string.IsNullOrWhiteSpace(SuggestedLines)) return;
+        var selected = new List<DraftLine>();
+        var seen = new HashSet<Guid>();
+        foreach (var entry in SuggestedLines.Split(',').Take(25))
+        {
+            var parts = entry.Split(':');
+            if (parts.Length != 2 || !Guid.TryParse(parts[0], out var id) ||
+                !decimal.TryParse(parts[1], System.Globalization.NumberStyles.AllowDecimalPoint,
+                    System.Globalization.CultureInfo.InvariantCulture, out var amount) ||
+                amount is < .001m or > 1000000m || !products.Any(p => p.Id == id) || !seen.Add(id)) continue;
+            var row = new DraftLine { ProductId = id, Quantity = decimal.Round(amount, 3) };
+            DefaultPrice(row);
+            selected.Add(row);
+        }
+        if (selected.Count > 0) draft = selected;
+    });
     private Task Reload() => Run(Load);
     private async Task Load(HttpClient client)
     {

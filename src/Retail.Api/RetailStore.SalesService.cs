@@ -42,6 +42,11 @@ internal sealed partial class RetailStore
                 lines.Add((line.ProductId, line.Quantity, codes, line.DiscountPercent));
             }
 
+            if (request.PaymentMethod is not (null or "cash" or "card") ||
+                (request.TestCardOutcome is not null && request.PaymentMethod is not null))
+                throw RetailException.Invalid("Invalid payment method.");
+            var paymentMethod = request.TestCardOutcome is null ? request.PaymentMethod : "test_card";
+
             var fingerprint = new
             {
                 Operation = "cart",
@@ -61,6 +66,7 @@ internal sealed partial class RetailStore
                 }
                 : fingerprint;
             if (request.TestCardOutcome is not null) cartInput = new { Cart = cartInput, request.TestCardOutcome };
+            if (request.PaymentMethod is not null) cartInput = new { Cart = cartInput, request.PaymentMethod };
             return store.ExecuteWriteAsync(request.RequestId, cartInput, async (connection, transaction) =>
             {
                 foreach (var productId in lines.Select(line => line.ProductId).OrderBy(id => id))
@@ -68,8 +74,9 @@ internal sealed partial class RetailStore
 
                 var receiptId = Guid.NewGuid();
                 await using var header = new SqlCommand(
-                    "INSERT INTO dbo.PosReceipts(Id) VALUES (@receiptId);", connection, transaction);
+                    "INSERT INTO dbo.PosReceipts(Id, PaymentMethod) VALUES (@receiptId, @paymentMethod);", connection, transaction);
                 AddId(header, "@receiptId", receiptId);
+                header.Parameters.Add("@paymentMethod", SqlDbType.VarChar, 12).Value = (object?)paymentMethod ?? DBNull.Value;
                 await header.ExecuteNonQueryAsync(token);
 
                 var movements = new List<SaleMovement>(lines.Count);
@@ -90,7 +97,7 @@ internal sealed partial class RetailStore
                 }
                 onNewSale?.Invoke();
                 return new CartReceipt(receiptId, movements.Sum(line => line.TotalAmd), movements,
-                    request.TestCardOutcome is null ? null : "test_card");
+                    paymentMethod);
             }, token);
         }
 
@@ -119,14 +126,18 @@ internal sealed partial class RetailStore
             var movement = new SaleMovement(id, product.Id, quantity, product.Stock - quantity,
                 product.UnitPriceAmd, net, new SaleLinePricing(product.UnitCode, product.UnitName, gross, effectiveDiscount, gross - net));
             await using var command = new SqlCommand("""
-                INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail, DiscountPercent, DiscountReason)
-                VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail, @discount, @discountReason);
+                INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail, DiscountPercent, DiscountReason, UnitCostAtSaleAmd)
+                VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail, @discount, @discountReason, @unitCost);
                 """, connection, transaction);
             AddId(command, "@id", id);
             AddId(command, "@productId", product.Id);
             AddQuantity(command, "@quantity", quantity);
             command.Parameters.Add("@price", SqlDbType.BigInt).Value = product.UnitPriceAmd;
             AddQuantity(command, "@discount", effectiveDiscount);
+            var unitCost = command.Parameters.Add("@unitCost", SqlDbType.Decimal);
+            unitCost.Precision = 19;
+            unitCost.Scale = 6;
+            unitCost.Value = (object?)product.CostPriceAmd ?? DBNull.Value;
             command.Parameters.Add("@discountReason", SqlDbType.NVarChar, 500).Value =
                 effectiveDiscount > product.DiscountPercent ? manualDiscountReason! : DBNull.Value;
             command.Parameters.Add("@cashierId", SqlDbType.NVarChar, 450).Value = (object?)cashier.UserId ?? DBNull.Value;
