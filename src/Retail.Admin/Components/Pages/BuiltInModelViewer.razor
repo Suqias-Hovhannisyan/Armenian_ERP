@@ -77,7 +77,7 @@
         <PagedList Items="@rows" ModelKey="@(BuiltInViewKeys.Prefix + Model.Key)" SessionId="@SessionId" AlreadyPaged="true" SchemaVersion="@schemaVersion" Context="pageRows">
             <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="@Model.Key" Title="@(RecordsOnly ? T(Model.Label) : T(Model.Label) + " · " + T("Մոդելի գրառումներ"))"><table>
                 <thead><tr>
-                    @foreach (var field in VisibleRecordFields) { <th scope="col" data-print-field="@field.Key">@(RecordsOnly && Model.Key == "suppliers" && field.Key == "Name" ? T("Մատակարար") : field.Label ?? field.Key)</th> }
+                    @foreach (var field in VisibleRecordFields) { <th scope="col" data-print-field="@field.Key">@(RecordsOnly && Model.Key == "suppliers" ? SupplierFieldLabel(field) : field.Label ?? field.Key)</th> }
                     @if (result.Fields.Any(field => field.CanEdit)) { <th scope="col" data-print-omit-column>@T("Գործողություն")</th> }
                 </tr></thead>
                 <tbody>
@@ -113,7 +113,13 @@
     private IEnumerable<BuiltInField> VisibleRecordFields => (result?.Fields ?? []).Where(item =>
         !RecordsOnly || item.CanEdit || IsRecordIdentifier(item.Key));
 
-    private bool IsRecordIdentifier(string key) => Model.Key == "suppliers" ? key == "Name" :
+    private static string SupplierFieldLabel(BuiltInField item) => item.Key switch
+    {
+        "Name" => T("Մատակարար"), "Phone" => T("Հեռախոսահամար"), "Email" => T("Էլ․ հասցե"),
+        "Address" => T("Հասցե"), _ => item.Label ?? item.Key
+    };
+
+    private bool IsRecordIdentifier(string key) => Model.Key == "suppliers" ? key is "Name" or "Phone" or "Email" or "Address" :
         key is "Name" or "Id" or "Number" or "Code" or "Email" or "Gtin" or "Serial" or "MovementId"
             or "ReceiptId" or "LineNumber" or "OrderId" or "SaleId" or "OccurredAtUtc" or "CreatedAtUtc";
     private BuiltInViewerRow[] rows = [];

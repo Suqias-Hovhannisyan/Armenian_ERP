@@ -1,0 +1,74 @@
+@inject EditorSessions Sessions
+
+<section class="card">
+    <h2>@T("Մատակարարներ")</h2>
+    @if (error is not null) { <p class="notice error" role="alert">@error</p> }
+    @if (saved) { <p class="notice success" role="status">@T("Պահպանվել է։")</p> }
+    @if (suppliers.Length == 0) { <a href="/purchase/suppliers">@T("Մատակարարներ")</a> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">@T("Անվանում")</th><th scope="col">@T("Ընտրել")</th></tr></thead>
+            <tbody>
+            @foreach (var item in suppliers)
+            {
+                <tr @key="item.Id"><td>@item.Name</td><td class="catalog-pick">
+                    <input type="checkbox" checked="@selected.Contains(item.Id)" aria-label="@item.Name" disabled="@busy"
+                           @onchange="args => Toggle(item.Id, args.Value is true)" />
+                </td></tr>
+            }
+            </tbody>
+        </table></div>
+        <button type="button" disabled="@busy" @onclick="SaveAsync">@T("Պահպանել")</button>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter, EditorRequired] public Guid ProductId { get; set; }
+    private sealed record Supplier(Guid Id, string Name);
+    private sealed record SupplierLink(Guid ProductId, Guid SupplierId);
+    private Supplier[] suppliers = [];
+    private readonly HashSet<Guid> selected = [];
+    private bool busy, saved;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => RunAsync(async client =>
+    {
+        var options = await client.GetFromJsonAsync<Supplier[]>("/api/purchase/suppliers") ?? [];
+        var links = await client.GetFromJsonAsync<SupplierLink[]>("/api/purchase/product-suppliers") ?? [];
+        selected.UnionWith(links.Where(link => link.ProductId == ProductId).Select(link => link.SupplierId));
+        suppliers = options;
+    });
+
+    private void Toggle(Guid id, bool enabled)
+    {
+        if (enabled) selected.Add(id);
+        else selected.Remove(id);
+        saved = false;
+    }
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        using var response = await client.PutAsJsonAsync($"/api/purchase/product-suppliers/{ProductId:D}", selected.ToArray());
+        response.EnsureSuccessStatusCode();
+        saved = true;
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            await action(client);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            error = T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։");
+        }
+        finally { busy = false; }
+    }
+}

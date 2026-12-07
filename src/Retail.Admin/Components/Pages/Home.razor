@@ -204,6 +204,10 @@
     }
     @if (Section == "new")
     {
+        @if (CanManageStock && FormProductId is Guid supplierProductId)
+        {
+            <ProductSupplierEditor @key="supplierProductId" SessionId="@SessionId" ProductId="@supplierProductId" />
+        }
         <ProductForm @key="FormProductId" ProductId="@FormProductId" SessionId="@SessionId" CanSetIdentifiers="@CanSetIdentifiers" EditingCore="@(ProductId.HasValue && CanManageStock)" />
     }
     @if (Section == "discounts")

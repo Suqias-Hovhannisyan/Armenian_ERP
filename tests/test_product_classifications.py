@@ -72,6 +72,30 @@ def verify(base):
     call("POST", "/api/products", dict(body, costPriceAmd=-1), (400,))
     body["costPriceAmd"] = 63
     plain = call("POST", "/api/products", body, (201,))
+    supplier_path = "/api/purchase/suppliers"
+    supplier_input = {"requestId": str(uuid.uuid4()), "name": "Contact " + suffix,
+                      "phone": "+37499123456", "email": "sales@example.test", "address": "Yerevan"}
+    contact = call("POST", supplier_path, supplier_input, (201,))
+    assert contact["email"] == "sales@example.test"
+    updated = call("PUT", f"{supplier_path}/{contact['id']}",
+                   dict(supplier_input, requestId=str(uuid.uuid4()), phone="+37477123456"))
+    assert updated["phone"] == "+37477123456"
+    assert any(item.get("address") == "Yerevan" and item["id"].lower() == contact["id"].lower() for item in call("GET", supplier_path))
+    links = "/api/purchase/product-suppliers"
+    call("PUT", f"{links}/{plain['id']}", [contact["id"]], (204,))
+    assert any(item["productId"].lower() == plain["id"].lower()
+               and item["supplierId"].lower() == contact["id"].lower() for item in call("GET", links))
+    call("PUT", f"{links}/{plain['id']}", [str(uuid.uuid4())], (400,))
+    assert any(item["productId"].lower() == plain["id"].lower()
+               and item["supplierId"].lower() == contact["id"].lower() for item in call("GET", links))
+    order_product = call("POST", "/api/products", {
+        "requestId": str(uuid.uuid4()), "sku": "UNASSIGNED-" + suffix, "name": "Unassigned purchase " + suffix, "unitPriceAmd": 100
+    }, (201,))
+    without_supplier = call("POST", "/api/purchase/orders", {
+        "requestId": str(uuid.uuid4()), "lines": [{"productId": order_product["id"], "quantity": 1, "unitPriceAmd": 63}]
+    }, (201,))
+    assert any(item["number"] == without_supplier["number"] and item.get("supplier") is None
+               for item in call("GET", "/api/purchase/orders"))
     assert plain["costPriceAmd"] == 63 and plain["unitPriceAmd"] == 100
     call("POST", "/api/products", dict(body, costPriceAmd=62), (409,))
     assert call("POST", "/api/products", body, (201,)) == plain
