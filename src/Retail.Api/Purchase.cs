@@ -4,11 +4,11 @@ using Microsoft.Data.SqlClient;
 namespace Retail.Api;
 
 internal sealed record PurchaseSettings([property: System.Text.Json.Serialization.JsonRequired] bool AllowPartialReceipts);
-internal sealed record SupplierRequest(Guid RequestId, string? Name);
+internal sealed record SupplierRequest(Guid RequestId, string? Name, string? Phone = null, string? Email = null, string? Address = null);
 internal sealed record PurchaseLine(Guid ProductId, decimal Quantity, long UnitPriceAmd, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal DiscountPercent = 0);
 internal sealed record PurchaseReceiptRequest(Guid RequestId, Guid ProductId, decimal Quantity, string[]? MarkingCodes = null,
     decimal? OpeningUnitCostAmd = null);
-internal sealed record PurchaseRequest(Guid RequestId, Guid SupplierId, PurchaseLine?[]? Lines);
+internal sealed record PurchaseRequest(Guid RequestId, Guid? SupplierId, PurchaseLine?[]? Lines);
 
 internal sealed partial class RetailStore
 {
@@ -25,17 +25,26 @@ internal sealed partial class RetailStore
                 return Results.NoContent();
             }).WithMetadata(new AdminOnly());
             group.MapGet("/suppliers", (PurchasingService service, CancellationToken token) => service.ReadPurchaseAsync(
-                "SELECT Id AS id, Name AS name FROM dbo.PurchaseSuppliers ORDER BY Name FOR JSON PATH", token));
+                "SELECT Id AS id, Name AS name, Phone AS phone, Email AS email, Address AS address FROM dbo.PurchaseSuppliers ORDER BY Name FOR JSON PATH", token));
             group.MapGet("/orders", (PurchasingService service, CancellationToken token) => service.ReadPurchaseAsync("""
                 SELECT o.Number AS number,s.Name AS supplier,l.Id AS lineId,p.Id AS productId,p.Name AS product,
                     u.Name AS unitName,u.Code AS unitCode,p.RequiresMarking AS marked,l.Quantity AS quantity,l.UnitPriceAmd AS unitPriceAmd,l.DiscountPercent AS discountPercent,l.Received AS received
-                FROM dbo.PurchaseOrders o JOIN dbo.PurchaseSuppliers s ON s.Id=o.SupplierId
+                FROM dbo.PurchaseOrders o LEFT JOIN dbo.PurchaseSuppliers s ON s.Id=o.SupplierId
                 JOIN dbo.PurchaseLines l ON l.OrderId=o.Id JOIN dbo.Products p ON p.Id=l.ProductId
                 JOIN dbo.ProductUnits u ON u.Id=l.OrderUnitId
                 ORDER BY o.Number DESC,p.Name FOR JSON PATH
                 """, token));
             group.MapPost("/suppliers", async (SupplierRequest input, PurchasingService service, CancellationToken token) =>
                 Results.Content(await service.AddSupplierAsync(input, token), "application/json", statusCode:201));
+            group.MapPut("/suppliers/{id:guid}", async (Guid id, SupplierRequest input, PurchasingService service, CancellationToken token) =>
+                Results.Content(await service.AddSupplierAsync(input, token, id), "application/json"));
+            group.MapGet("/product-suppliers", (PurchasingService service, CancellationToken token) => service.ReadPurchaseAsync(
+                "SELECT ProductId AS productId, SupplierId AS supplierId FROM dbo.ProductSuppliers ORDER BY ProductId, SupplierId FOR JSON PATH", token));
+            group.MapPut("/product-suppliers/{id:guid}", async (Guid id, Guid[] supplierIds, PurchasingService service, CancellationToken token) =>
+            {
+                await service.SetProductSuppliersAsync(id, supplierIds, token);
+                return Results.NoContent();
+            });
             group.MapPost("/orders", async (PurchaseRequest input, PurchasingService service, CancellationToken token) =>
                 Results.Content(await service.AddOrderAsync(input, token), "application/json", statusCode:201));
             group.MapPost("/lines/{id:guid}/receive", async (Guid id, PurchaseReceiptRequest input, InventoryService inventory, CancellationToken token) =>
@@ -62,20 +71,63 @@ internal sealed partial class RetailStore
             return Results.Content(json.Length == 0 ? "[]" : json.ToString(), "application/json");
         }
 
-        private Task<string> AddSupplierAsync(SupplierRequest input, CancellationToken token)
+        private Task<string> AddSupplierAsync(SupplierRequest input, CancellationToken token, Guid? supplierId = null)
         {
             var name = input.Name?.Trim();
+            var phone = Clean(input.Phone, 40);
+            var email = Clean(input.Email, 254);
+            var address = Clean(input.Address, 500);
             if (string.IsNullOrEmpty(name) || name.Length > 160) throw RetailException.Invalid("Enter a supplier name (1–160 characters).");
-            return store.ExecuteWriteAsync(input.RequestId, new { Operation = "supplier", name }, async (conn, tx) =>
+            if (email is not null && (!System.Net.Mail.MailAddress.TryCreate(email, out var parsed) || parsed.Address != email))
+                throw RetailException.Invalid("Enter a valid supplier email address.");
+            object fingerprint = supplierId.HasValue || phone is not null || email is not null || address is not null
+                ? new { Operation = "supplier-details", supplierId, name, phone, email, address }
+                : new { Operation = "supplier", name };
+            return store.ExecuteWriteAsync(input.RequestId, fingerprint, async (conn, tx) =>
             {
-                var id = Guid.NewGuid();
-                using var cmd = new SqlCommand("INSERT dbo.PurchaseSuppliers(Id,Name) VALUES(@id,@name)", conn, tx);
+                var id = supplierId ?? Guid.NewGuid();
+                using var cmd = new SqlCommand(supplierId.HasValue
+                    ? "UPDATE dbo.PurchaseSuppliers SET Name=@name, Phone=@phone, Email=@email, Address=@address WHERE Id=@id;"
+                    : "INSERT dbo.PurchaseSuppliers(Id,Name,Phone,Email,Address) VALUES(@id,@name,@phone,@email,@address);", conn, tx);
                 AddId(cmd, "@id", id);
-                cmd.Parameters.Add("@name", SqlDbType.NVarChar,160).Value = name;
-                try { await cmd.ExecuteNonQueryAsync(token); }
-                catch(SqlException ex) when(ex.Number is 2601 or 2627) { throw RetailException.Conflict("Supplier already exists."); }
-                return new { id, name };
+                cmd.Parameters.Add("@name", SqlDbType.NVarChar, 160).Value = name;
+                cmd.Parameters.Add("@phone", SqlDbType.NVarChar, 40).Value = (object?)phone ?? DBNull.Value;
+                cmd.Parameters.Add("@email", SqlDbType.NVarChar, 254).Value = (object?)email ?? DBNull.Value;
+                cmd.Parameters.Add("@address", SqlDbType.NVarChar, 500).Value = (object?)address ?? DBNull.Value;
+                try
+                {
+                    if (await cmd.ExecuteNonQueryAsync(token) != 1) throw RetailException.Missing("Supplier not found.");
+                }
+                catch (SqlException ex) when (ex.Number is 2601 or 2627) { throw RetailException.Conflict("Supplier already exists."); }
+                return new { id, name, phone, email, address };
             }, token);
+        }
+
+        private static string? Clean(string? value, int limit)
+        {
+            var cleaned = value?.Trim();
+            if (cleaned?.Length > limit) throw RetailException.Invalid("Supplier contact information is too long.");
+            return string.IsNullOrEmpty(cleaned) ? null : cleaned;
+        }
+
+        private async Task SetProductSuppliersAsync(Guid productId, Guid[] suppliers, CancellationToken token)
+        {
+            await using var connection = new SqlConnection(store.ConnectionString);
+            await connection.OpenAsync(token);
+            await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(token);
+            using var cmd = new SqlCommand("SELECT 1 FROM dbo.Products WITH (UPDLOCK, HOLDLOCK) WHERE Id=@id;", connection, tx);
+            AddId(cmd, "@id", productId);
+            if (await cmd.ExecuteScalarAsync(token) is null) throw RetailException.Missing("Product not found.");
+            cmd.CommandText = """
+                DELETE FROM dbo.ProductSuppliers WHERE ProductId=@id;
+                INSERT dbo.ProductSuppliers(ProductId,SupplierId)
+                SELECT @id, CONVERT(uniqueidentifier, [value]) FROM OPENJSON(@suppliers);
+                """;
+            cmd.Parameters.Add("@suppliers", SqlDbType.NVarChar, -1).Value =
+                System.Text.Json.JsonSerializer.Serialize(suppliers.Distinct());
+            try { await cmd.ExecuteNonQueryAsync(token); }
+            catch (SqlException ex) when (ex.Number == 547) { throw RetailException.Invalid("Unknown supplier."); }
+            await tx.CommitAsync(token);
         }
 
         private Task<string> AddOrderAsync(PurchaseRequest input, CancellationToken token)
