@@ -25,10 +25,11 @@
         </details>
         @if (Role is "Admin" or "Manager")
         {
-            <details class="warehouse-menu" open="@(CurrentPage is "purchase" or "suppliers")">
+            <details class="warehouse-menu" open="@(CurrentPage is "purchase" or "suppliers" or "supplierPayables")">
                 <summary>@T("Գնումներ")</summary>
                 <div class="warehouse-links">
                     <a href="/purchase/orders" aria-current="@PageState("purchase")">@T("Գնման պատվերներ")</a>
+                    <a href="/purchase/payables" aria-current="@PageState("supplierPayables")">@T("Մատակարարների հաշիվներ և պարտքեր")</a>
                     <a href="/purchase/suppliers" aria-current="@PageState("suppliers")">@T("Մատակարարներ")</a>
                 </div>
             </details>
