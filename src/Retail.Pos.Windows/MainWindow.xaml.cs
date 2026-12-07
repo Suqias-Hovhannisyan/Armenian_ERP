@@ -375,7 +375,8 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Թեստային քարտային վճարման համար անհրաժեշտ է սերվերի կապ։");
         var tender = (PaymentMethodOptions.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string;
         var checkout = new Checkout(Guid.NewGuid(), items.ToArray(), reason, UseServerDiscount: true,
-            TestCardOutcome: outcome, PaymentMethod: outcome is null ? tender : null);
+            TestCardOutcome: outcome, PaymentMethod: outcome is null ? tender : null,
+            RegisterCode: Environment.GetEnvironmentVariable("RetailPos__RegisterCode"));
         if (outcome == "declined")
         {
             await api.Sell(checkout);

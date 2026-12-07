@@ -26,6 +26,8 @@ public partial class Pos
     private string manualDiscountReason = "";
     private Guid? pendingId;
     private bool testTerminal;
+    [Microsoft.AspNetCore.Components.Inject] private Microsoft.Extensions.Configuration.IConfiguration Configuration { get; set; } = default!;
+    private string? pendingRegister;
     private string paymentMethod = "cash";
     private string testCardOutcome = "";
     private bool busy;
@@ -192,10 +194,15 @@ public partial class Pos
     private Task CheckoutAsync() => RunAsync(async client =>
     {
         if (cart.Count == 0) return;
-        pendingId ??= Guid.NewGuid();
+        if (!pendingId.HasValue)
+        {
+            pendingId = Guid.NewGuid();
+            pendingRegister = Configuration["RetailPos:RegisterCode"];
+        }
         var body = new
         {
             requestId = pendingId.Value,
+            registerCode = pendingRegister,
             manualDiscountReason,
             paymentMethod = testCardOutcome.Length == 0 ? paymentMethod : null,
             testCardOutcome = testCardOutcome.Length == 0 ? null : testCardOutcome,

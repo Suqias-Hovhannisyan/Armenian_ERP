@@ -14,7 +14,7 @@ internal sealed record CartItem(Product Product, decimal Quantity, string[] Code
 {
     public decimal Total => decimal.Round(Product.UnitPriceAmd * Quantity * (1 - DiscountPercent / 100m), 0, MidpointRounding.AwayFromZero);
 }
-internal sealed record Checkout(Guid RequestId, CartItem[] Items, string ManualDiscountReason = "", bool UseServerDiscount = false, string? TestCardOutcome = null, string? PaymentMethod = null);
+internal sealed record Checkout(Guid RequestId, CartItem[] Items, string ManualDiscountReason = "", bool UseServerDiscount = false, string? TestCardOutcome = null, string? PaymentMethod = null, string? RegisterCode = null);
 internal sealed record SaleReceipt(Guid Id, long TotalAmd, Retail.Contracts.SaleMovement[] Lines);
 internal sealed record UserAccount(string Email, string? Role);
 internal sealed record IdentityTokens(string AccessToken, string RefreshToken);
