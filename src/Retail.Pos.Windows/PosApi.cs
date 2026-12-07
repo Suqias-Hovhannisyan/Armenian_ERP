@@ -46,6 +46,12 @@ internal sealed class PosApi : IDisposable
         await SaveTokens(result);
     }
 
+    public Task<Retail.Contracts.RegisterSession> OpenRegister(string code, string password) =>
+        Read<Retail.Contracts.RegisterSession>(HttpMethod.Post, "/api/pos/register-sessions", new Retail.Contracts.OpenRegisterSession(code, password));
+
+    public Task<Retail.Contracts.RegisterSession> CloseRegister(Guid id) =>
+        Read<Retail.Contracts.RegisterSession>(HttpMethod.Post, $"/api/pos/register-sessions/{id:D}/close", null);
+
     public Task<T> Get<T>(string path) => Read<T>(HttpMethod.Get, path, null);
     public Task<SaleReceipt> Sell(Checkout pending) => Read<SaleReceipt>(HttpMethod.Post, "/api/sales/cart", new
     {
@@ -54,6 +60,7 @@ internal sealed class PosApi : IDisposable
         pending.TestCardOutcome,
         pending.PaymentMethod,
         pending.RegisterCode,
+        pending.RegisterSessionId,
         lines = pending.Items.Select(line => new { productId = line.Product.Id, line.Quantity, discountPercent = pending.UseServerDiscount && line.DiscountPercent <= line.Product.DiscountPercent ? 0 : line.DiscountPercent, markingCodes = line.Codes })
     });
 

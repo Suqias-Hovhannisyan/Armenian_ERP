@@ -22,9 +22,14 @@ public partial class MainWindow : Window
     private Task automaticPrint = Task.CompletedTask;
     private readonly DispatcherTimer syncTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
+    private SavedRegisterSession? registerSession;
+    private const string RegisterSessionKey = "register-session";
+
     public MainWindow()
     {
         InitializeComponent();
+        registerSession = api.State.Read<SavedRegisterSession>(RegisterSessionKey);
+        RegisterLoginCode.Text = registerSession?.Session.RegisterCode ?? "";
         Lines.ItemsSource = items;
         UpdateCart();
         Loaded += async (_, _) => await Run(async () =>
@@ -136,6 +141,10 @@ public partial class MainWindow : Window
         var reviews = queue.Reviews.ToArray();
         ConnectionText.Text = connected ? "Կապ կա" :
             catalog?.CanSell == true ? "Անցանց · տեղային կատալոգ" : "Անցանց մուտքի ժամկետն ավարտվել է";
+        var shift = ActiveRegister;
+        CloseRegisterButton.Visibility = shift is null ? Visibility.Collapsed : Visibility.Visible;
+        if (shift is not null)
+            ConnectionText.Text += $" · {shift.RegisterCode} · {RegisterSessionText.Opened} {shift.OpenedAtUtc.ToOffset(TimeSpan.FromHours(4)):HH:mm}";
         ConnectionText.Text += $" · Սպասող՝ {queue.PendingCount} · Ստուգման ենթակա՝ {reviews.Length}";
         QueueIssues.Text = string.Join("\n", reviews);
         QueueIssues.Visibility = reviews.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -202,7 +211,20 @@ public partial class MainWindow : Window
 
     private async Task Login()
     {
-        await api.Login(Email.Text.Trim(), Password.Password);
+        var email = Email.Text.Trim();
+        var registerCode = RegisterLoginCode.Text.Trim();
+        var registerPassword = RegisterLoginPassword.Password;
+        if ((registerCode.Length == 0) != (registerPassword.Length == 0))
+            throw new InvalidOperationException(RegisterSessionText.NeedCredentials);
+
+        await api.Login(email, Password.Password);
+        if (registerCode.Length > 0)
+        {
+            var session = await api.OpenRegister(registerCode, registerPassword);
+            registerSession = new(email, session);
+            api.State.Save(RegisterSessionKey, registerSession);
+            RegisterLoginPassword.Clear();
+        }
         Password.Clear();
         Resume.Visibility = Visibility.Visible;
         await OpenAccount();
@@ -215,9 +237,27 @@ public partial class MainWindow : Window
         StatusText.Text = "Հաշիվը ստեղծված է։ Մուտք գործիր։ Դրամարկղի համար անհրաժեշտ է ադմինիստրատորի հաստատումը։";
     });
 
+    private Retail.Contracts.RegisterSession? ActiveRegister =>
+        account is not null && string.Equals(account.Email, registerSession?.Employee, StringComparison.OrdinalIgnoreCase)
+            ? registerSession?.Session : null;
+
+    private async void OnCloseRegister(object sender, RoutedEventArgs e) => await Run(async () =>
+    {
+        if (ActiveRegister is not { } session || queue is null) return;
+        await SyncQueue();
+        if (!connected || items.Count != 0 || queue.PendingCount != 0 || queue.Reviews.Any())
+            throw new InvalidOperationException(RegisterSessionText.Pending);
+        var closed = await api.CloseRegister(session.Id);
+        api.State.Delete(RegisterSessionKey);
+        registerSession = null;
+        ResetLogin();
+        StatusText.Text = $"{RegisterSessionText.Closed} {RegisterSessionText.NetCash} {closed.NetCashAmd:N0} ֏";
+    });
+
     private void OnLogout(object sender, RoutedEventArgs e)
     {
         if (busy) return;
+        if (ActiveRegister is not null) { OnCloseRegister(sender, e); return; }
         ResetLogin();
         StatusText.Text = "Դուրս եկար հաշվից։";
     }
@@ -225,6 +265,7 @@ public partial class MainWindow : Window
     private void ResetLogin()
     {
         api.Logout();
+        CloseRegisterButton.Visibility = Visibility.Collapsed;
         account = null;
         catalog = null;
         queue = null;
@@ -378,7 +419,8 @@ public partial class MainWindow : Window
         var tender = (PaymentMethodOptions.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string;
         var checkout = new Checkout(Guid.NewGuid(), items.ToArray(), reason, UseServerDiscount: true,
             TestCardOutcome: outcome, PaymentMethod: outcome is null ? tender : null,
-            RegisterCode: Environment.GetEnvironmentVariable("RetailPos__RegisterCode"));
+            RegisterCode: ActiveRegister?.RegisterCode ?? Environment.GetEnvironmentVariable("RetailPos__RegisterCode"),
+            RegisterSessionId: ActiveRegister?.Id);
         if (outcome == "declined")
         {
             await api.Sell(checkout);

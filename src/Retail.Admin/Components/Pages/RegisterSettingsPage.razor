@@ -10,21 +10,22 @@
             <div><label for="register-id">@T("Դրամարկղի կոդ")</label><input id="register-id" @bind="registerCode" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,31}" required disabled="@busy" placeholder="POS-01" /></div>
             <div><label for="register-name">@T("Անվանում")</label><input id="register-name" @bind="name" maxlength="100" required disabled="@busy" /></div>
             <div><label for="register-model">@T("Սարքի մոդել")</label><input id="register-model" @bind="model" maxlength="100" disabled="@busy" placeholder="Aisino A90" /></div>
+            <div><label for="register-password">@T("Դրամարկղի գաղտնաբառ")</label><input id="register-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" @bind="password" disabled="@busy" /></div>
             <button type="submit" disabled="@busy">@T("Պահպանել")</button>
         </form>
         <div class="table-scroll"><table>
-            <thead><tr><th>@T("Դրամարկղի կոդ")</th><th>@T("Անվանում")</th><th>@T("Սարքի մոդել")</th><th>@T("Գործողություն")</th></tr></thead>
+            <thead><tr><th>@T("Դրամարկղի կոդ")</th><th>@T("Անվանում")</th><th>@T("Սարքի մոդել")</th><th>@T("Ակտիվ է սկսած")</th><th>@T("Գործողություն")</th></tr></thead>
             <tbody>
                 @foreach (var register in registers)
                 {
                     <tr @key="register.Code">
-                        <th scope="row">@register.Code</th><td>@register.Name</td><td>@(register.DeviceModel ?? "—")</td>
+                        <th scope="row">@register.Code</th><td>@register.Name</td><td>@(register.DeviceModel ?? "—")</td><td>@(register.ActiveSince?.ToOffset(TimeSpan.FromHours(4)).ToString("g") ?? "—")</td>
                         <td><button type="button" class="secondary" @onclick="() => Edit(register)" disabled="@busy">@T("Խմբագրել")</button></td>
                     </tr>
                 }
             </tbody>
         </table></div>
-        <p>@T("Windows POS-ը գործարկելիս նույն կոդը սահմանիր RetailPos__RegisterCode կարգավորմամբ։")</p>
+        <p>@T("Windows POS մուտք գործելիս նշիր աշխատակցի տվյալները, դրամարկղի կոդն ու գաղտնաբառը։ Դատարկ գաղտնաբառը պահպանում է գործողը։")</p>
     </section>
 </main>
 
@@ -32,7 +33,7 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     private const string Path = "/api/pos/registers";
     private PosRegister[] registers = [];
-    private string registerCode = "", name = "", model = "";
+    private string registerCode = "", name = "", model = "", password = "";
     private string? notice;
     private bool busy;
 
@@ -45,16 +46,17 @@
         registerCode = register.Code;
         name = register.Name;
         model = register.DeviceModel ?? "";
+        password = "";
         notice = null;
     }
 
     private Task SaveAsync() => RunAsync(async client =>
     {
         var value = registerCode.Trim();
-        using var response = await client.PutAsJsonAsync(Path + "/" + Uri.EscapeDataString(value), new PosRegister(value, name, model));
+        using var response = await client.PutAsJsonAsync(Path + "/" + Uri.EscapeDataString(value), new SavePosRegister(value, name, model, password));
         response.EnsureSuccessStatusCode();
         await LoadAsync(client);
-        registerCode = name = model = "";
+        registerCode = name = model = password = "";
         notice = T("Պահպանվել է։");
     });
 
