@@ -160,16 +160,16 @@ def verify(base):
     call("GET", minute_path + "&startMinute=570&endMinute=570", expected=(400,), role="Manager")
     call("GET", minute_path + "&startMinute=570&endMinute=1441", expected=(400,), role="Manager")
 
-    order_page = call("GET", "/api/sales?page=1")
-    order, = [item for item in order_page["orders"] if item["id"] == receipt["id"]]
-    local_sale_time = datetime.fromisoformat(order["createdAtUtc"]).astimezone(timezone(timedelta(hours=4)))
-    sale_minute = local_sale_time.hour * 60 + local_sale_time.minute
-    exact_path = f"/api/reports/business-assistant/cash/{local_sale_time.date()}?registerCode={register}"
-    exact_window = call("GET", exact_path + f"&startMinute={sale_minute}&endMinute={sale_minute + 1}", role="Manager")
-    assert exact_window["cashSalesAmd"] == 1127
-    if sale_minute > 0:
-        prior_minute = call("GET", exact_path + f"&startMinute={sale_minute - 1}&endMinute={sale_minute}", role="Manager")
-        assert prior_minute["cashSalesAmd"] == 0
+    return_history = call("GET", "/api/returns?page=1")["items"]
+    cash_return, = [item for item in return_history if item["id"] == returned["id"]]
+    recorded_at = datetime.fromisoformat(cash_return["createdAtUtc"]).astimezone(timezone(timedelta(hours=4)))
+    refund_minute = recorded_at.hour * 60 + recorded_at.minute
+    exact_path = f"/api/reports/business-assistant/cash/{recorded_at.date()}?registerCode={register}"
+    exact_window = call("GET", exact_path + f"&startMinute={refund_minute}&endMinute={refund_minute + 1}", role="Manager")
+    assert exact_window["cashReturnsAmd"] == 151
+    if refund_minute > 0:
+        prior_minute = call("GET", exact_path + f"&startMinute={refund_minute - 1}&endMinute={refund_minute}", role="Manager")
+        assert prior_minute["cashReturnsAmd"] == 0
     assert tuple(current - prior for current, prior in zip(sales_totals(), initial_sales)) == (1, 1127, 1127, 0)
     manual_discount_line = dict(plain_line, discountPercent=12.5)
     sell(request_body(lines=[dict(plain_line, discountPercent=12.5)]), 400)
