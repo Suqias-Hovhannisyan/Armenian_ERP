@@ -7,8 +7,10 @@ internal sealed partial class RetailStore
 {
     internal static void MapStockLots(WebApplication app)
     {
-        app.MapGet("/api/inventory/lots", (RetailStore store, CancellationToken token) => store.ReadStockLotsAsync(token))
-            .WithMetadata(new InventoryManagement());
+        var lots = app.MapGroup("/api/inventory/lots").WithMetadata(new InventoryManagement());
+        lots.MapGet("/", (RetailStore store, CancellationToken token) => store.ReadStockLotsAsync(token));
+        lots.MapPost("/{lotId:guid}/write-offs", async (Guid lotId, StockLotWriteOffRequest request, RetailStore store, CancellationToken token) =>
+            Results.Content(await store.WriteOffStockLotAsync(lotId, request, token), "application/json", statusCode: 201));
     }
 
     private async Task<StockLotRow[]> ReadStockLotsAsync(CancellationToken token)
@@ -26,6 +28,56 @@ internal sealed partial class RetailStore
             rows.Add(new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
                 DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetDecimal(5),reader.GetDecimal(6)));
         return rows.ToArray();
+    }
+
+    private Task<string> WriteOffStockLotAsync(Guid lotId, StockLotWriteOffRequest request, CancellationToken token)
+    {
+        ValidateQuantity(request.Quantity);
+        var reason = request.Reason?.Trim();
+        if (reason is not { Length: > 0 and <= 500 } || request.ExpectedRemaining is < 0 or > MaximumStock ||
+            decimal.Round(request.ExpectedRemaining, 3) != request.ExpectedRemaining)
+            throw RetailException.Invalid("Provide a reason and a valid expected lot balance.");
+
+        return ExecuteWriteAsync(request.RequestId, new { Operation = "lot-write-off", lotId,
+            Quantity = FormatQuantity(request.Quantity), Expected = FormatQuantity(request.ExpectedRemaining), Reason = reason },
+            async (connection, transaction) =>
+            {
+                using var find = new SqlCommand("SELECT ProductId FROM dbo.StockLots WHERE Id=@lot;", connection, transaction);
+                AddId(find, "@lot", lotId);
+                if (await find.ExecuteScalarAsync(token) is not Guid productId)
+                    throw RetailException.Missing("Stock lot not found.");
+
+                var product = await GetProductAsync(connection, transaction, productId, token, forUpdate: true);
+                if (product.RequiresMarking || product.Stock < request.Quantity)
+                    throw RetailException.Conflict("The product cannot be written off in this quantity.");
+                if (product.UnitCode == "UNIT" && request.Quantity != decimal.Truncate(request.Quantity))
+                    throw RetailException.Invalid("Enter a whole number for this product.");
+
+                using var update = new SqlCommand("""
+                    UPDATE dbo.StockLots SET RemainingQuantity=RemainingQuantity-@quantity
+                    OUTPUT INSERTED.RemainingQuantity
+                    WHERE Id=@lot AND RemainingQuantity=@expected AND RemainingQuantity>=@quantity;
+                    """, connection, transaction);
+                AddId(update, "@lot", lotId);
+                AddQuantity(update, "@quantity", request.Quantity);
+                AddQuantity(update, "@expected", request.ExpectedRemaining);
+                if (await update.ExecuteScalarAsync(token) is not decimal remaining)
+                    throw RetailException.Conflict("The lot balance changed or is insufficient. Reload the list.");
+
+                var movementId = Guid.NewGuid();
+                var stock = product.Stock - request.Quantity;
+                await SetStockAsync(connection, transaction, productId, stock, token);
+                await AddMovementAsync(connection, transaction, movementId, productId, null, "writeoff",
+                    -request.Quantity, null, null, token, reason);
+                using var link = new SqlCommand("""
+                    INSERT dbo.StockLotWriteOffs(MovementId,LotId) VALUES (@movement,@lot);
+                    """, connection, transaction);
+                AddId(link, "@movement", movementId);
+                AddId(link, "@lot", lotId);
+                await link.ExecuteNonQueryAsync(token);
+                return new StockLotWriteOff(movementId, lotId, productId, request.Quantity,
+                    request.ExpectedRemaining, remaining, stock, reason);
+            }, token);
     }
 
     // All writes below run under the product update lock in the calling transaction.

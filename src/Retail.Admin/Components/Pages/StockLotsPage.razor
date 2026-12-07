@@ -4,25 +4,42 @@
 
 <main id="main-content" class="wrap editor">
     <section class="card">
+        @if (notice is not null) { <p class="notice" role="status">@notice</p> }
+        @if (selected is { } lotToWriteOff)
+        {
+            <h2>@T("Խմբաքանակի դուրսգրում") · @lotToWriteOff.Product · @lotToWriteOff.LotCode</h2>
+            <form class="editor-create" @onsubmit="WriteOffAsync" @onsubmit:preventDefault>
+                <div><label for="lot-writeoff-quantity">@T("Դուրսգրվող քանակ")</label><input id="lot-writeoff-quantity" type="number" min="0.001" max="@lotToWriteOff.RemainingQuantity" step="0.001" @bind="quantity" disabled="@Locked" required /></div>
+                <div><label for="lot-writeoff-reason">@T("Պատճառ")</label><input id="lot-writeoff-reason" @bind="reason" maxlength="500" disabled="@Locked" required /></div>
+                <button type="submit" disabled="@busy">@(pending is null ? T("Պահպանել") : T("Կրկին փորձել"))</button>
+                <button type="button" class="secondary" disabled="@Locked" @onclick="() => selected = null">@T("Չեղարկել")</button>
+            </form>
+        }
         @if (lots is null) { <p role="status">@T("Բեռնվում է…")</p> }
         else if (lots.Length == 0) { <p>@T("Խմբաքանակներ չկան։")</p> }
         else
         {
             <PagedList Items="@lots" Context="rows">
                 <div class="table-scroll"><table>
-                    <thead><tr><th>@T("Ապրանք")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Պիտանելիության ժամկետ")</th><th>@T("Ստացված քանակ")</th><th>@T("Մնացորդ")</th></tr></thead>
+                    <thead><tr><th>@T("Ապրանք")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Պիտանելիության ժամկետ")</th><th>@T("Ստացված քանակ")</th><th>@T("Մնացորդ")</th><th>@T("Գործողություն")</th></tr></thead>
                     <tbody>
                         @foreach (var lot in rows)
                         {
                             <tr @key="lot.Id"><th scope="row">@lot.Product · @lot.Sku</th><td>@lot.LotCode</td>
-                                <td>@lot.ExpiryDate.ToString("d")</td><td>@lot.ReceivedQuantity.ToString("0.###")</td><td>@lot.RemainingQuantity.ToString("0.###")</td></tr>
+                                <td>@lot.ExpiryDate.ToString("d")</td><td>@lot.ReceivedQuantity.ToString("0.###")</td><td>@lot.RemainingQuantity.ToString("0.###")</td>
+                                <td>
+                                    @if (lot.RemainingQuantity > 0)
+                                    {
+                                        <button class="secondary" type="button" disabled="@Locked" @onclick="() => SelectLot(lot)">@T("Դուրսգրում")</button>
+                                    }
+                                </td></tr>
                         }
                     </tbody>
                 </table></div>
             </PagedList>
         }
         @if (error) { <p role="alert">@T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p> }
-        <button type="button" class="secondary" disabled="@busy" @onclick="LoadAsync">@T("Թարմացնել")</button>
+        <button type="button" class="secondary" disabled="@Locked" @onclick="LoadAsync">@T("Թարմացնել")</button>
     </section>
 </main>
 
@@ -30,8 +47,53 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     private StockLotRow[]? lots;
     private bool busy, error;
+    private StockLotRow? selected;
+    private StockLotWriteOffRequest? pending;
+    private decimal? quantity;
+    private string reason = "";
+    private string? notice;
+    private bool Locked => busy || pending is not null;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void SelectLot(StockLotRow lot)
+    {
+        selected = lot;
+        quantity = null;
+        reason = "";
+        notice = null;
+        error = false;
+    }
+
+    private async Task WriteOffAsync()
+    {
+        if (busy || selected is not { } lot || quantity is not decimal amount) return;
+        busy = true;
+        error = false;
+        notice = null;
+        pending ??= new(Guid.NewGuid(), amount, lot.RemainingQuantity, reason);
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            using var response = await client.PostAsJsonAsync($"/api/inventory/lots/{lot.Id:D}/write-offs", pending);
+            if ((int)response.StatusCode is >= 400 and < 500)
+            {
+                pending = null;
+                notice = await RetailApiErrors.DetailAsync(response) ?? T("Ստուգիր մուտքագրված տվյալները։");
+                return;
+            }
+
+            response.EnsureSuccessStatusCode();
+            var saved = await response.Content.ReadFromJsonAsync<StockLotWriteOff>() ?? throw new System.Text.Json.JsonException();
+            lots = (lots ?? []).Select(row => row.Id == saved.LotId ? row with { RemainingQuantity = saved.RemainingQuantity } : row).ToArray();
+            pending = null;
+            selected = null;
+            notice = T("Խմբաքանակի դուրսգրումը գրանցվել է։");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        { error = true; }
+        finally { busy = false; }
+    }
 
     private async Task LoadAsync()
     {
@@ -40,7 +102,8 @@
         try
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
-            lots = await client.GetFromJsonAsync<StockLotRow[]>("/api/inventory/lots") ?? [];
+            lots = await client.GetFromJsonAsync<StockLotRow[]>("/api/inventory/lots/") ?? [];
+            selected = null;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
