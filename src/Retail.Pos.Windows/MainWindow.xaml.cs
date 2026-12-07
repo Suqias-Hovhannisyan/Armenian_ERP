@@ -84,7 +84,8 @@ public partial class MainWindow : Window
                 TestTerminalOptions.Visibility = Visibility.Collapsed;
             }
             var products = (await api.Get<ProductDto[]>("/api/products")).Select(Product.From).ToArray();
-            next = new OfflineCatalog(current, DateTimeOffset.UtcNow, products);
+            var packages = await api.Get<Retail.Contracts.ProductPackage[]>("/api/products/packages");
+            next = new OfflineCatalog(current, DateTimeOffset.UtcNow, products, packages);
             api.State.Save("offline-catalog", next);
             connected = true;
         }
@@ -319,7 +320,9 @@ public partial class MainWindow : Window
         var barcode = marked ? value.Substring(2, 14) : raw.Trim();
         if (barcode.Length == 0) return Task.CompletedTask;
         var key = BarcodeKey(barcode);
-        var product = catalog?.Products.FirstOrDefault(item =>
+        var package = marked ? null : catalog?.Packages?.FirstOrDefault(item =>
+            string.Equals(BarcodeKey(item.Barcode), key, StringComparison.OrdinalIgnoreCase));
+        var product = catalog?.Products.FirstOrDefault(item => package is not null ? item.Id == package.ProductId :
             string.Equals(BarcodeKey(item.Barcode), key, StringComparison.OrdinalIgnoreCase) || item.Gtin == key)
             ?? throw new InvalidOperationException("Կոդը չի գտնվել ապրանքների տեղային ցանկում։ Թարմացրու ցանկը, երբ կապը վերականգնվի։");
         if (product.RequiresMarking && !marked)
@@ -329,7 +332,7 @@ public partial class MainWindow : Window
         }
         if (marked && (!product.RequiresMarking || product.Gtin != barcode))
             throw new InvalidOperationException("Դրոշմավորման կոդը չի համապատասխանում ապրանքին։");
-        Add(product, 1, marked ? value : null);
+        Add(product, package?.UnitsPerPackage ?? 1, marked ? value : null);
         Scanner.Clear();
         return Task.CompletedTask;
     }
