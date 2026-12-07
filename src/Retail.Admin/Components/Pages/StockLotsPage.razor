@@ -16,17 +16,38 @@
             </form>
         }
         @if (lots is null) { <p role="status">@T("Բեռնվում է…")</p> }
-        else if (lots.Length == 0) { <p>@T("Խմբաքանակներ չկան։")</p> }
         else
         {
-            <PagedList Items="@lots" Context="rows">
-                <div class="table-scroll"><table>
-                    <thead><tr><th>@T("Ապրանք")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Պիտանելիության ժամկետ")</th><th>@T("Ստացված քանակ")</th><th>@T("Մնացորդ")</th><th>@T("Գործողություն")</th></tr></thead>
+            var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
+            var filtered = FilterLots(lots, today);
+            <div class="editor-actions">
+                <div>
+                    <label for="lot-search">@T("Որոնել ապրանք կամ խմբաքանակ")</label>
+                    <input id="lot-search" type="search" @bind="search" @bind:event="oninput" />
+                </div>
+                <div>
+                    <label for="lot-expiry-filter">@T("Ժամկետով զտել")</label>
+                    <SearchableOptions><select id="lot-expiry-filter" @bind="expiryFilter">
+                        <option value="all">@T("Բոլոր խմբաքանակները")</option>
+                        <option value="expired">@T("Ժամկետանց")</option>
+                        <option value="soon">@T("Ժամկետը լրանում է առաջիկա 7 օրում")</option>
+                        <option value="available">@T("Պիտանի մնացորդ")</option>
+                    </select></SearchableOptions>
+                </div>
+                <label><input type="checkbox" @bind="withStock" /> @T("Միայն մնացորդով")</label>
+            </div>
+            @if (filtered.Length == 0) { <p>@T("Համապատասխան խմբաքանակներ չկան։")</p> }
+            else
+            {
+            <PagedList @key="(search, expiryFilter, withStock)" Items="@filtered" Context="rows">
+                <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="stock-lots" Title="@T("Խմբաքանակներ")"><table>
+                    <thead><tr><th data-print-field="Product">@T("Ապրանք")</th><th data-print-field="LotCode">@T("Խմբաքանակի կոդ")</th><th data-print-field="ExpiryDate">@T("Պիտանելիության ժամկետ")</th><th data-print-field="ReceivedQuantity">@T("Ստացված քանակ")</th><th data-print-field="RemainingQuantity">@T("Մնացորդ")</th><th data-print-field="Status">@T("Կարգավիճակ")</th><th data-print-omit-column>@T("Գործողություն")</th></tr></thead>
                     <tbody>
                         @foreach (var lot in rows)
                         {
                             <tr @key="lot.Id"><th scope="row">@lot.Product · @lot.Sku</th><td>@lot.LotCode</td>
                                 <td>@lot.ExpiryDate.ToString("d")</td><td>@lot.ReceivedQuantity.ToString("0.###")</td><td>@lot.RemainingQuantity.ToString("0.###")</td>
+                                <td>@LotStatus(lot, today)</td>
                                 <td>
                                     <button class="secondary" type="button" disabled="@Locked" @onclick="() => OpenHistoryAsync(lot)">@T("Դուրսգրումների պատմություն")</button>
                                     @if (lot.RemainingQuantity > 0)
@@ -36,8 +57,9 @@
                                 </td></tr>
                         }
                     </tbody>
-                </table></div>
+                </table></PrintableTable></div>
             </PagedList>
+            }
         }
         @if (error) { <p role="alert">@T("Սերվերից հաստատում չի ստացվել։ Կրկին փորձիր։")</p> }
         <button type="button" class="secondary" disabled="@Locked" @onclick="LoadAsync">@T("Թարմացնել")</button>
@@ -73,6 +95,30 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     private StockLotRow[]? lots;
     private bool busy, error;
+    private string search = "", expiryFilter = "all";
+    private bool withStock;
+
+    private StockLotRow[] FilterLots(StockLotRow[] rows, DateOnly today)
+    {
+        var query = search.Trim();
+        return rows.Where(lot =>
+            (!withStock || lot.RemainingQuantity > 0) &&
+            (query.Length == 0 || lot.Product.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                lot.Sku.Contains(query, StringComparison.OrdinalIgnoreCase) || lot.LotCode.Contains(query, StringComparison.OrdinalIgnoreCase)) &&
+            (expiryFilter switch
+            {
+                "expired" => lot.RemainingQuantity > 0 && lot.ExpiryDate < today,
+                "soon" => lot.RemainingQuantity > 0 && lot.ExpiryDate >= today && lot.ExpiryDate <= today.AddDays(7),
+                "available" => lot.RemainingQuantity > 0 && lot.ExpiryDate >= today,
+                _ => true
+            })).ToArray();
+    }
+
+    private static string LotStatus(StockLotRow lot, DateOnly today) =>
+        lot.RemainingQuantity == 0 ? T("Մնացորդ չկա") :
+        lot.ExpiryDate < today ? T("Ժամկետանց") :
+        lot.ExpiryDate <= today.AddDays(7) ? T("Ժամկետը լրանում է առաջիկա 7 օրում") : T("Պիտանի մնացորդ");
+
     private StockLotRow? selected, historyLot;
     private StockLotWriteOffEntry[] history = [];
     private StockLotWriteOffRequest? pending;
