@@ -90,7 +90,9 @@ def verify(base):
         sell(request_body(lines=[plain_line, bad_line]), status)
         assert stocks() == (5, 3), "A rejected basket changed stock"
 
-    basket = request_body(lines=[plain_line, marked_line])
+    register = "CI-" + uuid.uuid4().hex[:16]
+    cash_path = f"/api/reports/business-assistant/cash/{today}?startHour=0&endHour=24&registerCode={register}"
+    basket = request_body(lines=[plain_line, marked_line], paymentMethod="cash", registerCode=register)
     with ThreadPoolExecutor(max_workers=2) as pool:
         receipt, replay = pool.map(sell, (basket, basket))
     assert replay == receipt and sell(basket) == receipt
@@ -121,11 +123,11 @@ def verify(base):
         return call("POST", f"/api/sales/{line['id']}/returns", body, (status,), role=role)
 
     refund(marked_sale, request_body(quantity=1, markingCodes=[third]), 409)
-    refund(marked_sale, request_body(quantity=1, markingCodes=[first]), 201)
+    refund(marked_sale, request_body(quantity=1, markingCodes=[first], refundPaymentMethod="card"), 201)
     refund(ordinary_sale, request_body(quantity=0.25), 403, role="Cashier")
     assert stocks() == (3.5, 2)
     assert order_status() == "PartiallyReturned"
-    refund_body = request_body(quantity=1)
+    refund_body = request_body(quantity=1, refundPaymentMethod="cash")
     returned = refund(ordinary_sale, refund_body, 201)
     assert refund(ordinary_sale, refund_body, 201) == returned
     original_reference = receipt.get("testFiscalReference")
@@ -143,6 +145,15 @@ def verify(base):
     refund(ordinary_sale, request_body(quantity=0.5), 201)
     refund(marked_sale, request_body(quantity=1, markingCodes=[second]), 201)
     assert order_status() == "Returned"
+    shift = call("GET", cash_path, role="Manager")
+    assert shift["cashSalesAmd"] == 1127
+    assert shift["returnsAmd"] == 1127
+    assert shift["cashReturnsAmd"] == 151  # Card and unclassified refunds stay outside cash.
+    counted = shift["cashSalesAmd"] - shift["cashReturnsAmd"]
+    call("POST", cash_path, {"openingAmd": 0, "cashAdjustmentAmd": 0, "countedCashAmd": counted}, (200,), role="Manager")
+    closed = call("GET", cash_path, role="Manager")
+    assert closed["cashReturnsAmd"] == 151
+    assert closed["closure"]["countedCashAmd"] == 976
     assert tuple(current - prior for current, prior in zip(sales_totals(), initial_sales)) == (1, 1127, 1127, 0)
     manual_discount_line = dict(plain_line, discountPercent=12.5)
     sell(request_body(lines=[dict(plain_line, discountPercent=12.5)]), 400)
