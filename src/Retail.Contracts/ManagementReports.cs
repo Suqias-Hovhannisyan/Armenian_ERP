@@ -10,3 +10,5 @@ public sealed record EmployeeSalesTotal(string? Employee, long ReceiptCount, dec
 {
     public decimal NetAmd => SalesAmd - ReturnsAmd;
 }
+
+public sealed record MonthlySalesTotal(DateOnly Month, decimal SalesAmd);

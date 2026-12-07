@@ -13,6 +13,7 @@
 @page "/settings/purchase"
 @page "/settings/catalog"
 @page "/settings/print"
+@page "/reports/dashboard"
 @page "/reports/inventory"
 @page "/reports/employee-sales"
 @page "/accounts"
@@ -166,7 +167,7 @@ else if (Page is "purchase" or "suppliers" or "settings")
         <main id="main-content" class="wrap"><p role="alert">@T("Այս գործողության իրավունքը չունես։")</p></main>
     }
 }
-else if (Page is "inventoryReport" or "employeeSalesReport")
+else if (Page is "dashboard" or "inventoryReport" or "employeeSalesReport")
 {
     if (account.Role is "Admin" or "Manager")
     {
@@ -176,7 +177,7 @@ else if (Page is "inventoryReport" or "employeeSalesReport")
         }
         else
         {
-            <EmployeeSalesPage SessionId="@(sessionId!)" />
+            <EmployeeSalesPage SessionId="@(sessionId!)" Dashboard="@(Page == "dashboard")" />
         }
     }
     else { <main id="main-content"><p role="alert">@T("Այս գործողության իրավունքը չունես։")</p></main> }
@@ -264,7 +265,7 @@ else
         "/sales/discounts" => "discounts", "/warehouse/categories" => "categories", "/warehouse/units" => "units",
         "/products/new" => "new", "/warehouse" => "warehouse", "/returns" => "returns",
         "/purchase/orders" => "purchase", "/purchase/suppliers" => "suppliers", "/settings/purchase" => "settings", "/settings/catalog" => "catalogSettings", "/settings/print" => "printSettings",
-        "/settings/field-types" => "fieldTypes", "/reports/inventory" => "inventoryReport", "/reports/employee-sales" => "employeeSalesReport",
+        "/settings/field-types" => "fieldTypes", "/reports/dashboard" => "dashboard", "/reports/inventory" => "inventoryReport", "/reports/employee-sales" => "employeeSalesReport",
         "/sales" => "sales", "/pos" => "pos", "/model-editor" => "editor", "/admin" => "admin", _ => "products"
     };
     private string Destination => Page is "register" or "login" ? EditorSessions.Destination(ReturnTo)
@@ -276,7 +277,7 @@ else
         "new" => T("Ստեղծել ապրանք"), "warehouse" => T("Պահեստ"), "returns" => T("Վերադարձներ"),
         "purchase" => T("Գնման պատվերներ"), "suppliers" => T("Մատակարարներ"), "settings" => T("Գնումների կարգավորումներ"),
         "fieldTypes" => T("Դաշտերի տեսակներ"), "customModel" => navigationModels.FirstOrDefault(model => model.Key == ModelKey) is { } custom ? LocalizedLabel(custom.Label, custom.LabelEn, custom.LabelRu) : T("Մոդել"),
-        "inventoryReport" => T("Պահեստի գնահատում"), "employeeSalesReport" => T("Աշխատակիցների վաճառքներ"),
+        "dashboard" => T("Վաճառքի վահանակ"), "inventoryReport" => T("Պահեստի գնահատում"), "employeeSalesReport" => T("Աշխատակիցների վաճառքներ"),
         "sales" => T("Վաճառքներ"), "accounts" => T("Օգտատերեր"), "pos" => T("Վաճառքի դրամարկղ"), "editor" => T("Մոդելների և ձևերի խմբագրիչ"),
         "register" => T("Գրանցում"), "login" => T("Մուտք"), _ => T("Ապրանքներ")
     };

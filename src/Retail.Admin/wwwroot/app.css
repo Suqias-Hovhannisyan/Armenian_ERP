@@ -197,3 +197,36 @@ button.secondary:hover:not(:disabled), .section-nav a:hover { background: var(--
 @media (max-width: 36rem) {
     .purchase-summary strong { margin-inline-start: 0; }
 }
+
+.sales-dashboard-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: .8rem;
+    margin-block: 1rem 1.5rem;
+}
+.sales-dashboard-metrics > div {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: .8rem 1rem;
+    background: var(--brand-soft);
+}
+.sales-dashboard-metrics dt { color: var(--muted); }
+.sales-dashboard-metrics dd {
+    margin: .2rem 0 0;
+    font-size: clamp(1.25rem, 2vw, 1.75rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.sales-dashboard-chart { list-style: none; padding: 0; margin-block: .75rem 1.5rem; }
+.sales-dashboard-chart li {
+    display: grid;
+    grid-template-columns: minmax(0, 10rem) minmax(2rem, 1fr) minmax(5rem, auto);
+    align-items: center;
+    gap: .7rem;
+    padding-block: .35rem;
+}
+.sales-dashboard-chart meter { width: 100%; height: 1.1rem; }
+.sales-dashboard-chart meter::-webkit-meter-optimum-value { background: var(--brand); }
+.sales-dashboard-chart meter::-moz-meter-bar { background: var(--brand); }
+.sales-dashboard-chart span { text-align: end; font-variant-numeric: tabular-nums; }

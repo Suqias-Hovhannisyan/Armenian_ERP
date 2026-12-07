@@ -50,9 +50,10 @@
         }
         @if (Role is "Admin" or "Manager")
         {
-            <details class="warehouse-menu" open="@(CurrentPage is "inventoryReport" or "employeeSalesReport")">
+            <details class="warehouse-menu" open="@(CurrentPage is "dashboard" or "inventoryReport" or "employeeSalesReport")">
                 <summary>@T("Հաշվետվություններ")</summary>
                 <div class="warehouse-links">
+                    <a href="/reports/dashboard" aria-current="@PageState("dashboard")">@T("Վաճառքի վահանակ")</a>
                     <a href="/reports/inventory" aria-current="@PageState("inventoryReport")">@T("Պահեստի գնահատում")</a>
                     <a href="/reports/employee-sales" aria-current="@PageState("employeeSalesReport")">@T("Աշխատակիցների վաճառքներ")</a>
                 </div>
