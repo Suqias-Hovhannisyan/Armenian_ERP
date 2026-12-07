@@ -208,7 +208,7 @@ else if (Page is "dashboard" or "inventoryReport" or "employeeSalesReport")
 }
 else if (Page == "returns")
 {
-    <ReturnsHistory SessionId="@(sessionId!)" Page="@AccountPageQuery" />
+    <ReturnsHistory SessionId="@(sessionId!)" Page="@AccountPageQuery" ReturnId="@ReturnMovementId" />
 }
 else if (Page == "printSettings")
 {
@@ -311,6 +311,7 @@ else
     private bool unavailable;
     [SupplyParameterFromQuery] public Guid? ReturnOrder { get; set; }
     [SupplyParameterFromQuery] public Guid? ReturnLine { get; set; }
+    [SupplyParameterFromQuery(Name = "returnId")] public Guid? ReturnMovementId { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public string? AccountPageQuery { get; set; }
     private int AccountPages => Math.Max(1, (accounts.Length + 19) / 20);
     private int AccountPage => int.TryParse(AccountPageQuery, out var number) ? Math.Clamp(number, 1, AccountPages) : 1;
