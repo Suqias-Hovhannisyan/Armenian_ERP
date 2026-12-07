@@ -1,0 +1,7 @@
+<retail-select-search search-label="@T("Որոնել ընտրացանկում")" empty-label="@T("Համապատասխան տարբերակներ չկան։")">
+    @ChildContent
+</retail-select-search>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

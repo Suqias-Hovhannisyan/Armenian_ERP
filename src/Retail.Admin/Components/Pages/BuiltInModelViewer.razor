@@ -31,31 +31,31 @@
         <form class="inline-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div>
                 <label for="@($"built-in-field-key-{Model.Key}")">@T("Դաշտ")</label>
-                <select id="@($"built-in-field-key-{Model.Key}")" value="@selectedKey" @onchange="SelectField" disabled="@busy">
+                <SearchableOptions><select id="@($"built-in-field-key-{Model.Key}")" value="@selectedKey" @onchange="SelectField" disabled="@busy">
                     @foreach (var field in result.Fields.Where(item => item.CanEdit))
                     {
                         <option value="@field.Key">@field.Label</option>
                     }
-                </select>
+                </select></SearchableOptions>
             </div>
             <div>
                 <label for="@($"built-in-field-value-{Model.Key}")">@T("Արժեք")</label>
                 @if (selected.TargetModelKey is string target)
                 {
-                    <select id="@($"built-in-field-value-{Model.Key}")" @bind="input" disabled="@busy">
+                    <SearchableOptions><select id="@($"built-in-field-value-{Model.Key}")" @bind="input" disabled="@busy">
                         <option value="">@T("Չսահմանված")</option>
                         @foreach (var option in references.GetValueOrDefault(target) ?? [])
                         {
                             <option value="@option.Id.ToString("D")">@option.Name</option>
                         }
-                    </select>
+                    </select></SearchableOptions>
                 }
                 else if (selected.Type == "boolean")
                 {
-                    <select id="@($"built-in-field-value-{Model.Key}")" @bind="input" disabled="@busy">
+                    <SearchableOptions><select id="@($"built-in-field-value-{Model.Key}")" @bind="input" disabled="@busy">
                         <option value="">@T("Չսահմանված")</option>
                         <option value="true">@T("Այո")</option><option value="false">@T("Ոչ")</option>
-                    </select>
+                    </select></SearchableOptions>
                 }
                 else if (selected.Type == "multiline")
                 {

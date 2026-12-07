@@ -63,16 +63,16 @@
                         @if (viewFields.Any(f => f.CanGroup))
                         {
                             <label for="catalog-group">@T("Խմբավորել ըստ")</label>
-                            <select id="catalog-group" @bind="groupKey" @bind:after="expandedGroups.Clear"><option value="">@T("Առանց խմբավորման")</option>
+                            <SearchableOptions><select id="catalog-group" @bind="groupKey" @bind:after="expandedGroups.Clear"><option value="">@T("Առանց խմբավորման")</option>
                                 @foreach (var f in viewFields.Where(f => f.CanGroup)) { <option value="@f.Key">@FieldLabel(f.Key)</option> }
-                            </select>
+                            </select></SearchableOptions>
                         }
                         @if (viewFields.Any(f => f.CanSort))
                         {
                             <label for="catalog-sort">@T("Դասավորել ըստ")</label>
-                            <select id="catalog-sort" @bind="sortKey"><option value="">@T("Լռելյայն")</option>
+                            <SearchableOptions><select id="catalog-sort" @bind="sortKey"><option value="">@T("Լռելյայն")</option>
                                 @foreach (var f in viewFields.Where(f => f.CanSort)) { <option value="@f.Key">@FieldLabel(f.Key)</option> }
-                            </select>
+                            </select></SearchableOptions>
                             @if (sortKey.Length > 0)
                             {
                                 <button class="secondary" @onclick="() => descending = !descending">@(descending ? T("Նվազման կարգով") : T("Աճման կարգով"))</button>
@@ -86,10 +86,10 @@
                         <strong role="status">@T("Ընտրված է՝ {0}", selectedIds.Count)</strong>
                         @if (CanManageStock && discounts is { Length: > 0 })
                         {
-                            <select @bind="bulkDiscountId" disabled="@busy" aria-label="@T("Ընտրել զեղչ")">
+                            <SearchableOptions><select @bind="bulkDiscountId" disabled="@busy" aria-label="@T("Ընտրել զեղչ")">
                                 <option value="">@T("Ընտրել զեղչ")</option>
                                 @foreach (var d in discounts) { <option value="@d.Id">@d.Label</option> }
-                            </select>
+                            </select></SearchableOptions>
                             <button disabled="@(busy || bulkDiscountId is null)" @onclick="ApplyBulkDiscountAsync">@T("Կիրառել զեղչը")</button>
                         }
                         <button class="secondary" disabled="@busy" @onclick="() => ExportCsvAsync(true)">@T("Արտահանել ընտրվածները (CSV)")</button>
@@ -146,9 +146,9 @@
                                 <td>
                                 @if (CanManageStock && discounts is not null)
                                 {
-                                    <select @key="(product.Id, selectionVersion)" aria-label="@(T("Զեղչ") + " · " + product.Name)" disabled="@busy" value="@product.DiscountId" @onchange="e => AssignDiscountAsync(product, e.Value?.ToString())">
+                                    <SearchableOptions><select @key="(product.Id, selectionVersion)" aria-label="@(T("Զեղչ") + " · " + product.Name)" disabled="@busy" value="@product.DiscountId" @onchange="e => AssignDiscountAsync(product, e.Value?.ToString())">
                                         @DiscountOptions()
-                                    </select>
+                                    </select></SearchableOptions>
                                 }
                                 else { <span>@(product.DiscountName is null ? "—" : $"{product.DiscountName} ({product.DiscountPercent:0.##}%)")</span> }
                                 </td> }
@@ -180,7 +180,7 @@
                 <label for="cost-price">@T("Ինքնարժեք, ֏")</label>
                 <input id="cost-price" type="number" min="0" max="1000000000" step="0.000001" @bind="costPrice" />
                 <label for="product-discount">@T("Զեղչ")</label>
-                <select id="product-discount" @bind="discountId">@DiscountOptions()</select>
+                <SearchableOptions><select id="product-discount" @bind="discountId">@DiscountOptions()</select></SearchableOptions>
                 @ClassificationFields()
                 @if (CanSetIdentifiers)
                 {
@@ -326,13 +326,13 @@
             </form>
             <form @onsubmit="PostMovementAsync" @onsubmit:preventDefault>
                 <label for="product">@T("Ապրանք")</label>
-                <select id="product" @bind="selectedProduct" @bind:after="ProductChangedAsync" required disabled="@busy">
+                <SearchableOptions><select id="product" @bind="selectedProduct" @bind:after="ProductChangedAsync" required disabled="@busy">
                     <option value="">@T("Ընտրիր ապրանքը")</option>
                     @foreach (var product in products ?? [])
                     {
                         <option value="@product.Id">@product.Name (@product.Sku)</option>
                     }
-                </select>
+                </select></SearchableOptions>
                 <label for="quantity">@T("Քանակ") @UnitOfSelectedProduct</label>
                 <input id="quantity" type="number" step="0.001" min="0.001" @bind="quantity" required />
                 @if (requiresMarking)
@@ -385,14 +385,14 @@
 
     private RenderFragment ClassificationFields() => @<div>
         <label for="product-category">@T("Կատեգորիա")</label>
-        <select id="product-category" @bind="categoryId" disabled="@busy">
+        <SearchableOptions><select id="product-category" @bind="categoryId" disabled="@busy">
             <option value="">@T("Առանց կատեգորիայի")</option>
             @foreach (var category in options?.Categories ?? []) { <option value="@category.Id">@category.Name</option> }
-        </select>
+        </select></SearchableOptions>
         <label for="product-unit">@T("Չափման միավոր")</label>
-        <select id="product-unit" @bind="unitId" disabled="@busy">
+        <SearchableOptions><select id="product-unit" @bind="unitId" disabled="@busy">
             <option value="">@T("Հատ")</option>
             @foreach (var unit in options?.Units.Where(u => u.Code != "UNIT") ?? []) { <option value="@unit.Id">@UnitLabel(unit.Code, unit.Name) (@unit.Code)</option> }
-        </select>
+        </select></SearchableOptions>
     </div>;
 }

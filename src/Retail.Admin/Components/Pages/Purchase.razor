@@ -13,10 +13,10 @@
         <section class="card">
             <form @onsubmit="AddSupplier" @onsubmit:preventDefault>
                 <label for="edit-supplier">@T("Ընտրիր մատակարարին խմբագրելու համար")</label>
-                <select id="edit-supplier" value="@editingSupplier" @onchange="SelectSupplier">
+                <SearchableOptions><select id="edit-supplier" value="@editingSupplier" @onchange="SelectSupplier">
                     <option value="">@T("Նոր մատակարար")</option>
                     @foreach (var item in suppliers) { <option value="@item.Id">@item.Name</option> }
-                </select>
+                </select></SearchableOptions>
                 <label for="supplier-name">@T("Մատակարարի անուն")</label>
                 <input id="supplier-name" maxlength="160" @bind="name" required />
                 <label for="supplier-phone">@T("Հեռախոսահամար")</label>
@@ -80,16 +80,16 @@
                     var unit = UnitLabel(selected?.UnitCode, selected?.UnitName);
                     <tr @key="row"><td>
                         <label>@T("Ապրանք")
-                            <select @bind="row.ProductId" @bind:after="() => DefaultPrice(row)" required>
+                            <SearchableOptions><select @bind="row.ProductId" @bind:after="() => DefaultPrice(row)" required>
                                 <option value=""></option>
                                 @foreach (var p in products) { <option value="@p.Id">@p.Name (@p.Sku)</option> }
-                            </select>
+                            </select></SearchableOptions>
                         </label></td><td>
                         <label>@T("Մատակարար")
-                            <select @bind="row.SupplierId">
+                            <SearchableOptions><select @bind="row.SupplierId">
                                 <option value="">@T("Առանց մատակարարի")</option>
                                 @foreach (var item in AvailableSuppliers(row.ProductId)) { <option value="@item.Id">@item.Name</option> }
-                            </select>
+                            </select></SearchableOptions>
                         </label></td><td>
                         <label>@T("Քանակ") (@unit) <input type="number" min=".001" max="1000000" step=".001" @bind="row.Quantity" @bind:event="oninput" required /></label></td><td>
                         <label>@T("Միավորի գին") (֏ / @unit) <input type="number" min="0" max="1000000000" step="1" @bind="row.UnitPriceAmd" @bind:event="oninput" required /></label></td><td>

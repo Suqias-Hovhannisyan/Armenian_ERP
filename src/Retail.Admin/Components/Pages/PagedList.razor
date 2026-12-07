@@ -8,25 +8,25 @@
         @if (rules.Any(rule => rule.CanGroup))
         {
             <label>@T("Խմբավորել ըստ")
-                <select @bind="groupKey" @bind:after="ApplySelection">
+                <SearchableOptions><select @bind="groupKey" @bind:after="ApplySelection">
                     <option value="">@T("Առանց խմբավորման")</option>
                     @foreach (var field in rules.Where(field => field.CanGroup))
                     {
                         <option value="@field.Key">@Label(field.Key)</option>
                     }
-                </select>
+                </select></SearchableOptions>
             </label>
         }
         @if (rules.Any(rule => rule.CanSort))
         {
             <label>@T("Դասավորել ըստ")
-                <select @bind="sortKey" @bind:after="ApplySelection">
+                <SearchableOptions><select @bind="sortKey" @bind:after="ApplySelection">
                     <option value="">@T("Լռելյայն")</option>
                     @foreach (var field in rules.Where(field => field.CanSort))
                     {
                         <option value="@field.Key">@Label(field.Key)</option>
                     }
-                </select>
+                </select></SearchableOptions>
             </label>
             @if (sortKey.Length > 0)
             {

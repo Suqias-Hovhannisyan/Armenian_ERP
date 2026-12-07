@@ -40,7 +40,7 @@
                 @if (catalogModels.Length > 0 || builtInModels.Length > 0)
                 {
                     <label for="catalog-model">@T("Մոդելի գրառումներ")</label>
-                    <select id="catalog-model" value="@catalogModelKey" @onchange="SelectCatalogAsync" disabled="@busy">
+                    <SearchableOptions><select id="catalog-model" value="@catalogModelKey" @onchange="SelectCatalogAsync" disabled="@busy">
                         <option value="">@T("Ընտրիր մոդելը")</option>
                         @foreach (var model in builtInModels)
                         {
@@ -50,7 +50,7 @@
                         {
                             <option value="@model.Key">@model.Label (@model.Key)</option>
                         }
-                    </select>
+                    </select></SearchableOptions>
                     @if (SelectedBuiltIn is { } builtIn)
                     {
                         @if (builtIn.Key != "products")
@@ -120,24 +120,24 @@
                     </div>
                     <div>
                         <label for="field-type">@T("Տեսակ")</label>
-                        <select id="field-type" @bind="fieldType" disabled="@busy">
+                        <SearchableOptions><select id="field-type" @bind="fieldType" disabled="@busy">
                             @foreach (var type in fieldTypes.Where(type => type.BaseType != "reference" || (editor.CanGrant && catalogModels.Length > 0)))
                             {
                                 <option value="@type.Key">@T(type.Label)</option>
                             }
-                        </select>
+                        </select></SearchableOptions>
                     </div>
                     @if (SelectedBaseType == "reference")
                     {
                         <div>
                             <label for="field-target-model">@T("Կապակցված մոդել")</label>
-                            <select id="field-target-model" @bind="targetModelKey" disabled="@busy" required>
+                            <SearchableOptions><select id="field-target-model" @bind="targetModelKey" disabled="@busy" required>
                                 <option value="">@T("Ընտրիր մոդելը")</option>
                                 @foreach (var model in catalogModels)
                                 {
                                     <option value="@model.Key">@model.Label (@model.Key)</option>
                                 }
-                            </select>
+                            </select></SearchableOptions>
                         </div>
                     }
                     <button disabled="@busy">@T("Ստեղծել դաշտը")</button>
