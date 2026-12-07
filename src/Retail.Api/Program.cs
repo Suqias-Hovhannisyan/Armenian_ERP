@@ -133,6 +133,7 @@ app.MapPost("/api/sales/orders/{orderId:guid}/lines/{id:guid}/returns", async (H
     Results.Content(await store.ReturnAsync(id, request, token, orderId, AccountInfo.Current(context)), "application/json", statusCode: 201));
 
 RetailStore.PurchasingService.MapPurchase(app);
+RetailStore.MapSupplierPayables(app);
 RetailStore.MapDiscounts(app);
 app.MapCatalogView(connectionString);
 app.MapListViews(connectionString);
