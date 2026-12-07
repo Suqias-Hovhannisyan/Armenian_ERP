@@ -55,7 +55,10 @@
                 <label for="cash-register">@T("Դրամարկղ")</label>
                 <SearchableOptions><select id="cash-register" @bind="registerCode" disabled="@busy">
                     <option value="">@T("Բոլոր դրամարկղերը")</option>
-                    @foreach (var code in registers) { <option value="@code">@code</option> }
+                    @foreach (var register in registers)
+                    {
+                        <option value="@register">@register</option>
+                    }
                 </select></SearchableOptions>
             </div>
             <div><label for="cash-date">@T("Ամսաթիվ")</label><input id="cash-date" type="date" @bind="date" disabled="@busy" required /></div>
