@@ -164,6 +164,7 @@ internal sealed partial class RetailStore
             command.Parameters.Add("@cashierEmail", SqlDbType.NVarChar, 256).Value = (object?)cashier.Email ?? DBNull.Value;
             await command.ExecuteNonQueryAsync(token);
 
+            await AllocateStockLotsAsync(connection, transaction, product.Id, id, quantity, token);
             await SetStockAsync(connection, transaction, product.Id, movement.Stock, token);
             await AddMovementAsync(connection, transaction, movement.Id, product.Id, id, "sale",
                 -quantity, movement.UnitPriceAmd, movement.TotalAmd, token);
@@ -211,6 +212,7 @@ internal sealed partial class RetailStore
                     AddId(command, "@id", saleId);
                     await command.ExecuteNonQueryAsync(token);
 
+                    await RestoreStockLotsAsync(connection, transaction, product.Id, saleId, request.Quantity, token);
                     await SetStockAsync(connection, transaction, product.Id, movement.Stock, token);
                     await AddMovementAsync(connection, transaction, movement.Id, product.Id, saleId, "return",
                         request.Quantity, movement.UnitPriceAmd, movement.TotalAmd, token, request.Reason);

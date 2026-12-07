@@ -41,8 +41,11 @@ internal static class BusinessAssistant
                     ELSE CEILING((@days*d.DailySales-p.Stock-COALESCE(o.Quantity,0))*1000)/1000 END)) q(Quantity)
                 WHERE q.Quantity>0 ORDER BY p.Stock/NULLIF(d.DailySales,0),p.Name,p.Id;
 
-                SELECT p.Id,p.Name,p.Stock,e.ExpiryDate,flags.Slow
+                SELECT p.Id,p.Name,p.Stock,expiry.Date,flags.Slow
                 FROM dbo.Products p LEFT JOIN dbo.StockExpiryChecks e ON e.ProductId=p.Id
+                OUTER APPLY (SELECT MIN(CASE WHEN RemainingQuantity>0 THEN ExpiryDate END) AS Date, COUNT_BIG(*) AS LotCount
+                    FROM dbo.StockLots WHERE ProductId=p.Id) lot
+                CROSS APPLY (VALUES (CASE WHEN lot.LotCount>0 THEN lot.Date ELSE e.ExpiryDate END)) expiry(Date)
                 CROSS APPLY (SELECT CAST(CASE WHEN NOT EXISTS (
                     SELECT 1 FROM dbo.StockMovements m
                     LEFT JOIN dbo.PosReceiptLines l ON l.SaleId=m.SaleId
@@ -51,8 +54,8 @@ internal static class BusinessAssistant
                       AND m.OccurredAtUtc>=DATEADD(day,-30,SYSUTCDATETIME())
                       AND (r.PaymentMethod IS NULL OR r.PaymentMethod<>'test_card')
                 ) THEN 1 ELSE 0 END AS bit)) flags(Slow)
-                WHERE p.Stock>0 AND (flags.Slow=1 OR e.ExpiryDate<=DATEADD(day,7,CONVERT(date,DATEADD(hour,4,SYSUTCDATETIME()))))
-                ORDER BY CASE WHEN e.ExpiryDate IS NULL THEN 1 ELSE 0 END,e.ExpiryDate,p.Name,p.Id;
+                WHERE p.Stock>0 AND (flags.Slow=1 OR expiry.Date<=DATEADD(day,7,CONVERT(date,DATEADD(hour,4,SYSUTCDATETIME()))))
+                ORDER BY CASE WHEN expiry.Date IS NULL THEN 1 ELSE 0 END,expiry.Date,p.Name,p.Id;
 
                 SELECT p.Name,
                     SUM(CAST(CASE WHEN m.Kind='return' THEN -m.TotalAmd ELSE m.TotalAmd END AS decimal(28,0))),

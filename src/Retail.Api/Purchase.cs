@@ -7,7 +7,7 @@ internal sealed record PurchaseSettings([property: System.Text.Json.Serializatio
 internal sealed record SupplierRequest(Guid RequestId, string? Name, string? Phone = null, string? Email = null, string? Address = null);
 internal sealed record PurchaseLine(Guid ProductId, decimal Quantity, long UnitPriceAmd, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal DiscountPercent = 0, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? SupplierId = null);
 internal sealed record PurchaseReceiptRequest(Guid RequestId, Guid ProductId, decimal Quantity, string[]? MarkingCodes = null,
-    decimal? OpeningUnitCostAmd = null);
+    decimal? OpeningUnitCostAmd = null, string? LotCode = null, DateOnly? ExpiryDate = null);
 internal sealed record PurchaseRequest(Guid RequestId, Guid? SupplierId, PurchaseLine?[]? Lines);
 
 internal sealed partial class RetailStore
@@ -49,7 +49,7 @@ internal sealed partial class RetailStore
             group.MapPost("/orders", async (PurchaseRequest input, PurchasingService service, CancellationToken token) =>
                 Results.Content(await service.AddOrderAsync(input, token), "application/json", statusCode:201));
             group.MapPost("/lines/{id:guid}/receive", async (Guid id, PurchaseReceiptRequest input, InventoryService inventory, CancellationToken token) =>
-                Results.Content(await inventory.ReceiveAsync(new StockRequest(input.RequestId, input.ProductId, input.Quantity, input.MarkingCodes), token, id, input.OpeningUnitCostAmd), "application/json", statusCode:201));
+                Results.Content(await inventory.ReceiveAsync(new StockRequest(input.RequestId, input.ProductId, input.Quantity, input.MarkingCodes, input.LotCode, input.ExpiryDate), token, id, input.OpeningUnitCostAmd), "application/json", statusCode:201));
         }
 
         private async Task SavePurchaseSettingsAsync(PurchaseSettings settings, CancellationToken token)
