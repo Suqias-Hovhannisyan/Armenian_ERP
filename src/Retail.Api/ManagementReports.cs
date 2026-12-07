@@ -27,6 +27,33 @@ internal static class ManagementReports
                 reader.GetDecimal(2), reader.GetDecimal(3), reader.GetDecimal(4));
         });
 
+        reports.MapGet("/monthly-sales", async (DateOnly from, DateOnly to, CancellationToken token) =>
+        {
+            if (from > to || from == DateOnly.MinValue || to == DateOnly.MaxValue)
+                throw RetailException.Invalid("Select a valid date range.");
+
+            var armeniaOffset = TimeSpan.FromHours(4);
+            var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), armeniaOffset).UtcDateTime;
+            var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), armeniaOffset).UtcDateTime;
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            using var command = new SqlCommand("""
+                SELECT DATEFROMPARTS(YEAR(dates.EventTime), MONTH(dates.EventTime), 1), SUM(CAST(m.TotalAmd AS decimal(28,0)))
+                FROM dbo.StockMovements m
+                CROSS APPLY (VALUES (DATEADD(hour, 4, m.OccurredAtUtc))) dates(EventTime)
+                WHERE m.Kind='sale' AND m.SaleId IS NOT NULL AND m.OccurredAtUtc>=@start AND m.OccurredAtUtc<@end
+                GROUP BY YEAR(dates.EventTime), MONTH(dates.EventTime)
+                ORDER BY YEAR(dates.EventTime), MONTH(dates.EventTime);
+                """, connection);
+            command.Parameters.Add("@start", SqlDbType.DateTime2).Value = start;
+            command.Parameters.Add("@end", SqlDbType.DateTime2).Value = end;
+            await using var reader = await command.ExecuteReaderAsync(token);
+            var rows = new List<MonthlySalesTotal>();
+            while (await reader.ReadAsync(token))
+                rows.Add(new(DateOnly.FromDateTime(reader.GetDateTime(0)), reader.GetDecimal(1)));
+            return rows;
+        });
+
         reports.MapGet("/employee-sales", async (DateOnly from, DateOnly to, CancellationToken token) =>
         {
             if (from > to || from == DateOnly.MinValue || to == DateOnly.MaxValue)

@@ -5,6 +5,10 @@
 <main id="main-content" tabindex="-1" class="wrap editor">
     <section class="card">
         <div class="editor-actions">
+            @if (Dashboard)
+            {
+                <button type="button" class="secondary" disabled="@busy" @onclick='() => PresetAsync("last90")'>@T("Վերջին 90 օրը")</button>
+            }
             <button type="button" class="secondary" disabled="@busy" @onclick='() => PresetAsync("day")'>@T("Այսօր")</button>
             <button type="button" class="secondary" disabled="@busy" @onclick='() => PresetAsync("month")'>@T("Այս ամիս")</button>
             <button type="button" class="secondary" disabled="@busy" @onclick='() => PresetAsync("year")'>@T("Այս տարի")</button>
@@ -15,9 +19,38 @@
             <button type="submit" disabled="@busy">@T("Ցուցադրել")</button>
         </form>
         @if (error is not null) { <p role="alert" class="notice error">@error</p> }
+        @if (busy) { <p role="status">@T("Բեռնվում է…")</p> }
         @if (rows is not null)
         {
             <p>@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)</p>
+            @if (Dashboard)
+            {
+                <dl class="sales-dashboard-metrics">
+                    <div><dt>@T("Կտրոնների քանակ")</dt><dd>@rows.Sum(row => row.ReceiptCount).ToString("N0")</dd></div>
+                    <div><dt>@T("Վաճառքներ")</dt><dd>@Money(rows.Sum(row => row.SalesAmd))</dd></div>
+                    <div><dt>@T("Վերադարձներ")</dt><dd>@Money(rows.Sum(row => row.ReturnsAmd))</dd></div>
+                    <div><dt>@T("Մաքուր վաճառք")</dt><dd>@Money(rows.Sum(row => row.NetAmd))</dd></div>
+                </dl>
+                <h2>@T("Վաճառք ըստ ամիսների")</h2>
+                @if (months.Length == 0)
+                {
+                    <p>@T("Ընտրված ժամանակահատվածում վաճառք չկա։")</p>
+                }
+                else
+                {
+                    <ul class="sales-dashboard-chart">
+                        @foreach (var month in months)
+                        {
+                            <li>
+                                <time datetime="@month.Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)">@month.Month.ToString("Y")</time>
+                                <meter aria-hidden="true" min="0" max="@ChartMaximum" value="@month.SalesAmd"></meter>
+                                <span>@Money(month.SalesAmd)</span>
+                            </li>
+                        }
+                    </ul>
+                }
+                <h2>@T("Աշխատակիցների վաճառքներ")</h2>
+            }
             <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="employee-sales" Title="@T("Աշխատակիցների վաճառքներ")" Subtitle="@T("Ժամանակահատվածը՝ {0} – {1}, Հայաստանի ժամով։", shownFrom, shownTo)"><table>
                 <thead><tr><th data-print-field="Employee">@T("Աշխատակից")</th><th data-print-field="ReceiptCount">@T("Կտրոնների քանակ")</th><th data-print-field="SalesAmd">@T("Վաճառքներ")</th><th data-print-field="ReturnsAmd">@T("Վերադարձներ")</th><th data-print-field="NetAmd">@T("Մաքուր վաճառք")</th></tr></thead>
                 <tbody>
@@ -38,17 +71,21 @@
 
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public bool Dashboard { get; set; }
+    private MonthlySalesTotal[] months = [];
+    private decimal ChartMaximum => Math.Max(1, months.Max(row => row.SalesAmd));
     private DateOnly from, to, shownFrom, shownTo;
     private EmployeeSalesTotal[]? rows;
     private bool busy;
     private string? error;
-    protected override Task OnInitializedAsync() => PresetAsync("day");
+    protected override Task OnInitializedAsync() => PresetAsync(Dashboard ? "last90" : "day");
 
     private Task PresetAsync(string period)
     {
         to = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
         from = period switch
         {
+            "last90" => to.AddDays(-89),
             "month" => new DateOnly(to.Year, to.Month, 1),
             "year" => new DateOnly(to.Year, 1, 1),
             _ => to
@@ -66,8 +103,12 @@
         try
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
-            rows = await client.GetFromJsonAsync<EmployeeSalesTotal[]>(
+            var totals = await client.GetFromJsonAsync<EmployeeSalesTotal[]>(
                 FormattableString.Invariant($"/api/reports/employee-sales?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}")) ?? [];
+            if (Dashboard)
+                months = await client.GetFromJsonAsync<MonthlySalesTotal[]>(
+                    FormattableString.Invariant($"/api/reports/monthly-sales?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}")) ?? [];
+            rows = totals;
             shownFrom = from;
             shownTo = to;
         }
