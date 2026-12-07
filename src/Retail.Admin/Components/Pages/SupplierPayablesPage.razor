@@ -64,14 +64,20 @@
         }
         <PagedList Items="@view.Invoices" Context="invoices">
             <div class="table-scroll"><table>
-                <thead><tr><th>@T("Մատակարար")</th><th>@T("Հաշվի համար")</th><th>@T("Ամսաթիվ")</th><th>@T("Հաշվի գումար, ֏")</th><th>@T("Մնացորդային պարտք, ֏")</th><th>@T("Գործողություն")</th></tr></thead>
+                <thead><tr><th>@T("Մատակարար")</th><th>@T("Հաշվի համար")</th><th>@T("Ամսաթիվ")</th><th>@T("Հաշվի գումար, ֏")</th><th>@T("Վճարված գումար, ֏")</th><th>@T("Մնացորդային պարտք, ֏")</th><th>@T("Կարգավիճակ")</th><th>@T("Գործողություն")</th></tr></thead>
                 <tbody>
                 @foreach (var item in invoices)
                 {
                     <tr @key="item.Id">
                         <td>@item.Supplier</td><th scope="row">@item.InvoiceNumber</th><td>@item.InvoiceDate.ToString("d")</td>
-                        <td>@item.TotalAmd.ToString("N0")</td><td>@item.BalanceAmd.ToString("N0")</td>
-                        <td><button type="button" class="secondary" disabled="@(Locked || item.BalanceAmd == 0)" @onclick="() => SelectInvoice(item)">@T("Գրանցել վճարում")</button></td>
+                        <td>@item.TotalAmd.ToString("N0")</td><td>@item.PaidAmd.ToString("N0")</td><td>@item.BalanceAmd.ToString("N0")</td>
+                        <td>@(item.BalanceAmd == 0 ? T("Ամբողջությամբ վճարված") : item.PaidAmd > 0 ? T("Մասնակի վճարված") : T("Չվճարված"))</td>
+                        <td>
+                            @if (item.BalanceAmd > 0)
+                            {
+                                <button type="button" class="secondary" disabled="@Locked" @onclick="() => SelectInvoice(item)">@T("Գրանցել վճարում")</button>
+                            }
+                        </td>
                     </tr>
                 }
                 </tbody>
