@@ -1,0 +1,22 @@
+{
+  "Դրամարկղների կարգավորումներ": [
+    "Register settings",
+    "Настройки касс"
+  ],
+  "Դրամարկղի կոդ": [
+    "Register code",
+    "Код кассы"
+  ],
+  "Սարքի մոդել": [
+    "Device model",
+    "Модель устройства"
+  ],
+  "Windows POS-ը գործարկելիս նույն կոդը սահմանիր RetailPos__RegisterCode կարգավորմամբ։": [
+    "When launching Windows POS, set the same code with RetailPos__RegisterCode.",
+    "При запуске Windows POS укажите тот же код в RetailPos__RegisterCode."
+  ],
+  "Թեստային ՀԴՄ կտրոն՝ {0}": [
+    "Test fiscal receipt: {0}",
+    "Тестовый фискальный чек: {0}"
+  ]
+}

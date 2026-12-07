@@ -266,5 +266,5 @@ public partial class Pos
     {
         public decimal Total => decimal.Round(Quantity * Product.UnitPriceAmd * (1 - DiscountPercent / 100m), 0, MidpointRounding.AwayFromZero);
     }
-    private sealed record Receipt(Guid Id, long TotalAmd, Retail.Contracts.SaleMovement[] Lines);
+    private sealed record Receipt(Guid Id, long TotalAmd, Retail.Contracts.SaleMovement[] Lines, string? TestFiscalReference = null);
 }

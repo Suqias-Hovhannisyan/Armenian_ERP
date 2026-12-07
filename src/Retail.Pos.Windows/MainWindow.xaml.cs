@@ -148,8 +148,10 @@ public partial class MainWindow : Window
         ReceiptText.Text = $"Վաճառք՝ {receipt.Id} · {receipt.TotalAmd} ֏\n" +
             string.Join("\n", receipt.Lines.Select(line =>
                 $"{names[line.ProductId]} · {line.Quantity:0.###} · {line.TotalAmd} ֏ · {line.Id}"));
+        if (receipt.TestFiscalReference is { } testReference)
+            ReceiptText.Text += $"\n{SaleReceiptPrinter.TestFiscalLabel()} {testReference}";
         ReceiptText.Visibility = Visibility.Visible;
-        return new SalePrintReceipt(receipt.Id, receipt.TotalAmd, lines);
+        return new SalePrintReceipt(receipt.Id, receipt.TotalAmd, lines, receipt.TestFiscalReference);
     }
 
     private async void OnPrintReceipt(object sender, RoutedEventArgs e) => await Run(() =>

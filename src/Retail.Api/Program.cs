@@ -118,7 +118,8 @@ app.MapPost("/api/sales/cart", async (HttpContext context, CartRequest request, 
     }
 
     var newSale = false;
-    var receipt = await store.CheckoutAsync(request, AccountInfo.Current(context), cancellationToken, () => newSale = true);
+    var receipt = await store.CheckoutAsync(request, AccountInfo.Current(context), cancellationToken, () => newSale = true,
+        simulateFiscal: app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Pos:EnableTestFiscal"));
     if (newSale && request.TestCardOutcome == "timeout")
         return Results.Problem("Test terminal: confirmation interrupted. Retry the same checkout.",
             statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -140,6 +141,7 @@ app.MapListViews(connectionString);
 app.MapSalesHistory(connectionString);
 app.MapManagementReports(connectionString);
 app.MapBusinessAssistant(connectionString);
+RetailStore.MapPosRegisters(app);
 app.MapPost("/api/inventory/adjustments", async (StockAdjustmentRequest request, RetailStore.InventoryService store, CancellationToken token) =>
     Results.Content(await store.AdjustAsync(request, token), "application/json", statusCode: 201))
     .WithMetadata(new InventoryManagement());
