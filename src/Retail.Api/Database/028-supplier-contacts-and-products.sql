@@ -4,7 +4,10 @@ DECLARE @supplierFk sysname = (
     WHERE parent_object_id=OBJECT_ID('dbo.PurchaseOrders') AND referenced_object_id=OBJECT_ID('dbo.PurchaseSuppliers')
 );
 IF @supplierFk IS NOT NULL
-    EXEC(N'ALTER TABLE dbo.PurchaseOrders DROP CONSTRAINT ' + QUOTENAME(@supplierFk));
+BEGIN
+    DECLARE @dropSupplierFk nvarchar(512) = N'ALTER TABLE dbo.PurchaseOrders DROP CONSTRAINT ' + QUOTENAME(@supplierFk);
+    EXEC sys.sp_executesql @dropSupplierFk;
+END;
 ALTER TABLE dbo.PurchaseOrders ALTER COLUMN SupplierId uniqueidentifier NULL;
 ALTER TABLE dbo.PurchaseOrders ADD CONSTRAINT FK_PurchaseOrders_Supplier
     FOREIGN KEY (SupplierId) REFERENCES dbo.PurchaseSuppliers(Id);
