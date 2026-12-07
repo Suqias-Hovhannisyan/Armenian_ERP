@@ -206,9 +206,9 @@
     {
         @if (CanManageStock && FormProductId is Guid supplierProductId)
         {
-            <ProductSupplierEditor @key="supplierProductId" SessionId="@SessionId" ProductId="@supplierProductId" />
+            <ProductSupplierEditor @key="(typeof(ProductSupplierEditor), supplierProductId)" SessionId="@SessionId" ProductId="@supplierProductId" />
         }
-        <ProductForm @key="FormProductId" ProductId="@FormProductId" SessionId="@SessionId" CanSetIdentifiers="@CanSetIdentifiers" EditingCore="@(ProductId.HasValue && CanManageStock)" />
+        <ProductForm @key="(typeof(ProductForm), FormProductId)" ProductId="@FormProductId" SessionId="@SessionId" CanSetIdentifiers="@CanSetIdentifiers" EditingCore="@(ProductId.HasValue && CanManageStock)" />
     }
     @if (Section == "discounts")
     {
