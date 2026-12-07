@@ -62,11 +62,12 @@
                 </select></SearchableOptions>
             </div>
             <div><label for="cash-date">@T("Ամսաթիվ")</label><input id="cash-date" type="date" @bind="date" disabled="@busy" required /></div>
-            <div><label for="shift-start">@T("Սկզբի ժամ (ՀՀ)")</label><input id="shift-start" type="number" min="0" max="23" @bind="startHour" disabled="@busy" required /></div>
-            <div><label for="shift-end">@T("Ավարտի ժամ (ՀՀ, մինչև 24)")</label><input id="shift-end" type="number" min="1" max="24" @bind="endHour" disabled="@busy" required /></div>
-            <button type="submit" disabled="@(busy || startHour >= endHour)">@T("Ցուցադրել")</button>
+            <div><label for="shift-start">@T("Սկզբի ժամ (ՀՀ)")</label><input id="shift-start" type="text" placeholder="09:30" maxlength="5" @bind="startTime" @bind:event="oninput" disabled="@busy" required /></div>
+            <div><label for="shift-end">@T("Ավարտի ժամ (ՀՀ, մինչև 24:00)")</label><input id="shift-end" type="text" placeholder="18:15" maxlength="5" @bind="endTime" @bind:event="oninput" disabled="@busy" required /></div>
+            <button type="submit" disabled="@(busy || CashUrl() is null)">@T("Ցուցադրել")</button>
         </form>
-        @if (cash is { } day && CashUrl() == shownCashUrl)
+        @if (CashUrl() is null) { <p role="status">@T("Նշիր վավեր ժամային միջակայք՝ ԺԺ:ՐՐ ձևաչափով։")</p> }
+        @if (cash is { } day && CashUrl() is { } currentUrl && currentUrl == shownCashUrl)
         {
             <dl class="sales-dashboard-metrics">
                 <div><dt>@T("Կանխիկ")</dt><dd>@Money(day.CashSalesAmd)</dd></div>
@@ -180,7 +181,7 @@
     private DateOnly date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
     private string registerCode = "";
     private string[] registers = [];
-    private int startHour, endHour = 24;
+    private string startTime = "00:00", endTime = "24:00";
     private string? shownCashUrl;
     private decimal opening, adjustment, counted;
     private Guid? expiryProduct;
@@ -215,20 +216,33 @@
     private Task LoadCashAsync() => RunAsync(LoadCashAsync);
     private async Task LoadCashAsync(HttpClient client)
     {
-        cash = await client.GetFromJsonAsync<CashDay>(CashUrl());
-        shownCashUrl = CashUrl();
+        if (CashUrl() is not { } url) return;
+        cash = await client.GetFromJsonAsync<CashDay>(url);
+        shownCashUrl = url;
         opening = cash?.Closure?.OpeningAmd ?? 0;
         adjustment = cash?.Closure?.CashAdjustmentAmd ?? 0;
         counted = cash?.Closure?.CountedCashAmd ?? 0;
         synced = false;
     }
 
-    private string CashUrl() => $"{Path}/cash/{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}?startHour={startHour}&endHour={endHour}" +
+    private static int? Minutes(string value, bool allowMidnightEnd = false)
+    {
+        if (allowMidnightEnd && value == "24:00") return 1440;
+        return TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            ? time.Hour * 60 + time.Minute : null;
+    }
+
+    private string? CashUrl()
+    {
+        if (Minutes(startTime) is not int start || Minutes(endTime, allowMidnightEnd: true) is not int end || start >= end)
+            return null;
+        return $"{Path}/cash/{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}?startMinute={start}&endMinute={end}" +
         (registerCode.Length == 0 ? "" : $"&registerCode={Uri.EscapeDataString(registerCode)}");
+    }
     private Task CloseCashAsync() => RunAsync(async client =>
     {
-        if (!synced || cash is null || cash.Closure is not null || CashUrl() != shownCashUrl) return;
-        using var response = await client.PostAsJsonAsync(CashUrl(), new CashDayClose(opening, adjustment, counted));
+        if (!synced || cash is null || cash.Closure is not null || CashUrl() is not { } url || url != shownCashUrl) return;
+        using var response = await client.PostAsJsonAsync(url, new CashDayClose(opening, adjustment, counted));
         response.EnsureSuccessStatusCode();
         await LoadCashAsync(client);
     });

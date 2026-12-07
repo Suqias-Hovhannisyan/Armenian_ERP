@@ -128,14 +128,15 @@ internal static class BusinessAssistant
             return registers;
         });
 
-        group.MapGet("/cash/{date}", async (DateOnly date, int startHour, int endHour, string? registerCode, CancellationToken token) =>
+        group.MapGet("/cash/{date}", async (DateOnly date, int? startHour, int? endHour, int? startMinute, int? endMinute, string? registerCode, CancellationToken token) =>
         {
             await using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(token);
-            return await ReadCashAsync(connection, date, startHour, endHour, RegisterCode.Normalize(registerCode), token);
+            var (from, to) = ResolveShiftMinutes(startMinute, endMinute, startHour, endHour);
+            return await ReadCashAsync(connection, date, from, to, RegisterCode.Normalize(registerCode), token);
         });
 
-        group.MapPost("/cash/{date}", async (DateOnly date, int startHour, int endHour, string? registerCode, CashDayClose close, HttpContext context, CancellationToken token) =>
+        group.MapPost("/cash/{date}", async (DateOnly date, int? startHour, int? endHour, int? startMinute, int? endMinute, string? registerCode, CashDayClose close, HttpContext context, CancellationToken token) =>
         {
             if (date > DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4)) ||
                 close.OpeningAmd < 0 || close.CountedCashAmd < 0 ||
@@ -145,22 +146,23 @@ internal static class BusinessAssistant
 
             await using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(token);
-            var day = await ReadCashAsync(connection, date, startHour, endHour, RegisterCode.Normalize(registerCode), token);
+            var (from, to) = ResolveShiftMinutes(startMinute, endMinute, startHour, endHour);
+            var day = await ReadCashAsync(connection, date, from, to, RegisterCode.Normalize(registerCode), token);
             if (day.Closure is not null) throw RetailException.Conflict("This shift is already closed.");
             using var command = new SqlCommand("""
                 INSERT dbo.CashDayClosures
-                    (BusinessDate,StartHour,EndHour,RegisterCode,ClosedBy,OpeningAmd,CashAdjustmentAmd,CountedCashAmd,
+                    (BusinessDate,StartMinute,EndMinute,RegisterCode,ClosedBy,OpeningAmd,CashAdjustmentAmd,CountedCashAmd,
                      CashSalesAmd,CardSalesAmd,UnknownSalesAmd,TestSalesAmd,ReturnsAmd,CashReturnsAmd)
-                SELECT @date,@startHour,@endHour,@register,@actor,@opening,@adjustment,@counted,@cash,@card,@unknown,@test,@returns,@cashReturns
+                SELECT @date,@startMinute,@endMinute,@register,@actor,@opening,@adjustment,@counted,@cash,@card,@unknown,@test,@returns,@cashReturns
                 WHERE NOT EXISTS (
                     SELECT 1 FROM dbo.CashDayClosures WITH (UPDLOCK,HOLDLOCK)
-                    WHERE BusinessDate=@date AND StartHour<@endHour AND EndHour>@startHour
+                    WHERE BusinessDate=@date AND StartMinute<@endMinute AND EndMinute>@startMinute
                       AND (RegisterCode=@register OR RegisterCode='' OR @register='')
                 );
                 """, connection);
             command.Parameters.Add("@date", SqlDbType.Date).Value = date.ToDateTime(TimeOnly.MinValue);
-            command.Parameters.Add("@startHour", SqlDbType.Int).Value = startHour;
-            command.Parameters.Add("@endHour", SqlDbType.Int).Value = endHour;
+            command.Parameters.Add("@startMinute", SqlDbType.Int).Value = from;
+            command.Parameters.Add("@endMinute", SqlDbType.Int).Value = to;
             command.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = RegisterCode.Normalize(registerCode) ?? "";
             command.Parameters.Add("@actor", SqlDbType.NVarChar, 256).Value = (object?)AccountInfo.Current(context).Email ?? DBNull.Value;
             foreach (var (name, value) in new (string, decimal)[]
@@ -187,15 +189,24 @@ internal static class BusinessAssistant
         });
     }
 
-    private static async Task<CashDay> ReadCashAsync(SqlConnection connection, DateOnly date, int startHour, int endHour, string? registerCode, CancellationToken token)
+    private static (int Start, int End) ResolveShiftMinutes(int? startMinute, int? endMinute, int? startHour, int? endHour)
     {
-        if (date == DateOnly.MinValue || date == DateOnly.MaxValue || startHour < 0 || endHour > 24 || startHour >= endHour)
+        if (startMinute is int start && endMinute is int end && startHour is null && endHour is null)
+            return (start, end);
+        if (startMinute is null && endMinute is null && startHour is >= 0 and <= 23 && endHour is >= 1 and <= 24)
+            return (startHour.Value * 60, endHour.Value * 60);
+        throw RetailException.Invalid("Select a valid time window.");
+    }
+
+    private static async Task<CashDay> ReadCashAsync(SqlConnection connection, DateOnly date, int startMinute, int endMinute, string? registerCode, CancellationToken token)
+    {
+        if (date == DateOnly.MinValue || date == DateOnly.MaxValue || startMinute < 0 || endMinute > 1440 || startMinute >= endMinute)
             throw RetailException.Invalid("Select a valid date.");
         var start = date.ToDateTime(TimeOnly.MinValue).AddHours(-4);
         using var command = new SqlCommand("""
             SELECT CashSalesAmd,CardSalesAmd,UnknownSalesAmd,TestSalesAmd,ReturnsAmd,
                    OpeningAmd,CashAdjustmentAmd,CountedCashAmd,CashReturnsAmd
-            FROM dbo.CashDayClosures WHERE BusinessDate=@date AND StartHour=@startHour AND EndHour=@endHour AND RegisterCode=@register;
+            FROM dbo.CashDayClosures WHERE BusinessDate=@date AND StartMinute=@startMinute AND EndMinute=@endMinute AND RegisterCode=@register;
             SELECT
                 COALESCE(SUM(CASE WHEN m.Kind='sale' AND r.PaymentMethod='cash' THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
                 COALESCE(SUM(CASE WHEN m.Kind='sale' AND r.PaymentMethod='card' THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
@@ -213,11 +224,11 @@ internal static class BusinessAssistant
               AND (@register='' OR r.RegisterCode=@register);
             """, connection);
         command.Parameters.Add("@date", SqlDbType.Date).Value = date.ToDateTime(TimeOnly.MinValue);
-        command.Parameters.Add("@startHour", SqlDbType.Int).Value = startHour;
-        command.Parameters.Add("@endHour", SqlDbType.Int).Value = endHour;
+        command.Parameters.Add("@startMinute", SqlDbType.Int).Value = startMinute;
+        command.Parameters.Add("@endMinute", SqlDbType.Int).Value = endMinute;
         command.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = registerCode ?? "";
-        command.Parameters.Add("@start", SqlDbType.DateTime2).Value = start.AddHours(startHour);
-        command.Parameters.Add("@end", SqlDbType.DateTime2).Value = start.AddHours(endHour);
+        command.Parameters.Add("@start", SqlDbType.DateTime2).Value = start.AddMinutes(startMinute);
+        command.Parameters.Add("@end", SqlDbType.DateTime2).Value = start.AddMinutes(endMinute);
         await using var reader = await command.ExecuteReaderAsync(token);
         CashDay? snapshot = null;
         if (await reader.ReadAsync(token))
