@@ -246,16 +246,17 @@ def verify(base):
     refund(lot_sale["lines"][0], lot_return, 201)
     assert lot_stock() == {"SOON": 0.5, "LATER": 1.5}
 
-    soon, = [row for row in call("GET", "/api/inventory/lots", role="Manager")
-             if row["sku"] == tracked_sku and row["lotCode"] == "SOON"]
-    writeoff_path = f"/api/inventory/lots/{soon['id']}/write-offs"
-    writeoff_body = request_body(quantity=0.5, expectedRemaining=0.5, reason="Damaged lot")
+    later_lot, = [row for row in call("GET", "/api/inventory/lots", role="Manager")
+                  if row["sku"] == tracked_sku and row["lotCode"] == "LATER"]
+    writeoff_path = f"/api/inventory/lots/{later_lot['id']}/write-offs"
+    call("POST", writeoff_path, request_body(quantity=0.5, expectedRemaining=1.5, reason="Fractional unit"), (400,), role="Manager")
+    writeoff_body = request_body(quantity=1, expectedRemaining=1.5, reason="Damaged lot")
     call("POST", writeoff_path, writeoff_body, (403,), role="Cashier")
     saved = call("POST", writeoff_path, writeoff_body, (201,), role="Manager")
     assert call("POST", writeoff_path, writeoff_body, (201,), role="Manager") == saved
-    call("POST", writeoff_path, request_body(quantity=0.5, expectedRemaining=0.5, reason="Stale count"), (409,), role="Manager")
-    assert lot_stock() == {"SOON": 0, "LATER": 1.5}
-    assert call("GET", f"/api/products/{tracked}/stock")["quantity"] == 1.5
+    call("POST", writeoff_path, request_body(quantity=1, expectedRemaining=1.5, reason="Stale count"), (409,), role="Manager")
+    assert lot_stock() == {"SOON": 0.5, "LATER": 0.5}
+    assert call("GET", f"/api/products/{tracked}/stock")["quantity"] == 1
 
     print("PASS: mixed receipt, returns, atomic rejection, idempotent retry, and competing stock sales.")
 
