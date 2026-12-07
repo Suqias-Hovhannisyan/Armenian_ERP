@@ -24,11 +24,14 @@ internal static class SalesHistory
             using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(token);
             using var command = new SqlCommand("""
-                SELECT m.Id, COALESCE(l.ReceiptId,m.SaleId), m.SaleId, m.OccurredAtUtc, p.Sku, p.Name, m.QuantityDelta, m.TotalAmd, pl.Name
+                SELECT m.Id, COALESCE(l.ReceiptId,m.SaleId), m.SaleId, m.OccurredAtUtc, p.Sku, p.Name, m.QuantityDelta, m.TotalAmd, pl.Name,
+                       fr.TestFiscalReference, original.TestFiscalReference
                 FROM dbo.StockMovements m
                 JOIN dbo.Products p ON p.Id=m.ProductId
                 LEFT JOIN dbo.PosReceiptLines l ON l.SaleId=m.SaleId
                 LEFT JOIN dbo.ProductUnits pl on p.unitId=pl.Id
+                LEFT JOIN dbo.PosTestFiscalReturns fr ON fr.MovementId=m.Id
+                LEFT JOIN dbo.PosReceipts original ON original.Id=fr.ReceiptId
                 WHERE m.Kind='return'
                 ORDER BY m.OccurredAtUtc DESC,m.Id DESC OFFSET @offset ROWS FETCH NEXT 26 ROWS ONLY
                 """, connection);
@@ -38,7 +41,9 @@ internal static class SalesHistory
             while (await reader.ReadAsync(token))
                 items.Add(new { Id = reader.GetGuid(0), OrderId = reader.GetGuid(1), SaleId = reader.GetGuid(2),
                     CreatedAtUtc = DateTime.SpecifyKind(reader.GetDateTime(3), DateTimeKind.Utc), Sku = reader.GetString(4),
-                    Name = reader.GetString(5), Quantity = reader.GetDecimal(6), TotalAmd = reader.GetInt64(7) , Unit= reader.GetString(8)
+                    Name = reader.GetString(5), Quantity = reader.GetDecimal(6), TotalAmd = reader.GetInt64(7) , Unit = reader.GetString(8),
+                    TestFiscalReference = reader.IsDBNull(9) ? null : reader.GetString(9),
+                    OriginalTestFiscalReference = reader.IsDBNull(10) ? null : reader.GetString(10)
                 });
             return Results.Ok(new { Items = items.Take(25), HasMore = items.Count > 25 });
         });

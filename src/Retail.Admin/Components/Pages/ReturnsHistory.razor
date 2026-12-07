@@ -14,7 +14,9 @@
     {
         <PagedList Items="@(result.Items)" Context="pageRows" ModelKey="returns" SessionId="@SessionId" AlreadyPaged="true">
         <div class="card table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="returns" Title="@T("Վերադարձներ")"><table>
-            <thead><tr><th data-print-field="OccurredAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th data-print-field="OrderId">@T("Պատվերի ID")</th><th data-print-field="SaleId">@T("Վաճառքի տողի ID")</th><th data-print-field="ProductId">@T("Ապրանք")</th><th data-print-field="QuantityDelta">@T("Վերադարձի քանակ")</th><th data-print-field="TotalAmd">@T("Գումար, ֏")</th></tr></thead>
+            <thead><tr><th data-print-field="OccurredAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th data-print-field="OrderId">@T("Պատվերի ID")</th><th data-print-field="SaleId">@T("Վաճառքի տողի ID")</th><th data-print-field="ProductId">@T("Ապրանք")</th><th data-print-field="QuantityDelta">@T("Վերադարձի քանակ")</th><th data-print-field="TotalAmd">@T("Գումար, ֏")</th>
+                <th data-print-field="TestFiscalReference">@T("Թեստային վերադարձի կտրոն")</th>
+                <th data-print-field="OriginalTestFiscalReference">@T("Սկզբնական թեստային կտրոն")</th></tr></thead>
             <tbody>
                 @foreach (var item in pageRows)
                 {
@@ -23,6 +25,8 @@
                             <td>@item.Name · @item.Sku</td>
                             <td>@item.Quantity.ToString("0.###") @item.Unit</td>
                             <td>@item.TotalAmd</td>
+                            <td><code>@(item.TestFiscalReference ?? "—")</code></td>
+                            <td><code>@(item.OriginalTestFiscalReference ?? "—")</code></td>
                         </tr>
                 }
             </tbody>
@@ -40,7 +44,8 @@
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter] public string? Page { get; set; }
     private int Number => int.TryParse(Page, out var n) && n > 0 ? n : 1;
-    private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd, string? Unit);
+    private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd, string? Unit,
+        string? TestFiscalReference, string? OriginalTestFiscalReference);
     private sealed record History(Entry[] Items, bool HasMore);
     private History? result;
 

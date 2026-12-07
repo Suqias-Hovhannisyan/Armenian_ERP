@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from datetime import datetime, timedelta, timezone
+import os
 import sys
 import uuid
 
@@ -124,7 +125,20 @@ def verify(base):
     refund(ordinary_sale, request_body(quantity=0.25), 403, role="Cashier")
     assert stocks() == (3.5, 2)
     assert order_status() == "PartiallyReturned"
-    refund(ordinary_sale, request_body(quantity=1), 201)
+    refund_body = request_body(quantity=1)
+    returned = refund(ordinary_sale, refund_body, 201)
+    assert refund(ordinary_sale, refund_body, 201) == returned
+    original_reference = receipt.get("testFiscalReference")
+    if os.getenv("RETAIL_EXPECT_TEST_FISCAL") == "1":
+        assert original_reference, "The test server did not enable fiscal simulation"
+    if original_reference:
+        assert original_reference == f"TEST-{uuid.UUID(receipt['id']).hex}"
+        assert returned["testFiscalReference"] == f"TEST-R-{uuid.UUID(returned['id']).hex}"
+        assert returned["originalTestFiscalReference"] == original_reference
+        history = call("GET", "/api/returns?page=1")["items"]
+        entry, = [item for item in history if item["id"] == returned["id"]]
+        assert entry["testFiscalReference"] == returned["testFiscalReference"]
+        assert entry["originalTestFiscalReference"] == original_reference
     assert stocks() == (4.5, 2)
     refund(ordinary_sale, request_body(quantity=0.5), 201)
     refund(marked_sale, request_body(quantity=1, markingCodes=[second]), 201)
