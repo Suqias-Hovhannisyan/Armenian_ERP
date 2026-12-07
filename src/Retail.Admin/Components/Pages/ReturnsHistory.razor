@@ -8,15 +8,17 @@
     }
     else if (result.Items.Length == 0)
     {
-        <p>@T("Այս էջում վերադարձներ չկան։")</p>
+        <p>@(ReturnId.HasValue ? T("Վերադարձը չի գտնվել։") : T("Այս էջում վերադարձներ չկան։"))</p>
     }
     else
     {
-        <PagedList Items="@(result.Items)" Context="pageRows" ModelKey="returns" SessionId="@SessionId" AlreadyPaged="true">
-        <div class="card table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="returns" Title="@T("Վերադարձներ")"><table>
+        <PagedList Items="@(result.Items)" Context="pageRows" ModelKey="@(ReturnId.HasValue ? null : "returns")" SessionId="@SessionId" AlreadyPaged="true">
+        <div class="card table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="returns" Title="@(ReturnId.HasValue ? T("Վերադարձի տեղեկանք") : T("Վերադարձներ"))"><table>
             <thead><tr><th data-print-field="OccurredAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th data-print-field="OrderId">@T("Պատվերի ID")</th><th data-print-field="SaleId">@T("Վաճառքի տողի ID")</th><th data-print-field="ProductId">@T("Ապրանք")</th><th data-print-field="QuantityDelta">@T("Վերադարձի քանակ")</th><th data-print-field="TotalAmd">@T("Գումար, ֏")</th>
                 <th data-print-field="TestFiscalReference">@T("Թեստային վերադարձի կտրոն")</th>
-                <th data-print-field="OriginalTestFiscalReference">@T("Սկզբնական թեստային կտրոն")</th></tr></thead>
+                <th data-print-field="OriginalTestFiscalReference">@T("Սկզբնական թեստային կտրոն")</th>
+                @if (!ReturnId.HasValue) { <th data-print-omit-column>@T("Գործողություն")</th> }
+            </tr></thead>
             <tbody>
                 @foreach (var item in pageRows)
                 {
@@ -27,6 +29,10 @@
                             <td>@item.TotalAmd</td>
                             <td><code>@(item.TestFiscalReference ?? "—")</code></td>
                             <td><code>@(item.OriginalTestFiscalReference ?? "—")</code></td>
+                            @if (!ReturnId.HasValue)
+                            {
+                                <td><a href="@($"/returns?returnId={item.Id:D}")">@T("Բացել տպման համար")</a></td>
+                            }
                         </tr>
                 }
             </tbody>
@@ -34,7 +40,8 @@
         </PagedList>
     }
     <nav>
-        @if (Number > 1) { <a href="@($"/returns?page={Number - 1}")">@T("Նախորդ էջ")</a> }
+        @if (ReturnId.HasValue) { <a href="/returns">@T("Բոլոր վերադարձները")</a> }
+        @if (!ReturnId.HasValue && Number > 1) { <a href="@($"/returns?page={Number - 1}")">@T("Նախորդ էջ")</a> }
         @if (result?.HasMore == true) { <a href="@($"/returns?page={Number + 1}")">@T("Հաջորդ էջ")</a> }
         <a href="/sales">@T("Վաճառքների պատմություն")</a>
     </nav>
@@ -43,6 +50,7 @@
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
     [Parameter] public string? Page { get; set; }
+    [Parameter] public Guid? ReturnId { get; set; }
     private int Number => int.TryParse(Page, out var n) && n > 0 ? n : 1;
     private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd, string? Unit,
         string? TestFiscalReference, string? OriginalTestFiscalReference);
@@ -54,7 +62,8 @@
         try
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
-            result = await client.GetFromJsonAsync<History>($"/api/returns?page={Number}");
+            var url = ReturnId is Guid id ? $"/api/returns?returnId={id:D}" : $"/api/returns?page={Number}";
+            result = await client.GetFromJsonAsync<History>(url);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {

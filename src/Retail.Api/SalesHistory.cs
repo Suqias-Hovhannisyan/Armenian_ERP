@@ -17,7 +17,7 @@ internal static class SalesHistory
 {
     public static void MapSalesHistory(this WebApplication app, string connectionString)
     {
-        app.MapGet("/api/returns", async (int? page, CancellationToken token) =>
+        app.MapGet("/api/returns", async (int? page, Guid? returnId, CancellationToken token) =>
         {
             var number = page ?? 1;
             if (number < 1) throw RetailException.Invalid("Page must be positive.");
@@ -32,10 +32,11 @@ internal static class SalesHistory
                 LEFT JOIN dbo.ProductUnits pl on p.unitId=pl.Id
                 LEFT JOIN dbo.PosTestFiscalReturns fr ON fr.MovementId=m.Id
                 LEFT JOIN dbo.PosReceipts original ON original.Id=fr.ReceiptId
-                WHERE m.Kind='return'
+                WHERE m.Kind='return' AND (@returnId IS NULL OR m.Id=@returnId)
                 ORDER BY m.OccurredAtUtc DESC,m.Id DESC OFFSET @offset ROWS FETCH NEXT 26 ROWS ONLY
                 """, connection);
-            command.Parameters.Add("@offset", SqlDbType.BigInt).Value = ((long)number - 1) * 25;
+            command.Parameters.Add("@returnId", SqlDbType.UniqueIdentifier).Value = (object?)returnId ?? DBNull.Value;
+            command.Parameters.Add("@offset", SqlDbType.BigInt).Value = returnId.HasValue ? 0L : ((long)number - 1) * 25;
             using var reader = await command.ExecuteReaderAsync(token);
             var items = new List<object>();
             while (await reader.ReadAsync(token))
