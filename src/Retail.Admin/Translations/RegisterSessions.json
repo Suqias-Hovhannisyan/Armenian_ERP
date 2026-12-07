@@ -1,0 +1,14 @@
+{
+  "Դրամարկղի գաղտնաբառ": [
+    "Register password",
+    "Пароль кассы"
+  ],
+  "Ակտիվ է սկսած": [
+    "Active since",
+    "Активна с"
+  ],
+  "Windows POS մուտք գործելիս նշիր աշխատակցի տվյալները, դրամարկղի կոդն ու գաղտնաբառը։ Դատարկ գաղտնաբառը պահպանում է գործողը։": [
+    "Sign in to Windows POS with employee credentials plus the register code and password. Leave the password blank to keep the current one.",
+    "Войдите в Windows POS с учётными данными сотрудника, кодом и паролем кассы. Пустое поле сохраняет текущий пароль."
+  ]
+}

@@ -69,19 +69,34 @@ internal sealed partial class RetailStore
             if (request.TestCardOutcome is not null) cartInput = new { Cart = cartInput, request.TestCardOutcome };
             if (request.PaymentMethod is not null) cartInput = new { Cart = cartInput, request.PaymentMethod };
             if (register is not null) cartInput = new { Cart = cartInput, RegisterCode = register };
+            if (request.RegisterSessionId.HasValue) cartInput = new { Cart = cartInput, request.RegisterSessionId };
             return store.ExecuteWriteAsync(request.RequestId, cartInput, async (connection, transaction) =>
             {
+                if (request.RegisterSessionId is Guid sessionId)
+                {
+                    using var session = new SqlCommand("""
+                        SELECT 1 FROM dbo.PosRegisterSessions WITH (UPDLOCK,HOLDLOCK)
+                        WHERE Id=@session AND UserId=@user AND RegisterCode=@register AND ClosedAtUtc IS NULL;
+                        """, connection, transaction);
+                    AddId(session, "@session", sessionId);
+                    session.Parameters.Add("@user", SqlDbType.NVarChar, 450).Value = (object?)cashier.UserId ?? DBNull.Value;
+                    session.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = (object?)register ?? DBNull.Value;
+                    if (!Equals(await session.ExecuteScalarAsync(token), 1))
+                        throw RetailException.Conflict("The register session is not open for this employee.");
+                }
+
                 foreach (var productId in lines.Select(line => line.ProductId).OrderBy(id => id))
                     await GetProductAsync(connection, transaction, productId, token, forUpdate: true);
 
                 var receiptId = Guid.NewGuid();
                 var testFiscalReference = simulateFiscal ? $"TEST-{receiptId:N}" : null;
                 await using var header = new SqlCommand(
-                    "INSERT INTO dbo.PosReceipts(Id, PaymentMethod, RegisterCode, TestFiscalReference) VALUES (@receiptId, @paymentMethod, @register, @testFiscal);", connection, transaction);
+                    "INSERT INTO dbo.PosReceipts(Id, PaymentMethod, RegisterCode, TestFiscalReference, RegisterSessionId) VALUES (@receiptId, @paymentMethod, @register, @testFiscal, @session);", connection, transaction);
                 AddId(header, "@receiptId", receiptId);
                 header.Parameters.Add("@paymentMethod", SqlDbType.VarChar, 12).Value = (object?)paymentMethod ?? DBNull.Value;
                 header.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = (object?)register ?? DBNull.Value;
                 header.Parameters.Add("@testFiscal", SqlDbType.VarChar, 40).Value = (object?)testFiscalReference ?? DBNull.Value;
+                header.Parameters.Add("@session", SqlDbType.UniqueIdentifier).Value = (object?)request.RegisterSessionId ?? DBNull.Value;
                 await header.ExecuteNonQueryAsync(token);
 
                 var movements = new List<SaleMovement>(lines.Count);
