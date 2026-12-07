@@ -37,7 +37,7 @@ internal sealed partial class RetailStore
         return rows;
     }
 
-    private async Task SavePosRegisterAsync(string code, PosRegister input, CancellationToken token)
+    private async Task SavePosRegisterAsync(string code, SavePosRegister input, CancellationToken token)
     {
         var normalized = RegisterCode.Normalize(code)!;
         var name = input.Name?.Trim();
