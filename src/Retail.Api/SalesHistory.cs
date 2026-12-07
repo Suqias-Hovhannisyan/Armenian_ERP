@@ -25,7 +25,7 @@ internal static class SalesHistory
             await connection.OpenAsync(token);
             using var command = new SqlCommand("""
                 SELECT m.Id, COALESCE(l.ReceiptId,m.SaleId), m.SaleId, m.OccurredAtUtc, p.Sku, p.Name, m.QuantityDelta, m.TotalAmd, pl.Name,
-                       fr.TestFiscalReference, original.TestFiscalReference
+                       fr.TestFiscalReference, original.TestFiscalReference, m.RefundPaymentMethod
                 FROM dbo.StockMovements m
                 JOIN dbo.Products p ON p.Id=m.ProductId
                 LEFT JOIN dbo.PosReceiptLines l ON l.SaleId=m.SaleId
@@ -44,7 +44,8 @@ internal static class SalesHistory
                     CreatedAtUtc = DateTime.SpecifyKind(reader.GetDateTime(3), DateTimeKind.Utc), Sku = reader.GetString(4),
                     Name = reader.GetString(5), Quantity = reader.GetDecimal(6), TotalAmd = reader.GetInt64(7) , Unit = reader.GetString(8),
                     TestFiscalReference = reader.IsDBNull(9) ? null : reader.GetString(9),
-                    OriginalTestFiscalReference = reader.IsDBNull(10) ? null : reader.GetString(10)
+                    OriginalTestFiscalReference = reader.IsDBNull(10) ? null : reader.GetString(10),
+                    RefundPaymentMethod = reader.IsDBNull(11) ? null : reader.GetString(11)
                 });
             return Results.Ok(new { Items = items.Take(25), HasMore = items.Count > 25 });
         });

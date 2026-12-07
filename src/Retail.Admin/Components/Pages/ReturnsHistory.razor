@@ -15,6 +15,7 @@
         <PagedList Items="@(result.Items)" Context="pageRows" ModelKey="@(ReturnId.HasValue ? null : "returns")" SessionId="@SessionId" AlreadyPaged="true">
         <div class="card table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="returns" Title="@(ReturnId.HasValue ? T("Վերադարձի տեղեկանք") : T("Վերադարձներ"))"><table>
             <thead><tr><th data-print-field="OccurredAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th><th data-print-field="OrderId">@T("Պատվերի ID")</th><th data-print-field="SaleId">@T("Վաճառքի տողի ID")</th><th data-print-field="ProductId">@T("Ապրանք")</th><th data-print-field="QuantityDelta">@T("Վերադարձի քանակ")</th><th data-print-field="TotalAmd">@T("Գումար, ֏")</th>
+                <th data-print-field="RefundPaymentMethod">@T("Վերադարձի վճարման եղանակ")</th>
                 <th data-print-field="TestFiscalReference">@T("Թեստային վերադարձի կտրոն")</th>
                 <th data-print-field="OriginalTestFiscalReference">@T("Սկզբնական թեստային կտրոն")</th>
                 @if (!ReturnId.HasValue) { <th data-print-omit-column>@T("Գործողություն")</th> }
@@ -27,6 +28,7 @@
                             <td>@item.Name · @item.Sku</td>
                             <td>@item.Quantity.ToString("0.###") @item.Unit</td>
                             <td>@item.TotalAmd</td>
+                            <td>@RefundMethodLabel(item.RefundPaymentMethod)</td>
                             <td><code>@(item.TestFiscalReference ?? "—")</code></td>
                             <td><code>@(item.OriginalTestFiscalReference ?? "—")</code></td>
                             @if (!ReturnId.HasValue)
@@ -53,7 +55,14 @@
     [Parameter] public Guid? ReturnId { get; set; }
     private int Number => int.TryParse(Page, out var n) && n > 0 ? n : 1;
     private sealed record Entry(Guid Id, Guid OrderId, Guid SaleId, DateTimeOffset CreatedAtUtc, string Name, string Sku, decimal Quantity, long TotalAmd, string? Unit,
-        string? TestFiscalReference, string? OriginalTestFiscalReference);
+        string? TestFiscalReference, string? OriginalTestFiscalReference, string? RefundPaymentMethod);
+
+    private static string RefundMethodLabel(string? method) => method switch
+    {
+        "cash" => T("Կանխիկ"),
+        "card" => T("Քարտով"),
+        _ => T("Չնշված վճարման եղանակ")
+    };
     private sealed record History(Entry[] Items, bool HasMore);
     private History? result;
 
