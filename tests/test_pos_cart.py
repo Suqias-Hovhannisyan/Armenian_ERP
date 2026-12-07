@@ -137,6 +137,10 @@ def verify(base):
         lines=[manual_discount_line], manualDiscountReason="Manager approved seasonal discount")
     net = sell(discounted)
     assert net["totalAmd"] == 198 and sell(discounted) == net
+    pricing = net["lines"][0]["pricing"]
+    assert (pricing["grossAmd"], pricing["discountPercent"], pricing["discountAmd"]) == (227, 12.5, 29)
+    assert pricing["unitCode"] and pricing["unitName"]
+    assert ordinary_sale["pricing"]["discountAmd"] == 0
     sell(dict(discounted, lines=[dict(plain_line, discountPercent=10)]), 409)
     first_part = refund(net["lines"][0], request_body(quantity=1), 201)
     last_part = refund(net["lines"][0], request_body(quantity=0.5), 201)
@@ -148,6 +152,7 @@ def verify(base):
     call("POST", "/api/receipts", request_body(productId=promoted, quantity=1), (201,))
     automatic_sale = call("POST", "/api/sales", request_body(productId=promoted, quantity=1), (201,))
     assert automatic_sale["totalAmd"] == 90
+    assert automatic_sale["pricing"]["discountPercent"] == 10
 
     reason_sale = sell(request_body(lines=[{"productId": plain, "quantity": 0.5}]))
     reason_return = request_body(quantity=0.5, reason="Customer returned unopened item")

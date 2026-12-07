@@ -81,14 +81,22 @@
             <div hidden>
                 <div @ref="receiptPrintContent">
                     <table>
-                        <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th><th scope="col">@T("Գումար")</th></tr></thead>
+                        <thead><tr><th scope="col">@T("Ապրանք")</th><th scope="col">@T("Քանակ")</th>
+                            <th scope="col">@T("Միավորի գին, ֏")</th><th scope="col">@T("Մինչև զեղչը")</th>
+                            <th scope="col">@T("Զեղչ")</th><th scope="col">@T("Զեղչից հետո")</th></tr></thead>
                         <tbody>
                             @foreach (var line in receipt.Lines)
                             {
-                                <tr @key="line.Id"><td>@receiptNames[line.ProductId]</td><td>@line.Quantity.ToString("0.###")</td><td>@line.TotalAmd ֏</td></tr>
+                                <tr @key="line.Id">
+                                    <td>@receiptNames[line.ProductId]</td><td>@line.Quantity.ToString("0.###")</td>
+                                    <td>@line.UnitPriceAmd ֏ @(line.Pricing is { } pricing ? "/ " + ReceiptUnit(pricing) : "")</td>
+                                    <td>@(line.Pricing is { } gross ? $"{gross.GrossAmd} ֏" : "—")</td>
+                                    <td>@(line.Pricing is { } discount ? $"{discount.DiscountPercent:0.##}% · {discount.DiscountAmd} ֏" : "—")</td>
+                                    <td>@line.TotalAmd ֏</td>
+                                </tr>
                             }
                         </tbody>
-                        <tfoot><tr><th scope="row" colspan="2">@T("Ընդամենը")</th><td>@receipt.TotalAmd ֏</td></tr></tfoot>
+                        <tfoot><tr><th scope="row" colspan="5">@T("Ընդամենը")</th><td>@receipt.TotalAmd ֏</td></tr></tfoot>
                     </table>
                 </div>
             </div>

@@ -111,8 +111,10 @@ internal sealed partial class RetailStore
             }
 
             var id = Guid.NewGuid();
+            var gross = CalculateTotal(quantity, product.UnitPriceAmd);
+            var net = CalculateTotal(quantity, product.UnitPriceAmd, effectiveDiscount);
             var movement = new SaleMovement(id, product.Id, quantity, product.Stock - quantity,
-                product.UnitPriceAmd, CalculateTotal(quantity, product.UnitPriceAmd, effectiveDiscount));
+                product.UnitPriceAmd, net, new SaleLinePricing(product.UnitCode, product.UnitName, gross, effectiveDiscount, gross - net));
             await using var command = new SqlCommand("""
                 INSERT INTO dbo.Sales(Id, ProductId, Quantity, ReturnedQuantity, UnitPriceAmd, CashierUserId, CashierEmail, DiscountPercent, DiscountReason)
                 VALUES (@id, @productId, @quantity, 0, @price, @cashierId, @cashierEmail, @discount, @discountReason);
