@@ -13,3 +13,10 @@ public sealed record StockLotSaleRow(Guid SaleId, Guid OrderId, DateTimeOffset O
 {
     public decimal NetQuantity => Quantity - ReturnedQuantity;
 }
+
+public sealed record StockLotBalance(Guid ReceiptMovementId, DateTimeOffset ReceivedAtUtc, long? PurchaseOrderNumber,
+    string? Supplier, decimal ReceivedQuantity, decimal SoldQuantity, decimal ReturnedQuantity, decimal WrittenOffQuantity,
+    decimal RemainingQuantity)
+{
+    public decimal BalanceDifference => RemainingQuantity - (ReceivedQuantity - SoldQuantity + ReturnedQuantity - WrittenOffQuantity);
+}

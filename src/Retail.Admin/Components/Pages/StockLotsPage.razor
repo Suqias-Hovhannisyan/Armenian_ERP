@@ -50,7 +50,7 @@
                                 <td>@LotStatus(lot, today)</td>
                                 <td>
                                     <button class="secondary" type="button" disabled="@Locked" @onclick="() => OpenHistoryAsync(lot)">@T("Դուրսգրումների պատմություն")</button>
-                                    <button class="secondary" type="button" disabled="@Locked" @onclick="() => OpenSalesAsync(lot)">@T("Խմբաքանակի վաճառքներ")</button>
+                                    <button class="secondary" type="button" disabled="@Locked" @onclick="() => OpenSalesAsync(lot)">@T("Խմբաքանակի մանրամասներ")</button>
                                     @if (lot.RemainingQuantity > 0)
                                     {
                                         <button class="secondary" type="button" disabled="@Locked" @onclick="() => SelectLot(lot)">@T("Դուրսգրում")</button>
@@ -90,13 +90,28 @@
             }
         </section>
     }
-    @if (salesLot is { } soldLot)
+    @if (salesLot is { } soldLot && balance is { } stockBalance)
     {
         <section class="card">
             <div class="heading">
-                <h2>@T("Խմբաքանակի վաճառքներ") · @soldLot.Product · @soldLot.LotCode</h2>
+                <h2>@T("Խմբաքանակի մանրամասներ") · @soldLot.Product · @soldLot.LotCode</h2>
                 <button type="button" class="secondary" disabled="@Locked" @onclick="() => salesLot = null">@T("Փակել")</button>
             </div>
+            <dl class="sales-dashboard-metrics">
+                <div><dt>@T("Մուտքի ամսաթիվ և ժամ (ՀՀ)")</dt><dd>@stockBalance.ReceivedAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("g")</dd></div>
+                <div><dt>@T("Գնման պատվեր")</dt><dd>@(stockBalance.PurchaseOrderNumber is long order ? $"PO-{order}" : "—")</dd></div>
+                <div><dt>@T("Մատակարար")</dt><dd>@(stockBalance.Supplier ?? "—")</dd></div>
+                <div><dt>@T("Ստացված քանակ")</dt><dd>@stockBalance.ReceivedQuantity.ToString("0.###")</dd></div>
+                <div><dt>@T("Վաճառված քանակ")</dt><dd>@stockBalance.SoldQuantity.ToString("0.###")</dd></div>
+                <div><dt>@T("Վերադարձված քանակ")</dt><dd>@stockBalance.ReturnedQuantity.ToString("0.###")</dd></div>
+                <div><dt>@T("Դուրսգրված քանակ")</dt><dd>@stockBalance.WrittenOffQuantity.ToString("0.###")</dd></div>
+                <div><dt>@T("Մնացորդ")</dt><dd>@stockBalance.RemainingQuantity.ToString("0.###")</dd></div>
+            </dl>
+            @if (stockBalance.BalanceDifference != 0)
+            {
+                <p class="notice error" role="alert">@T("Խմբաքանակի մնացորդի տարբերություն") · @stockBalance.BalanceDifference.ToString("0.###")</p>
+            }
+            <h3>@T("Խմբաքանակի վաճառքներ")</h3>
             @if (sales.Length == 0) { <p>@T("Խմբաքանակից վաճառք չկա։")</p> }
             else
             {
@@ -156,6 +171,7 @@
 
     private StockLotRow? selected, historyLot, salesLot;
     private StockLotSaleRow[] sales = [];
+    private StockLotBalance? balance;
     private StockLotWriteOffEntry[] history = [];
     private StockLotWriteOffRequest? pending;
     private decimal? quantity;
@@ -196,6 +212,7 @@
         try
         {
             using var client = await Sessions.CreateClientAsync(SessionId);
+            balance = await client.GetFromJsonAsync<StockLotBalance>($"/api/inventory/lots/{lot.Id:D}/balance");
             sales = await client.GetFromJsonAsync<StockLotSaleRow[]>($"/api/inventory/lots/{lot.Id:D}/sales") ?? [];
             salesLot = lot;
         }
@@ -238,6 +255,8 @@
             selected = null;
             notice = T("Խմբաքանակի դուրսգրումը գրանցվել է։");
             if (historyLot?.Id == lot.Id) await LoadHistoryAsync(client, lot);
+            if (salesLot?.Id == lot.Id)
+                balance = await client.GetFromJsonAsync<StockLotBalance>($"/api/inventory/lots/{lot.Id:D}/balance");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         { error = true; }
