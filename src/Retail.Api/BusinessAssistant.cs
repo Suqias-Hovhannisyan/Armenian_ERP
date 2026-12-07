@@ -150,8 +150,8 @@ internal static class BusinessAssistant
             using var command = new SqlCommand("""
                 INSERT dbo.CashDayClosures
                     (BusinessDate,StartHour,EndHour,RegisterCode,ClosedBy,OpeningAmd,CashAdjustmentAmd,CountedCashAmd,
-                     CashSalesAmd,CardSalesAmd,UnknownSalesAmd,TestSalesAmd,ReturnsAmd)
-                SELECT @date,@startHour,@endHour,@register,@actor,@opening,@adjustment,@counted,@cash,@card,@unknown,@test,@returns
+                     CashSalesAmd,CardSalesAmd,UnknownSalesAmd,TestSalesAmd,ReturnsAmd,CashReturnsAmd)
+                SELECT @date,@startHour,@endHour,@register,@actor,@opening,@adjustment,@counted,@cash,@card,@unknown,@test,@returns,@cashReturns
                 WHERE NOT EXISTS (
                     SELECT 1 FROM dbo.CashDayClosures WITH (UPDLOCK,HOLDLOCK)
                     WHERE BusinessDate=@date AND StartHour<@endHour AND EndHour>@startHour
@@ -167,7 +167,7 @@ internal static class BusinessAssistant
             {
                 ("@opening", close.OpeningAmd), ("@adjustment", close.CashAdjustmentAmd), ("@counted", close.CountedCashAmd),
                 ("@cash",day.CashSalesAmd), ("@card",day.CardSalesAmd), ("@unknown",day.UnknownSalesAmd),
-                ("@test",day.TestSalesAmd), ("@returns",day.ReturnsAmd)
+                ("@test",day.TestSalesAmd), ("@returns",day.ReturnsAmd), ("@cashReturns",day.CashReturnsAmd)
             })
             {
                 var parameter = command.Parameters.Add(name, SqlDbType.Decimal);
@@ -194,7 +194,7 @@ internal static class BusinessAssistant
         var start = date.ToDateTime(TimeOnly.MinValue).AddHours(-4);
         using var command = new SqlCommand("""
             SELECT CashSalesAmd,CardSalesAmd,UnknownSalesAmd,TestSalesAmd,ReturnsAmd,
-                   OpeningAmd,CashAdjustmentAmd,CountedCashAmd
+                   OpeningAmd,CashAdjustmentAmd,CountedCashAmd,CashReturnsAmd
             FROM dbo.CashDayClosures WHERE BusinessDate=@date AND StartHour=@startHour AND EndHour=@endHour AND RegisterCode=@register;
             SELECT
                 COALESCE(SUM(CASE WHEN m.Kind='sale' AND r.PaymentMethod='cash' THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
@@ -202,6 +202,9 @@ internal static class BusinessAssistant
                 COALESCE(SUM(CASE WHEN m.Kind='sale' AND r.PaymentMethod IS NULL THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
                 COALESCE(SUM(CASE WHEN m.Kind='sale' AND r.PaymentMethod='test_card' THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
                 COALESCE(SUM(CASE WHEN m.Kind='return' AND (r.PaymentMethod IS NULL OR r.PaymentMethod<>'test_card')
+                    THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
+                COALESCE(SUM(CASE WHEN m.Kind='return' AND m.RefundPaymentMethod='cash'
+                    AND (r.PaymentMethod IS NULL OR r.PaymentMethod<>'test_card')
                     THEN CAST(m.TotalAmd AS decimal(28,0)) END),0)
             FROM dbo.StockMovements m
             LEFT JOIN dbo.PosReceiptLines l ON l.SaleId=m.SaleId
@@ -218,9 +221,9 @@ internal static class BusinessAssistant
         await using var reader = await command.ExecuteReaderAsync(token);
         if (await reader.ReadAsync(token))
             return new(reader.GetDecimal(0),reader.GetDecimal(1),reader.GetDecimal(2),reader.GetDecimal(3),reader.GetDecimal(4),
-                new(reader.GetDecimal(5),reader.GetDecimal(6),reader.GetDecimal(7)));
+                new(reader.GetDecimal(5),reader.GetDecimal(6),reader.GetDecimal(7)), reader.GetDecimal(8));
         await reader.NextResultAsync(token);
         await reader.ReadAsync(token);
-        return new(reader.GetDecimal(0),reader.GetDecimal(1),reader.GetDecimal(2),reader.GetDecimal(3),reader.GetDecimal(4));
+        return new(reader.GetDecimal(0),reader.GetDecimal(1),reader.GetDecimal(2),reader.GetDecimal(3),reader.GetDecimal(4), CashReturnsAmd: reader.GetDecimal(5));
     }
 }
