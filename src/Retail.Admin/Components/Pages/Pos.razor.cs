@@ -26,6 +26,7 @@ public partial class Pos
     private string manualDiscountReason = "";
     private Guid? pendingId;
     private bool testTerminal;
+    private string paymentMethod = "cash";
     private string testCardOutcome = "";
     private bool busy;
     private bool Locked => busy || pendingId.HasValue;
@@ -196,6 +197,7 @@ public partial class Pos
         {
             requestId = pendingId.Value,
             manualDiscountReason,
+            paymentMethod = testCardOutcome.Length == 0 ? paymentMethod : null,
             testCardOutcome = testCardOutcome.Length == 0 ? null : testCardOutcome,
             lines = cart.Select(line => new { productId = line.Product.Id, line.Quantity, line.DiscountPercent, markingCodes = line.Codes })
         };

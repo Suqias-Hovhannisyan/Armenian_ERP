@@ -77,6 +77,11 @@
                         <option value="timeout">@T("Քարտով · պատասխանը կորել է")</option>
                     </select></SearchableOptions>
                 }
+                <label for="pos-payment-method">@T("Վճարման եղանակ")</label>
+                <SearchableOptions><select id="pos-payment-method" @bind="paymentMethod" disabled="@Locked">
+                    <option value="cash">@T("Կանխիկ")</option>
+                    <option value="card">@T("Քարտով")</option>
+                </select></SearchableOptions>
                 <button id="pos-checkout" type="button" @onclick="CheckoutAsync" disabled="@busy">@(pendingId.HasValue ? T("Ստուգել վաճառքի հաստատումը") : T("Գրանցել վաճառքը"))</button>
             </div>
         }
