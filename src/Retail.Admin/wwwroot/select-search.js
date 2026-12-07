@@ -14,17 +14,17 @@
                     padding: 0 !important; min-height: 0 !important; opacity: 0; pointer-events: none; }
                 .field { position: relative; }
                 .field::after { content: "▾"; position: absolute; right: .65rem; top: 50%;
-                    transform: translateY(-50%); pointer-events: none; color: #155468; }
-                input { box-sizing: border-box; width: 100%; min-height: 2.35rem; border: 1px solid #a6afbb;
-                    border-radius: 6px; padding: .4rem 1.65rem .4rem .55rem; background: #fff; color: inherit; font: inherit; }
+                    transform: translateY(-50%); pointer-events: none; color: var(--brand, #2063bf); }
+                input { box-sizing: border-box; width: 100%; min-height: 2.35rem; border: 1px solid var(--control-line, #9baabd);
+                    border-radius: var(--radius, .45rem); padding: .4rem 1.65rem .4rem .55rem; background: #fff; color: inherit; font: inherit; }
                 input:disabled { background: #f1f5f9; }
-                input:focus-visible { outline: 2px solid #155468; outline-offset: 1px; }
+                input:focus-visible { outline: 2px solid var(--brand, #2063bf); outline-offset: 1px; }
                 .panel { position: fixed; z-index: 1000; min-width: 10rem; max-width: calc(100vw - 1rem);
-                    background: #fff; color: #1f2937; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box;
+                    background: #fff; color: #1f2937; border: 1px solid #cbd5e1; border-radius: var(--radius, .45rem); box-sizing: border-box;
                     padding: .25rem; box-shadow: 0 6px 18px #0002; max-height: min(22rem, 52vh); overflow-y: auto; }
                 .option { padding: .32rem .55rem; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
-                .more { border-top: 1px solid #cbd5e1; margin-top: .2rem; color: #155468; font-weight: 600; }
-                .option:hover, .active { background: #e5eef3; }
+                .more { border-top: 1px solid #cbd5e1; margin-top: .2rem; color: var(--brand, #2063bf); font-weight: 600; }
+                .option:hover, .active { background: var(--brand-soft, #eaf2ff); }
                 p { margin: .4rem; }
             `;
             this.slot = document.createElement("slot");
