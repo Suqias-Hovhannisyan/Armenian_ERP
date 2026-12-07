@@ -1,6 +1,8 @@
 (() => {
     "use strict";
 
+    const previewLimit = 6;
+
     class SelectSearch extends HTMLElement {
         constructor() {
             super();
@@ -19,8 +21,9 @@
                 input:focus-visible { outline: 2px solid #155468; outline-offset: 1px; }
                 .panel { position: fixed; z-index: 1000; min-width: 10rem; max-width: calc(100vw - 1rem);
                     background: #fff; color: #1f2937; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box;
-                    padding: .25rem; box-shadow: 0 6px 18px #0002; max-height: min(16rem, 42vh); overflow-y: auto; }
-                .option { padding: .45rem; cursor: pointer; overflow-wrap: anywhere; }
+                    padding: .25rem; box-shadow: 0 6px 18px #0002; max-height: min(22rem, 52vh); overflow-y: auto; }
+                .option { padding: .32rem .55rem; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+                .more { border-top: 1px solid #cbd5e1; margin-top: .2rem; color: #155468; font-weight: 600; }
                 .option:hover, .active { background: #e5eef3; }
                 p { margin: .4rem; }
             `;
@@ -125,6 +128,7 @@
         open(query) {
             if (!this.native || this.input.disabled) return;
             this.query = query;
+            this.expanded = false;
             this.panel.hidden = false;
             this.input.setAttribute("aria-expanded", "true");
             this.renderOptions();
@@ -153,6 +157,7 @@
             if (!select) return;
             const words = (this.query ?? "").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
             this.matches = [];
+            this.actions = [];
             this.panel.replaceChildren();
             for (const option of select.options) {
                 if (option.hidden || option.disabled || option.closest("optgroup[disabled]")) continue;
@@ -160,17 +165,39 @@
                 const searchable = (caption + " " + (option.closest("optgroup")?.label ?? "")).toLocaleLowerCase();
                 if (!words.every(word => searchable.includes(word))) continue;
                 this.matches.push(option);
+            }
+            const shown = this.expanded ? this.matches : this.matches.slice(0, previewLimit);
+            for (const option of shown) {
                 const row = document.createElement("div");
-                row.id = "option-" + this.matches.length;
+                row.id = "option-" + this.actions.length;
                 row.className = "option";
                 row.setAttribute("role", "option");
                 row.setAttribute("aria-selected", String(option.selected));
-                row.textContent = caption;
-                row.addEventListener("click", () => this.selectOption(option));
+                row.textContent = option.label.trim() || "—";
+                const choose = () => this.selectOption(option);
+                this.actions.push(choose);
+                row.addEventListener("click", choose);
                 this.panel.append(row);
             }
-            const current = words.length ? -1 : this.matches.indexOf(select.selectedOptions[0]);
-            this.highlight(this.matches.length ? Math.max(0, current) : -1, false);
+            if (shown.length < this.matches.length) {
+                const more = document.createElement("div");
+                more.id = "option-more";
+                more.className = "option more";
+                more.setAttribute("role", "option");
+                more.setAttribute("aria-selected", "false");
+                more.textContent = this.getAttribute("more-label");
+                const expand = () => {
+                    this.expanded = true;
+                    this.renderOptions();
+                    this.highlight(previewLimit, true);
+                };
+                this.actions.push(expand);
+                more.addEventListener("click", expand);
+                this.panel.append(more);
+            }
+            const current = words.length ? -1 : shown.indexOf(select.selectedOptions[0]);
+            this.panel.scrollTop = 0;
+            this.highlight(shown.length ? Math.max(0, current) : -1, false);
             if (!this.matches.length) {
                 const empty = document.createElement("p");
                 empty.setAttribute("role", "status");
@@ -197,13 +224,12 @@
             } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault();
                 if (this.panel.hidden) this.open(null);
-                else if (this.matches.length)
-                    this.highlight(Math.max(0, Math.min(this.matches.length - 1,
+                else if (this.actions.length)
+                    this.highlight(Math.max(0, Math.min(this.actions.length - 1,
                         this.active + (event.key === "ArrowDown" ? 1 : -1))), true);
             } else if (event.key === "Enter" && !this.panel.hidden) {
                 event.preventDefault();
-                const option = this.matches[this.active];
-                if (option) this.selectOption(option);
+                this.actions[this.active]?.();
             }
         }
 
