@@ -165,6 +165,9 @@ internal sealed partial class RetailStore
                 throw new RetailException(403, "A manager approval or return reason is required.");
             var codes = MarkingLedger.Parse(request.MarkingCodes);
             object input = MarkingLedger.Fingerprint(new { Operation = "return", SaleId = saleId, Quantity = FormatQuantity(request.Quantity), Reason = reason }, codes);
+            if (request.RefundPaymentMethod is not (null or "cash" or "card"))
+                throw RetailException.Invalid("Select a valid refund payment method.");
+            if (request.RefundPaymentMethod is not null) input = new { Return = input, request.RefundPaymentMethod };
             if (orderId.HasValue) input = new { OrderId = orderId.Value, Return = input };
             return store.ExecuteWriteAsync(request.RequestId, input,
                 async (connection, transaction) =>
@@ -196,6 +199,15 @@ internal sealed partial class RetailStore
                     await SetStockAsync(connection, transaction, product.Id, movement.Stock, token);
                     await AddMovementAsync(connection, transaction, movement.Id, product.Id, saleId, "return",
                         request.Quantity, movement.UnitPriceAmd, movement.TotalAmd, token, request.Reason);
+                    if (request.RefundPaymentMethod is { } method)
+                    {
+                        using var refund = new SqlCommand("""
+                            UPDATE dbo.StockMovements SET RefundPaymentMethod=@method WHERE Id=@movement;
+                            """, connection, transaction);
+                        AddId(refund, "@movement", movement.Id);
+                        refund.Parameters.Add("@method", SqlDbType.VarChar, 8).Value = method;
+                        await refund.ExecuteNonQueryAsync(token);
+                    }
                     await MarkingLedger.ApplyAsync(connection, transaction, product.Id, movement.Id, saleId, "return", request.Quantity, codes, token);
                     using var fiscal = new SqlCommand("""
                         INSERT dbo.PosTestFiscalReturns(MovementId, ReceiptId, TestFiscalReference)

@@ -74,8 +74,9 @@
                 <div><dt>@T("Չնշված վճարման եղանակ")</dt><dd>@Money(day.UnknownSalesAmd)</dd></div>
                 <div><dt>@T("Թեստային վճարումներ")</dt><dd>@Money(day.TestSalesAmd)</dd></div>
                 <div><dt>@T("Վերադարձներ")</dt><dd>@Money(day.ReturnsAmd)</dd></div>
+                <div><dt>@T("Կանխիկ վերադարձներ")</dt><dd>@Money(day.CashReturnsAmd)</dd></div>
             </dl>
-            <p>@T("Կանխիկի ճշգրտման մեջ ներառիր կանխիկ վերադարձները, մուտքերն ու ելքերը։ Չնշված վաճառքներից ավելացրու միայն հաստատված կանխիկը։")</p>
+            <p>@T("Գրանցված կանխիկ վերադարձները հանվում են ավտոմատ։ Ճշգրտման մեջ ներառիր մյուս կանխիկ շարժերը և հին վերադարձները, որոնց եղանակը նշված չէ։")</p>
             <form class="editor-create" @onsubmit="CloseCashAsync" @onsubmit:preventDefault>
                 <div><label for="cash-opening">@T("Բացման կանխիկ")</label><input id="cash-opening" type="number" min="0" step="1" @bind="opening" disabled="@(busy || day.Closure is not null)" required /></div>
                 <div><label for="cash-adjust">@T("Կանխիկի ճշգրտում")</label><input id="cash-adjust" type="number" step="1" @bind="adjustment" disabled="@(busy || day.Closure is not null)" required /></div>
@@ -86,8 +87,8 @@
                     <button type="submit" disabled="@(busy || !synced)">@T("Պահպանել փակումը")</button>
                 }
             </form>
-            <p>@T("Սպասվող կանխիկ") · @Money(opening + day.CashSalesAmd + adjustment)</p>
-            <p>@T("Տարբերություն") · @Money(counted - opening - day.CashSalesAmd - adjustment)</p>
+            <p>@T("Սպասվող կանխիկ") · @Money(opening + day.CashSalesAmd - day.CashReturnsAmd + adjustment)</p>
+            <p>@T("Տարբերություն") · @Money(counted - (opening + day.CashSalesAmd - day.CashReturnsAmd + adjustment))</p>
             @if (day.Closure is not null) { <p role="status">@T("Փակումը պահպանված է։")</p> }
         }
     </section>

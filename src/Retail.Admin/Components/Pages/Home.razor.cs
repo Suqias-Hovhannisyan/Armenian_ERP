@@ -76,7 +76,7 @@ public partial class Home
     private string scanBarcode = "";
     private bool requiresMarking;
     private string movementCodes = "";
-    private string returnCodes = "", returnReason = "";
+    private string returnCodes = "", returnReason = "", refundPaymentMethod = "";
     private readonly Dictionary<object, Guid> pendingRequests = new();
 
     protected override Task OnInitializedAsync()
@@ -330,10 +330,11 @@ public partial class Home
     {
         if (returnQuantity <= 0 || returnQuantity > Remaining) throw new RetailValidationException(T("Ստուգիր վերադարձի քանակը։"));
 
+        if (refundPaymentMethod is not ("cash" or "card")) throw new RetailValidationException(T("Ընտրիր վերադարձի վճարման եղանակը։"));
         var markingCodes = ParseScans(returnCodes);
-        var payload = new { ReturnOrderId, ReturnLineId, quantity = returnQuantity, returnCodes, returnReason };
+        var payload = new { ReturnOrderId, ReturnLineId, quantity = returnQuantity, returnCodes, returnReason, refundPaymentMethod };
         await PostAsync<Operation>($"/api/sales/orders/{ReturnOrderId}/lines/{ReturnLineId}/returns", payload, requestId =>
-            new { requestId, payload.quantity, markingCodes, reason = payload.returnReason });
+            new { requestId, payload.quantity, markingCodes, reason = payload.returnReason, payload.refundPaymentMethod });
         Navigation.NavigateTo("/returns", forceLoad: true);
     });
 
