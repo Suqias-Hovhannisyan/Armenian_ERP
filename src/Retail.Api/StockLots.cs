@@ -9,6 +9,8 @@ internal sealed partial class RetailStore
     {
         var lots = app.MapGroup("/api/inventory/lots").WithMetadata(new InventoryManagement());
         lots.MapGet("/", (RetailStore store, CancellationToken token) => store.ReadStockLotsAsync(token));
+        lots.MapGet("/{lotId:guid}/balance", (Guid lotId, RetailStore store, CancellationToken token) =>
+            store.ReadStockLotBalanceAsync(lotId, token));
         lots.MapGet("/{lotId:guid}/sales", (Guid lotId, RetailStore store, CancellationToken token) =>
             store.ReadStockLotSalesAsync(lotId, token));
         lots.MapGet("/{lotId:guid}/write-offs", (Guid lotId, RetailStore store, CancellationToken token) =>
@@ -32,6 +34,37 @@ internal sealed partial class RetailStore
             rows.Add(new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
                 DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetDecimal(5),reader.GetDecimal(6)));
         return rows.ToArray();
+    }
+
+    private async Task<StockLotBalance> ReadStockLotBalanceAsync(Guid lotId, CancellationToken token)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync(token);
+        using var command = new SqlCommand("""
+            SELECT lot.ReceiptMovementId,m.OccurredAtUtc,o.Number,s.Name,lot.ReceivedQuantity,
+                COALESCE(sales.Sold,0),COALESCE(sales.Returned,0),COALESCE(loss.Quantity,0),lot.RemainingQuantity
+            FROM dbo.StockLots lot
+            JOIN dbo.StockMovements m ON m.Id=lot.ReceiptMovementId
+            LEFT JOIN dbo.PurchaseReceipts receipt ON receipt.MovementId=m.Id
+            LEFT JOIN dbo.PurchaseLines line ON line.Id=receipt.LineId
+            LEFT JOIN dbo.PurchaseOrders o ON o.Id=line.OrderId
+            LEFT JOIN dbo.PurchaseSuppliers s ON s.Id=COALESCE(line.SupplierId,o.SupplierId)
+            OUTER APPLY (
+                SELECT SUM(Quantity) Sold,SUM(ReturnedQuantity) Returned
+                FROM dbo.StockLotSales WHERE LotId=lot.Id
+            ) sales
+            OUTER APPLY (
+                SELECT SUM(-movement.QuantityDelta) Quantity FROM dbo.StockLotWriteOffs w
+                JOIN dbo.StockMovements movement ON movement.Id=w.MovementId WHERE w.LotId=lot.Id
+            ) loss
+            WHERE lot.Id=@lot;
+            """, connection);
+        AddId(command, "@lot", lotId);
+        using var reader = await command.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token)) throw RetailException.Missing("Stock lot not found.");
+        return new(reader.GetGuid(0),new DateTimeOffset(reader.GetDateTime(1),TimeSpan.Zero),
+            reader.IsDBNull(2) ? null : reader.GetInt64(2), reader.IsDBNull(3) ? null : reader.GetString(3),
+            reader.GetDecimal(4), reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7), reader.GetDecimal(8));
     }
 
     private async Task<StockLotSaleRow[]> ReadStockLotSalesAsync(Guid lotId, CancellationToken token)

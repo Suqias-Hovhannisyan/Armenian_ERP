@@ -265,6 +265,10 @@ def verify(base):
     assert call("POST", writeoff_path, writeoff_body, (201,), role="Manager") == saved
     call("POST", writeoff_path, request_body(quantity=1, expectedRemaining=1.5, reason="Stale count"), (409,), role="Manager")
     assert lot_stock() == {"SOON": 0.5, "LATER": 0.5}
+    later_balance = call("GET", f"/api/inventory/lots/{later_lot['id']}/balance", role="Manager")
+    assert (later_balance["receivedQuantity"], later_balance["soldQuantity"], later_balance["returnedQuantity"],
+            later_balance["writtenOffQuantity"], later_balance["remainingQuantity"], later_balance["balanceDifference"]) == (2, 0.5, 0, 1, 0.5, 0)
+    assert later_balance["purchaseOrderNumber"] is None
     assert call("GET", f"/api/products/{tracked}/stock")["quantity"] == 1
 
     print("PASS: mixed receipt, returns, atomic rejection, idempotent retry, and competing stock sales.")
