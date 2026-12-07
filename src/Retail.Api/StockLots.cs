@@ -9,6 +9,8 @@ internal sealed partial class RetailStore
     {
         var lots = app.MapGroup("/api/inventory/lots").WithMetadata(new InventoryManagement());
         lots.MapGet("/", (RetailStore store, CancellationToken token) => store.ReadStockLotsAsync(token));
+        lots.MapGet("/{lotId:guid}/sales", (Guid lotId, RetailStore store, CancellationToken token) =>
+            store.ReadStockLotSalesAsync(lotId, token));
         lots.MapGet("/{lotId:guid}/write-offs", (Guid lotId, RetailStore store, CancellationToken token) =>
             store.ReadStockLotWriteOffsAsync(lotId, token));
         lots.MapPost("/{lotId:guid}/write-offs", async (Guid lotId, StockLotWriteOffRequest request, RetailStore store, CancellationToken token) =>
@@ -29,6 +31,26 @@ internal sealed partial class RetailStore
         while (await reader.ReadAsync(token))
             rows.Add(new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
                 DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetDecimal(5),reader.GetDecimal(6)));
+        return rows.ToArray();
+    }
+
+    private async Task<StockLotSaleRow[]> ReadStockLotSalesAsync(Guid lotId, CancellationToken token)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync(token);
+        using var command = new SqlCommand("""
+            SELECT a.SaleId,COALESCE(l.ReceiptId,a.SaleId),m.OccurredAtUtc,a.Quantity,a.ReturnedQuantity
+            FROM dbo.StockLotSales a
+            JOIN dbo.StockMovements m ON m.Id=a.SaleId AND m.Kind='sale'
+            LEFT JOIN dbo.PosReceiptLines l ON l.SaleId=a.SaleId
+            WHERE a.LotId=@lot ORDER BY m.OccurredAtUtc DESC,a.SaleId;
+            """, connection);
+        AddId(command, "@lot", lotId);
+        using var reader = await command.ExecuteReaderAsync(token);
+        var rows = new List<StockLotSaleRow>();
+        while (await reader.ReadAsync(token))
+            rows.Add(new(reader.GetGuid(0), reader.GetGuid(1), new DateTimeOffset(reader.GetDateTime(2),TimeSpan.Zero),
+                reader.GetDecimal(3),reader.GetDecimal(4)));
         return rows.ToArray();
     }
 

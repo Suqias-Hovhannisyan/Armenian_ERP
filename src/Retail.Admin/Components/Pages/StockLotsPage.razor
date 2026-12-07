@@ -50,6 +50,7 @@
                                 <td>@LotStatus(lot, today)</td>
                                 <td>
                                     <button class="secondary" type="button" disabled="@Locked" @onclick="() => OpenHistoryAsync(lot)">@T("Դուրսգրումների պատմություն")</button>
+                                    <button class="secondary" type="button" disabled="@Locked" @onclick="() => OpenSalesAsync(lot)">@T("Խմբաքանակի վաճառքներ")</button>
                                     @if (lot.RemainingQuantity > 0)
                                     {
                                         <button class="secondary" type="button" disabled="@Locked" @onclick="() => SelectLot(lot)">@T("Դուրսգրում")</button>
@@ -89,6 +90,40 @@
             }
         </section>
     }
+    @if (salesLot is { } soldLot)
+    {
+        <section class="card">
+            <div class="heading">
+                <h2>@T("Խմբաքանակի վաճառքներ") · @soldLot.Product · @soldLot.LotCode</h2>
+                <button type="button" class="secondary" disabled="@Locked" @onclick="() => salesLot = null">@T("Փակել")</button>
+            </div>
+            @if (sales.Length == 0) { <p>@T("Խմբաքանակից վաճառք չկա։")</p> }
+            else
+            {
+                <PagedList @key="soldLot.Id" Items="@sales" Context="pageSales">
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="stock-lot-sales" Title="@(T("Խմբաքանակի վաճառքներ") + " · " + soldLot.LotCode)"><table>
+                        <thead><tr>
+                            <th data-print-field="OccurredAtUtc">@T("Ամսաթիվ և ժամ (ՀՀ)")</th>
+                            <th data-print-field="OrderId">@T("Պատվերի ID")</th>
+                            <th data-print-field="SaleId">@T("Վաճառքի տողի ID")</th>
+                            <th data-print-field="Quantity">@T("Վաճառված քանակ")</th>
+                            <th data-print-field="ReturnedQuantity">@T("Վերադարձված քանակ")</th>
+                            <th data-print-field="NetQuantity">@T("Զուտ վաճառված քանակ")</th>
+                        </tr></thead>
+                        <tbody>
+                        @foreach (var sale in pageSales)
+                        {
+                            <tr @key="sale.SaleId"><th scope="row">@sale.OccurredAtUtc.ToOffset(TimeSpan.FromHours(4)).ToString("g")</th>
+                                <td><code>@sale.OrderId</code></td><td><code>@sale.SaleId</code></td>
+                                <td>@sale.Quantity.ToString("0.###")</td><td>@sale.ReturnedQuantity.ToString("0.###")</td>
+                                <td>@sale.NetQuantity.ToString("0.###")</td></tr>
+                        }
+                        </tbody>
+                    </table></PrintableTable></div>
+                </PagedList>
+            }
+        </section>
+    }
 </main>
 
 @code {
@@ -119,7 +154,8 @@
         lot.ExpiryDate < today ? T("Ժամկետանց") :
         lot.ExpiryDate <= today.AddDays(7) ? T("Ժամկետը լրանում է առաջիկա 7 օրում") : T("Պիտանի մնացորդ");
 
-    private StockLotRow? selected, historyLot;
+    private StockLotRow? selected, historyLot, salesLot;
+    private StockLotSaleRow[] sales = [];
     private StockLotWriteOffEntry[] history = [];
     private StockLotWriteOffRequest? pending;
     private decimal? quantity;
@@ -149,6 +185,23 @@
     {
         history = await client.GetFromJsonAsync<StockLotWriteOffEntry[]>($"/api/inventory/lots/{lot.Id:D}/write-offs") ?? [];
         historyLot = lot;
+    }
+
+    private async Task OpenSalesAsync(StockLotRow lot)
+    {
+        if (Locked) return;
+        busy = true;
+        error = false;
+        salesLot = null;
+        try
+        {
+            using var client = await Sessions.CreateClientAsync(SessionId);
+            sales = await client.GetFromJsonAsync<StockLotSaleRow[]>($"/api/inventory/lots/{lot.Id:D}/sales") ?? [];
+            salesLot = lot;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        { error = true; }
+        finally { busy = false; }
     }
 
     private void SelectLot(StockLotRow lot)

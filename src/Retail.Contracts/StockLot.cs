@@ -8,3 +8,8 @@ public sealed record StockLotWriteOff(Guid Id, Guid LotId, Guid ProductId, decim
     decimal PreviousRemaining, decimal RemainingQuantity, decimal Stock, string Reason);
 
 public sealed record StockLotWriteOffEntry(Guid Id, DateTimeOffset OccurredAtUtc, decimal Quantity, string Reason);
+
+public sealed record StockLotSaleRow(Guid SaleId, Guid OrderId, DateTimeOffset OccurredAtUtc, decimal Quantity, decimal ReturnedQuantity)
+{
+    public decimal NetQuantity => Quantity - ReturnedQuantity;
+}

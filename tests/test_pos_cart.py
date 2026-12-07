@@ -246,6 +246,15 @@ def verify(base):
     refund(lot_sale["lines"][0], lot_return, 201)
     assert lot_stock() == {"SOON": 0.5, "LATER": 1.5}
 
+    soon_lot, = [row for row in call("GET", "/api/inventory/lots", role="Manager")
+                 if row["sku"] == tracked_sku and row["lotCode"] == "SOON"]
+    lot_sales_path = f"/api/inventory/lots/{soon_lot['id']}/sales"
+    call("GET", lot_sales_path, expected=(403,), role="Cashier")
+    allocation, = call("GET", lot_sales_path, role="Manager")
+    assert allocation["saleId"] == lot_sale["lines"][0]["id"]
+    assert allocation["orderId"] == lot_sale["id"]
+    assert (allocation["quantity"], allocation["returnedQuantity"], allocation["netQuantity"]) == (1, 0.5, 0.5)
+
     later_lot, = [row for row in call("GET", "/api/inventory/lots", role="Manager")
                   if row["sku"] == tracked_sku and row["lotCode"] == "LATER"]
     writeoff_path = f"/api/inventory/lots/{later_lot['id']}/write-offs"
