@@ -53,6 +53,7 @@ internal sealed class PosApi : IDisposable
         manualDiscountReason = pending.ManualDiscountReason,
         pending.TestCardOutcome,
         pending.PaymentMethod,
+        pending.RegisterCode,
         lines = pending.Items.Select(line => new { productId = line.Product.Id, line.Quantity, discountPercent = pending.UseServerDiscount && line.DiscountPercent <= line.Product.DiscountPercent ? 0 : line.DiscountPercent, markingCodes = line.Codes })
     });
 

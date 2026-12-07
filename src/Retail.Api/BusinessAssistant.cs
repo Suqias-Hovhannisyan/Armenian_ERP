@@ -112,14 +112,27 @@ internal static class BusinessAssistant
             return Results.NoContent();
         });
 
-        group.MapGet("/cash/{date}", async (DateOnly date, int startHour, int endHour, CancellationToken token) =>
+        group.MapGet("/registers", async (CancellationToken token) =>
         {
             await using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(token);
-            return await ReadCashAsync(connection, date, startHour, endHour, token);
+            using var command = new SqlCommand("""
+                SELECT DISTINCT RegisterCode FROM dbo.PosReceipts WHERE RegisterCode IS NOT NULL ORDER BY RegisterCode;
+                """, connection);
+            await using var reader = await command.ExecuteReaderAsync(token);
+            var registers = new List<string>();
+            while (await reader.ReadAsync(token)) registers.Add(reader.GetString(0));
+            return registers;
         });
 
-        group.MapPost("/cash/{date}", async (DateOnly date, int startHour, int endHour, CashDayClose close, HttpContext context, CancellationToken token) =>
+        group.MapGet("/cash/{date}", async (DateOnly date, int startHour, int endHour, string? registerCode, CancellationToken token) =>
+        {
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            return await ReadCashAsync(connection, date, startHour, endHour, RegisterCode.Normalize(registerCode), token);
+        });
+
+        group.MapPost("/cash/{date}", async (DateOnly date, int startHour, int endHour, string? registerCode, CashDayClose close, HttpContext context, CancellationToken token) =>
         {
             if (date > DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4)) ||
                 close.OpeningAmd < 0 || close.CountedCashAmd < 0 ||
@@ -129,21 +142,23 @@ internal static class BusinessAssistant
 
             await using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(token);
-            var day = await ReadCashAsync(connection, date, startHour, endHour, token);
+            var day = await ReadCashAsync(connection, date, startHour, endHour, RegisterCode.Normalize(registerCode), token);
             if (day.Closure is not null) throw RetailException.Conflict("This shift is already closed.");
             using var command = new SqlCommand("""
                 INSERT dbo.CashDayClosures
-                    (BusinessDate,StartHour,EndHour,ClosedBy,OpeningAmd,CashAdjustmentAmd,CountedCashAmd,
+                    (BusinessDate,StartHour,EndHour,RegisterCode,ClosedBy,OpeningAmd,CashAdjustmentAmd,CountedCashAmd,
                      CashSalesAmd,CardSalesAmd,UnknownSalesAmd,TestSalesAmd,ReturnsAmd)
-                SELECT @date,@startHour,@endHour,@actor,@opening,@adjustment,@counted,@cash,@card,@unknown,@test,@returns
+                SELECT @date,@startHour,@endHour,@register,@actor,@opening,@adjustment,@counted,@cash,@card,@unknown,@test,@returns
                 WHERE NOT EXISTS (
                     SELECT 1 FROM dbo.CashDayClosures WITH (UPDLOCK,HOLDLOCK)
                     WHERE BusinessDate=@date AND StartHour<@endHour AND EndHour>@startHour
+                      AND (RegisterCode=@register OR RegisterCode='' OR @register='')
                 );
                 """, connection);
             command.Parameters.Add("@date", SqlDbType.Date).Value = date.ToDateTime(TimeOnly.MinValue);
             command.Parameters.Add("@startHour", SqlDbType.Int).Value = startHour;
             command.Parameters.Add("@endHour", SqlDbType.Int).Value = endHour;
+            command.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = RegisterCode.Normalize(registerCode) ?? "";
             command.Parameters.Add("@actor", SqlDbType.NVarChar, 256).Value = (object?)AccountInfo.Current(context).Email ?? DBNull.Value;
             foreach (var (name, value) in new (string, decimal)[]
             {
@@ -169,7 +184,7 @@ internal static class BusinessAssistant
         });
     }
 
-    private static async Task<CashDay> ReadCashAsync(SqlConnection connection, DateOnly date, int startHour, int endHour, CancellationToken token)
+    private static async Task<CashDay> ReadCashAsync(SqlConnection connection, DateOnly date, int startHour, int endHour, string? registerCode, CancellationToken token)
     {
         if (date == DateOnly.MinValue || date == DateOnly.MaxValue || startHour < 0 || endHour > 24 || startHour >= endHour)
             throw RetailException.Invalid("Select a valid date.");
@@ -177,7 +192,7 @@ internal static class BusinessAssistant
         using var command = new SqlCommand("""
             SELECT CashSalesAmd,CardSalesAmd,UnknownSalesAmd,TestSalesAmd,ReturnsAmd,
                    OpeningAmd,CashAdjustmentAmd,CountedCashAmd
-            FROM dbo.CashDayClosures WHERE BusinessDate=@date AND StartHour=@startHour AND EndHour=@endHour;
+            FROM dbo.CashDayClosures WHERE BusinessDate=@date AND StartHour=@startHour AND EndHour=@endHour AND RegisterCode=@register;
             SELECT
                 COALESCE(SUM(CASE WHEN m.Kind='sale' AND r.PaymentMethod='cash' THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
                 COALESCE(SUM(CASE WHEN m.Kind='sale' AND r.PaymentMethod='card' THEN CAST(m.TotalAmd AS decimal(28,0)) END),0),
@@ -188,11 +203,13 @@ internal static class BusinessAssistant
             FROM dbo.StockMovements m
             LEFT JOIN dbo.PosReceiptLines l ON l.SaleId=m.SaleId
             LEFT JOIN dbo.PosReceipts r ON r.Id=l.ReceiptId
-            WHERE m.Kind IN ('sale','return') AND m.OccurredAtUtc>=@start AND m.OccurredAtUtc<@end;
+            WHERE m.Kind IN ('sale','return') AND m.OccurredAtUtc>=@start AND m.OccurredAtUtc<@end
+              AND (@register='' OR r.RegisterCode=@register);
             """, connection);
         command.Parameters.Add("@date", SqlDbType.Date).Value = date.ToDateTime(TimeOnly.MinValue);
         command.Parameters.Add("@startHour", SqlDbType.Int).Value = startHour;
         command.Parameters.Add("@endHour", SqlDbType.Int).Value = endHour;
+        command.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = registerCode ?? "";
         command.Parameters.Add("@start", SqlDbType.DateTime2).Value = start.AddHours(startHour);
         command.Parameters.Add("@end", SqlDbType.DateTime2).Value = start.AddHours(endHour);
         await using var reader = await command.ExecuteReaderAsync(token);

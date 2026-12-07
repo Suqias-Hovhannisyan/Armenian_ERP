@@ -51,6 +51,13 @@
     <section id="cash-close" class="card">
         <h2>@T("Հերթափոխի փակում")</h2>
         <form class="editor-create" @onsubmit="LoadCashAsync" @onsubmit:preventDefault>
+            <div>
+                <label for="cash-register">@T("Դրամարկղ")</label>
+                <SearchableOptions><select id="cash-register" @bind="registerCode" disabled="@busy">
+                    <option value="">@T("Բոլոր դրամարկղերը")</option>
+                    @foreach (var code in registers) { <option value="@code">@code</option> }
+                </select></SearchableOptions>
+            </div>
             <div><label for="cash-date">@T("Ամսաթիվ")</label><input id="cash-date" type="date" @bind="date" disabled="@busy" required /></div>
             <div><label for="shift-start">@T("Սկզբի ժամ (ՀՀ)")</label><input id="shift-start" type="number" min="0" max="23" @bind="startHour" disabled="@busy" required /></div>
             <div><label for="shift-end">@T("Ավարտի ժամ (ՀՀ, մինչև 24)")</label><input id="shift-end" type="number" min="1" max="24" @bind="endHour" disabled="@busy" required /></div>
@@ -151,6 +158,8 @@
     private readonly HashSet<Guid> selected = [];
     private int coverage = 7;
     private DateOnly date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
+    private string registerCode = "";
+    private string[] registers = [];
     private int startHour, endHour = 24;
     private string? shownCashUrl;
     private decimal opening, adjustment, counted;
@@ -166,6 +175,7 @@
     {
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
         await LoadReportAsync(client);
+        registers = await client.GetFromJsonAsync<string[]>(Path + "/registers") ?? [];
         await LoadCashAsync(client);
     });
 
@@ -193,7 +203,8 @@
         synced = false;
     }
 
-    private string CashUrl() => $"{Path}/cash/{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}?startHour={startHour}&endHour={endHour}";
+    private string CashUrl() => $"{Path}/cash/{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}?startHour={startHour}&endHour={endHour}" +
+        (registerCode.Length == 0 ? "" : $"&registerCode={Uri.EscapeDataString(registerCode)}");
     private Task CloseCashAsync() => RunAsync(async client =>
     {
         if (!synced || cash is null || cash.Closure is not null || CashUrl() != shownCashUrl) return;

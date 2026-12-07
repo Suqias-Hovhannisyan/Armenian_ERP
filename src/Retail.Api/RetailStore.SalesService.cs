@@ -45,6 +45,7 @@ internal sealed partial class RetailStore
             if (request.PaymentMethod is not (null or "cash" or "card") ||
                 (request.TestCardOutcome is not null && request.PaymentMethod is not null))
                 throw RetailException.Invalid("Invalid payment method.");
+            var register = RegisterCode.Normalize(request.RegisterCode);
             var paymentMethod = request.TestCardOutcome is null ? request.PaymentMethod : "test_card";
 
             var fingerprint = new
@@ -67,6 +68,7 @@ internal sealed partial class RetailStore
                 : fingerprint;
             if (request.TestCardOutcome is not null) cartInput = new { Cart = cartInput, request.TestCardOutcome };
             if (request.PaymentMethod is not null) cartInput = new { Cart = cartInput, request.PaymentMethod };
+            if (register is not null) cartInput = new { Cart = cartInput, RegisterCode = register };
             return store.ExecuteWriteAsync(request.RequestId, cartInput, async (connection, transaction) =>
             {
                 foreach (var productId in lines.Select(line => line.ProductId).OrderBy(id => id))
@@ -74,9 +76,10 @@ internal sealed partial class RetailStore
 
                 var receiptId = Guid.NewGuid();
                 await using var header = new SqlCommand(
-                    "INSERT INTO dbo.PosReceipts(Id, PaymentMethod) VALUES (@receiptId, @paymentMethod);", connection, transaction);
+                    "INSERT INTO dbo.PosReceipts(Id, PaymentMethod, RegisterCode) VALUES (@receiptId, @paymentMethod, @register);", connection, transaction);
                 AddId(header, "@receiptId", receiptId);
                 header.Parameters.Add("@paymentMethod", SqlDbType.VarChar, 12).Value = (object?)paymentMethod ?? DBNull.Value;
+                header.Parameters.Add("@register", SqlDbType.VarChar, 32).Value = (object?)register ?? DBNull.Value;
                 await header.ExecuteNonQueryAsync(token);
 
                 var movements = new List<SaleMovement>(lines.Count);
