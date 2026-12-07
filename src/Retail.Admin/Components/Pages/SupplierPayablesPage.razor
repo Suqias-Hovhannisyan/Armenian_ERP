@@ -73,6 +73,7 @@
                         <td>@item.TotalAmd.ToString("N0")</td><td>@item.PaidAmd.ToString("N0")</td><td>@item.BalanceAmd.ToString("N0")</td>
                         <td>@(item.BalanceAmd == 0 ? T("Ամբողջությամբ վճարված") : item.PaidAmd > 0 ? T("Մասնակի վճարված") : T("Չվճարված"))</td>
                         <td>
+                            <button type="button" class="secondary" disabled="@Locked" @onclick="() => OpenHistoryAsync(item.Id)">@T("Բացել հաշվի պատմությունը")</button>
                             @if (item.BalanceAmd > 0)
                             {
                                 <button type="button" class="secondary" disabled="@Locked" @onclick="() => SelectInvoice(item)">@T("Գրանցել վճարում")</button>
@@ -84,6 +85,42 @@
             </table></div>
         </PagedList>
     </section>
+    @if (history is { } detail)
+    {
+        <section class="card">
+            <div class="heading">
+                <h2>@T("Հաշվի պատմություն") · @detail.Invoice.Supplier · @detail.Invoice.InvoiceNumber</h2>
+                <button type="button" class="secondary" disabled="@Locked" @onclick="() => history = null">@T("Փակել")</button>
+            </div>
+            <p>@T("Հաշվի գումար, ֏") · @detail.Invoice.TotalAmd.ToString("N0")</p>
+            <p>@T("Վճարված գումար, ֏") · @detail.Invoice.PaidAmd.ToString("N0")</p>
+            <p>@T("Մնացորդային պարտք, ֏") · @detail.Invoice.BalanceAmd.ToString("N0")</p>
+            <h3>@T("Հաշվին կցված մուտքեր")</h3>
+            <div class="table-scroll"><table>
+                <thead><tr><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th></tr></thead>
+                <tbody>
+                    @foreach (var receipt in detail.Receipts)
+                    {
+                        <tr @key="receipt.Id"><th scope="row">PO-@receipt.OrderNumber</th><td>@receipt.Product</td><td>@receipt.Quantity.ToString("0.###")</td></tr>
+                    }
+                </tbody>
+            </table></div>
+            <h3>@T("Գրանցված վճարումներ")</h3>
+            @if (detail.Payments.Length == 0) { <p>@T("Գրանցված վճարումներ չկան։")</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th>@T("Ամսաթիվ")</th><th>@T("Վճարում, ֏")</th><th>@T("Վճարման հղում կամ համար")</th></tr></thead>
+                    <tbody>
+                        @foreach (var payment in detail.Payments)
+                        {
+                            <tr @key="payment.Id"><th scope="row">@payment.PaymentDate.ToString("d")</th><td>@payment.AmountAmd.ToString("N0")</td><td>@payment.Reference</td></tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+    }
 </main>
 
 @code {
@@ -96,6 +133,7 @@
     private long total, amount;
     private DateOnly invoiceDate = Today(), paymentDate = Today();
     private SupplierInvoiceRow? paymentInvoice;
+    private SupplierInvoiceHistory? history;
     private SupplierInvoiceRequest? pendingInvoice;
     private SupplierPaymentRequest? pendingPayment;
     private string? notice;
@@ -113,6 +151,15 @@
         if (!include) selected.Remove(id);
         else if (selected.Count < 100) selected.Add(id);
     }
+
+    private Task OpenHistoryAsync(Guid id) => RunAsync(async client =>
+    {
+        history = null;
+        await LoadHistoryAsync(client, id);
+    });
+
+    private async Task LoadHistoryAsync(HttpClient client, Guid id) =>
+        history = await client.GetFromJsonAsync<SupplierInvoiceHistory>($"{Path}/invoices/{id:D}");
 
     private void SelectInvoice(SupplierInvoiceRow invoice)
     {
@@ -147,6 +194,7 @@
         pendingPayment = null;
         paymentInvoice = null;
         await ReloadAsync(client);
+        if (history?.Invoice.Id == invoice.Id) await LoadHistoryAsync(client, invoice.Id);
         notice = T("Վճարումը գրանցվել է։");
     });
 
