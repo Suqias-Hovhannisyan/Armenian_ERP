@@ -27,7 +27,7 @@
                 .option:hover, .active { background: var(--brand-soft, #eaf2ff); }
                 p { margin: .4rem; }
             `;
-            this.slot = document.createElement("slot");
+            const selectSlot = document.createElement("slot");
             this.input = document.createElement("input");
             this.input.type = "text";
             this.input.autocomplete = "off";
@@ -43,7 +43,7 @@
             this.panel.className = "panel";
             this.panel.hidden = true;
             this.panel.setAttribute("role", "listbox");
-            root.append(style, this.slot, field, this.panel);
+            root.append(style, selectSlot, field, this.panel);
 
             this.input.addEventListener("focus", () => {
                 this.restoreSelection();
@@ -69,7 +69,7 @@
                 this.input.setAttribute("aria-invalid", "true");
             };
             this.observer = new MutationObserver(() => this.refresh());
-            this.slot.addEventListener("slotchange", this.changed);
+            selectSlot.addEventListener("slotchange", this.changed);
         }
 
         connectedCallback() {
