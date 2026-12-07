@@ -5,7 +5,7 @@ namespace Retail.Api;
 
 internal sealed record PurchaseSettings([property: System.Text.Json.Serialization.JsonRequired] bool AllowPartialReceipts);
 internal sealed record SupplierRequest(Guid RequestId, string? Name, string? Phone = null, string? Email = null, string? Address = null);
-internal sealed record PurchaseLine(Guid ProductId, decimal Quantity, long UnitPriceAmd, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal DiscountPercent = 0);
+internal sealed record PurchaseLine(Guid ProductId, decimal Quantity, long UnitPriceAmd, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal DiscountPercent = 0, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? SupplierId = null);
 internal sealed record PurchaseReceiptRequest(Guid RequestId, Guid ProductId, decimal Quantity, string[]? MarkingCodes = null,
     decimal? OpeningUnitCostAmd = null);
 internal sealed record PurchaseRequest(Guid RequestId, Guid? SupplierId, PurchaseLine?[]? Lines);
@@ -29,8 +29,9 @@ internal sealed partial class RetailStore
             group.MapGet("/orders", (PurchasingService service, CancellationToken token) => service.ReadPurchaseAsync("""
                 SELECT o.Number AS number,s.Name AS supplier,l.Id AS lineId,p.Id AS productId,p.Name AS product,
                     u.Name AS unitName,u.Code AS unitCode,p.RequiresMarking AS marked,l.Quantity AS quantity,l.UnitPriceAmd AS unitPriceAmd,l.DiscountPercent AS discountPercent,l.Received AS received
-                FROM dbo.PurchaseOrders o LEFT JOIN dbo.PurchaseSuppliers s ON s.Id=o.SupplierId
+                FROM dbo.PurchaseOrders o
                 JOIN dbo.PurchaseLines l ON l.OrderId=o.Id JOIN dbo.Products p ON p.Id=l.ProductId
+                LEFT JOIN dbo.PurchaseSuppliers s ON s.Id=COALESCE(l.SupplierId,o.SupplierId)
                 JOIN dbo.ProductUnits u ON u.Id=l.OrderUnitId
                 ORDER BY o.Number DESC,p.Name FOR JSON PATH
                 """, token));
@@ -153,9 +154,10 @@ internal sealed partial class RetailStore
                     foreach(var entry in lines)
                     {
                         var line = entry!;
-                        using var add = new SqlCommand("INSERT dbo.PurchaseLines(Id,OrderId,ProductId,Quantity,UnitPriceAmd,OrderUnitId,DiscountPercent) SELECT NEWID(),@id,@product,@qty,@price,UnitId,@discount FROM dbo.Products WHERE Id=@product",conn,tx);
+                        using var add = new SqlCommand("INSERT dbo.PurchaseLines(Id,OrderId,ProductId,Quantity,UnitPriceAmd,OrderUnitId,DiscountPercent,SupplierId) SELECT NEWID(),@id,@product,@qty,@price,UnitId,@discount,@supplier FROM dbo.Products WHERE Id=@product",conn,tx);
                         AddId(add,"@id",id);
                         AddId(add,"@product",line.ProductId);
+                        AddId(add,"@supplier",line.SupplierId);
                         AddQuantity(add,"@qty",line.Quantity);
                         AddQuantity(add,"@discount",line.DiscountPercent);
                         add.Parameters.Add("@price",SqlDbType.BigInt).Value=line.UnitPriceAmd;

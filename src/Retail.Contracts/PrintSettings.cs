@@ -12,7 +12,7 @@ public static class PrintModels
         new("categories", "Կատեգորիաներ", [new("Name", "Անվանում")]),
         new("units", "Չափման միավորներ", [new("Name", "Անվանում")]),
         new("suppliers", "Մատակարարներ", [new("Name", "Մատակարար")]),
-        new("purchase-draft", "Նոր գնման պատվեր", [new("ProductId", "Ապրանք"), new("Quantity", "Քանակ"), new("UnitPriceAmd", "Միավորի գին"), new("DiscountPercent", "Զեղչ, %"), new("LineTotal", "Տողի գումար")]),
+        new("purchase-draft", "Նոր գնման պատվեր", [new("ProductId", "Ապրանք"), new("SupplierId", "Մատակարար"), new("Quantity", "Քանակ"), new("UnitPriceAmd", "Միավորի գին"), new("DiscountPercent", "Զեղչ, %"), new("LineTotal", "Տողի գումար")]),
         new("purchase_orders", "Գնման պատվերներ", [new("Number", "Գնման պատվեր"), new("SupplierId", "Մատակարար"), new("ProductId", "Ապրանք"), new("Quantity", "Քանակ"), new("UnitPriceAmd", "Միավորի գին"), new("DiscountPercent", "Զեղչ, %"), new("LineTotal", "Տողի գումար"), new("OrderTotal", "Պատվերի գումար"), new("Received", "Ստացված քանակ")]),
         new("pos-cart", "Վաճառքի զամբյուղ", [new("ProductId", "Ապրանք"), new("Quantity", "Քանակ"), new("UnitPriceAmd", "Միավորի գին"), new("DiscountPercent", "Զեղչ, %"), new("TotalAmd", "Գումար")]),
         new("sales_order_lines", "Վերջին գրանցված վաճառքը", [new("ProductId", "Ապրանք"), new("Quantity", "Քանակ"), new("TotalAmd", "Գումար"), new("SaleId", "Վաճառքի տողի ID")]),

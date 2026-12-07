@@ -72,13 +72,8 @@
                 </dialog>
             }
             <form @onsubmit="AddOrder" @onsubmit:preventDefault>
-                <label for="supplier">@T("Մատակարար")</label>
-                <select id="supplier" @bind="supplier">
-                    <option value="">@T("Առանց մատակարարի")</option>
-                    @foreach (var s in AvailableSuppliers()) { <option value="@s.Id">@s.Name</option> }
-                </select>
                 <PagedList Items="@(draft)" ModelKey="purchase-draft" SessionId="@SessionId" Context="pageRows" FocusIndex="@focusedIndex" FocusVersion="@draftVersion">
-                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="purchase-draft" Title="@T("Նոր գնման պատվեր")"><table><thead><tr><th scope="col" data-print-field="ProductId">@T("Ապրանք")</th><th scope="col" data-print-field="Quantity">@T("Քանակ")</th><th scope="col" data-print-field="UnitPriceAmd">@T("Միավորի գին")</th><th scope="col" data-print-field="DiscountPercent">@T("Զեղչ, %")</th><th scope="col" data-print-field="LineTotal">@T("Տողի գումար")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
+                    <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="purchase-draft" Title="@T("Նոր գնման պատվեր")"><table><thead><tr><th scope="col" data-print-field="ProductId">@T("Ապրանք")</th><th scope="col" data-print-field="SupplierId">@T("Մատակարար")</th><th scope="col" data-print-field="Quantity">@T("Քանակ")</th><th scope="col" data-print-field="UnitPriceAmd">@T("Միավորի գին")</th><th scope="col" data-print-field="DiscountPercent">@T("Զեղչ, %")</th><th scope="col" data-print-field="LineTotal">@T("Տողի գումար")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
                     @foreach (var row in pageRows)
                 {
                     var selected = products.FirstOrDefault(p => p.Id == row.ProductId);
@@ -88,6 +83,12 @@
                             <select @bind="row.ProductId" @bind:after="() => DefaultPrice(row)" required>
                                 <option value=""></option>
                                 @foreach (var p in products) { <option value="@p.Id">@p.Name (@p.Sku)</option> }
+                            </select>
+                        </label></td><td>
+                        <label>@T("Մատակարար")
+                            <select @bind="row.SupplierId">
+                                <option value="">@T("Առանց մատակարարի")</option>
+                                @foreach (var item in AvailableSuppliers(row.ProductId)) { <option value="@item.Id">@item.Name</option> }
                             </select>
                         </label></td><td>
                         <label>@T("Քանակ") (@unit) <input type="number" min=".001" max="1000000" step=".001" @bind="row.Quantity" @bind:event="oninput" required /></label></td><td>
@@ -156,6 +157,7 @@
     private sealed class DraftLine
     {
         public Guid? ProductId { get; set; }
+        public Guid? SupplierId { get; set; }
         public decimal Quantity { get; set; } = 1;
         public decimal DiscountPercent { get; set; }
         public long UnitPriceAmd { get; set; }
@@ -260,7 +262,7 @@
     }
     private Line[] lines = [];
     private List<DraftLine> draft = [new()];
-    private Guid? supplier, active;
+    private Guid? active;
     private decimal receiveQty;
     private decimal? openingCost;
     private bool NeedsOpeningCost(Line line) =>
@@ -283,7 +285,6 @@
         }
         var links = await client.GetFromJsonAsync<SupplierLink[]>("/api/purchase/product-suppliers") ?? [];
         supplierLinks = links.ToLookup(link => link.ProductId, link => link.SupplierId);
-        ValidateSelectedSupplier();
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
         lines = await client.GetFromJsonAsync<Line[]>("/api/purchase/orders") ?? [];
         orderTotals = lines.GroupBy(l => l.Number).ToDictionary(g => g.Key, g => g.Sum(l => Total(l.Quantity, l.UnitPriceAmd, l.DiscountPercent)));
@@ -297,22 +298,18 @@
     private void DefaultPrice(DraftLine row)
     {
         row.UnitPriceAmd = (long)decimal.Round(products.FirstOrDefault(p => p.Id == row.ProductId)?.CostPriceAmd ?? 0, 0, MidpointRounding.AwayFromZero);
-        ValidateSelectedSupplier();
+        row.SupplierId = row.ProductId is Guid id && supplierLinks.Contains(id)
+            ? AvailableSuppliers(row.ProductId).FirstOrDefault()?.Id : null;
     }
 
-    private IEnumerable<Supplier> AvailableSuppliers()
+    private IEnumerable<Supplier> AvailableSuppliers(Guid? productId)
     {
-        var linked = draft.Select(row => row.ProductId).OfType<Guid>().Distinct()
-            .Where(id => supplierLinks.Contains(id)).Select(id => supplierLinks[id]).ToArray();
-        if (linked.Length == 0) return suppliers;
-        var common = suppliers.Where(item => linked.All(set => set.Contains(item.Id))).ToArray();
-        return common.Length == 0 ? suppliers : common;
+        if (productId is not Guid id || !supplierLinks.Contains(id)) return suppliers;
+        var linked = supplierLinks[id].ToHashSet();
+        var available = suppliers.Where(item => linked.Contains(item.Id)).ToArray();
+        return available.Length == 0 ? suppliers : available;
     }
 
-    private void ValidateSelectedSupplier()
-    {
-        if (supplier is Guid id && !AvailableSuppliers().Any(item => item.Id == id)) supplier = null;
-    }
     private void SelectLine(Line line) { active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
     private void SelectSupplier(ChangeEventArgs args) =>
         SetSupplier(Guid.TryParse(args.Value?.ToString(), out var id) ? suppliers.FirstOrDefault(item => item.Id == id) : null);
@@ -338,7 +335,7 @@
             error = T("Ստուգիր մուտքագրված տվյալները։");
             return Task.CompletedTask;
         }
-        return Write("/api/purchase/orders", new { supplierId = supplier, lines = draft }, () => draft = [new()]);
+        return Write("/api/purchase/orders", new { lines = draft }, () => draft = [new()]);
     }
     private Task Receive(Line line) => Write($"/api/purchase/lines/{line.LineId}/receive", new { line.ProductId, quantity = receiveQty, openingUnitCostAmd = NeedsOpeningCost(line) ? openingCost : null,
         markingCodes = codes.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) }, () => active = null);

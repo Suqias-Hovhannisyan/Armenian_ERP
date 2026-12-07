@@ -96,6 +96,13 @@ def verify(base):
     }, (201,))
     assert any(item["number"] == without_supplier["number"] and item.get("supplier") is None
                for item in call("GET", "/api/purchase/orders"))
+    mixed_suppliers = call("POST", "/api/purchase/orders", {
+        "requestId": str(uuid.uuid4()), "lines": [
+            {"productId": order_product["id"], "quantity": 1, "unitPriceAmd": 63, "supplierId": contact["id"]},
+        ]
+    }, (201,))
+    assert any(item["number"] == mixed_suppliers["number"] and item.get("supplier") == supplier_input["name"]
+               for item in call("GET", "/api/purchase/orders"))
     assert plain["costPriceAmd"] == 63 and plain["unitPriceAmd"] == 100
     call("POST", "/api/products", dict(body, costPriceAmd=62), (409,))
     assert call("POST", "/api/products", body, (201,)) == plain
