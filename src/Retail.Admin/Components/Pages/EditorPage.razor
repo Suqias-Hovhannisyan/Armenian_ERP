@@ -195,7 +195,7 @@ else if (Page == "stockLots")
 }
 else if (Page == "productPackaging")
 {
-    if (account.Role == "Admin") { <ProductPackagingPage SessionId="@(sessionId!)" /> }
+    if (account.Role == "Admin") { <ProductPackagingPage InitialProductId="@ProductId" SessionId="@(sessionId!)" /> }
     else { <main id="main-content"><p role="alert">@T("Այս գործողության իրավունքը չունես։")</p></main> }
 }
 else if (Page == "businessAssistant")
