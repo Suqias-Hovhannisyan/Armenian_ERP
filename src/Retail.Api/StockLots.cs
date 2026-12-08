@@ -42,7 +42,8 @@ internal sealed partial class RetailStore
         await connection.OpenAsync(token);
         using var command = new SqlCommand("""
             SELECT lot.ReceiptMovementId,m.OccurredAtUtc,o.Number,s.Name,lot.ReceivedQuantity,
-                COALESCE(sales.Sold,0),COALESCE(sales.Returned,0),COALESCE(loss.Quantity,0),lot.RemainingQuantity
+                COALESCE(sales.Sold,0),COALESCE(sales.Returned,0),COALESCE(loss.Quantity,0),lot.RemainingQuantity,
+                COALESCE((SELECT SUM(-rm.QuantityDelta) FROM dbo.SupplierReturns sr JOIN dbo.StockMovements rm ON rm.Id=sr.MovementId WHERE sr.ReceiptId=lot.ReceiptMovementId),0)
             FROM dbo.StockLots lot
             JOIN dbo.StockMovements m ON m.Id=lot.ReceiptMovementId
             LEFT JOIN dbo.PurchaseReceipts receipt ON receipt.MovementId=m.Id
@@ -64,7 +65,7 @@ internal sealed partial class RetailStore
         if (!await reader.ReadAsync(token)) throw RetailException.Missing("Stock lot not found.");
         return new(reader.GetGuid(0),new DateTimeOffset(reader.GetDateTime(1),TimeSpan.Zero),
             reader.IsDBNull(2) ? null : reader.GetInt64(2), reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.GetDecimal(4), reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7), reader.GetDecimal(8));
+            reader.GetDecimal(4), reader.GetDecimal(5), reader.GetDecimal(6), reader.GetDecimal(7), reader.GetDecimal(8), reader.GetDecimal(9));
     }
 
     private async Task<StockLotSaleRow[]> ReadStockLotSalesAsync(Guid lotId, CancellationToken token)
