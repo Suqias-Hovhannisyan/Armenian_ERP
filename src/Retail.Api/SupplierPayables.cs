@@ -36,9 +36,18 @@ internal sealed partial class RetailStore
             WHERE NOT EXISTS (SELECT 1 FROM dbo.SupplierInvoiceReceipts ir WHERE ir.MovementId=r.MovementId)
             ORDER BY s.Name,o.Number,m.OccurredAtUtc,m.Id;
 
-            SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd,COALESCE(p.Paid,0),COALESCE((SELECT SUM(sr.CreditAmd) FROM dbo.SupplierReturns sr WHERE sr.InvoiceId=i.Id),0)
+            SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd,COALESCE(p.Paid,0),COALESCE((SELECT SUM(sr.CreditAmd) FROM dbo.SupplierReturns sr WHERE sr.InvoiceId=i.Id),0),
+                COALESCE(matched.ReceivedValue,0)
             FROM dbo.SupplierInvoices i JOIN dbo.PurchaseSuppliers s ON s.Id=i.SupplierId
             OUTER APPLY (SELECT SUM(AmountAmd) Paid FROM dbo.SupplierInvoicePayments WHERE InvoiceId=i.Id) p
+            OUTER APPLY (
+                SELECT ROUND(SUM(m.QuantityDelta * CONVERT(decimal(16,6), l.UnitPriceAmd * (1 - l.DiscountPercent / 100.0))),0) AS ReceivedValue
+                FROM dbo.SupplierInvoiceReceipts ir
+                JOIN dbo.PurchaseReceipts r ON r.MovementId=ir.MovementId
+                JOIN dbo.StockMovements m ON m.Id=r.MovementId
+                JOIN dbo.PurchaseLines l ON l.Id=r.LineId
+                WHERE ir.InvoiceId=i.Id
+            ) matched
             ORDER BY i.InvoiceDate DESC,i.Id;
             """, connection);
         await using var reader = await command.ExecuteReaderAsync(token);
@@ -51,7 +60,7 @@ internal sealed partial class RetailStore
         var invoices = new List<SupplierInvoiceRow>();
         while (await reader.ReadAsync(token))
             invoices.Add(new(reader.GetGuid(0),reader.GetGuid(1),reader.GetString(2),reader.GetString(3),
-                DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),reader.GetInt64(6),reader.GetInt64(7)));
+                DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),reader.GetInt64(6),reader.GetInt64(7),reader.GetDecimal(8)));
         return new(receipts.ToArray(),invoices.ToArray());
     }
 
@@ -88,7 +97,7 @@ internal sealed partial class RetailStore
         var payments = new List<SupplierPaymentRow>();
         while (await reader.ReadAsync(token))
             payments.Add(new(reader.GetGuid(0),DateOnly.FromDateTime(reader.GetDateTime(1)),reader.GetInt64(2),reader.GetString(3)));
-        return new(invoice with { PaidAmd = payments.Sum(payment => payment.AmountAmd) },receipts.ToArray(),payments.ToArray());
+        return new(invoice with { PaidAmd = payments.Sum(payment => payment.AmountAmd), ReceivedValueAmd = decimal.Round(receipts.Sum(row => row.ReceiptValueAmd), 0, MidpointRounding.AwayFromZero) },receipts.ToArray(),payments.ToArray());
     }
 
     private Task<string> CreateSupplierInvoiceAsync(SupplierInvoiceRequest request, CancellationToken token)
