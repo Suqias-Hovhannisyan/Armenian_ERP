@@ -18,7 +18,7 @@
             <div><label for="payables-number">@T("Հաշվի համար")</label><input id="payables-number" @bind="number" maxlength="100" required disabled="@Locked" /></div>
             <div><label for="payables-date">@T("Ամսաթիվ")</label><input id="payables-date" type="date" @bind="invoiceDate" required disabled="@Locked" /></div>
             <div><label for="payables-total">@T("Հաշվի գումար, ֏")</label><input id="payables-total" type="number" min="1" max="1000000000000" @bind="total" required disabled="@Locked" /></div>
-            <button type="submit" disabled="@(busy || pendingPayment is not null || selected.Count == 0)">
+            <button type="submit" disabled="@(busy || pendingReturn is not null || pendingPayment is not null || selected.Count == 0)">
                 @(pendingInvoice is null ? T("Պահպանել") : T("Կրկին փորձել"))
             </button>
         </form>
@@ -59,7 +59,7 @@
                 <div><label for="payables-payment-date">@T("Ամսաթիվ")</label><input id="payables-payment-date" type="date" @bind="paymentDate" required disabled="@Locked" /></div>
                 <div><label for="payables-amount">@T("Վճարում, ֏")</label><input id="payables-amount" type="number" min="1" max="@invoice.BalanceAmd" @bind="amount" required disabled="@Locked" /></div>
                 <div><label for="payables-reference">@T("Վճարման հղում կամ համար")</label><input id="payables-reference" @bind="reference" maxlength="200" required disabled="@Locked" /></div>
-                <button type="submit" disabled="@(busy || pendingInvoice is not null)">@(pendingPayment is null ? T("Պահպանել") : T("Կրկին փորձել"))</button>
+                <button type="submit" disabled="@(busy || pendingReturn is not null || pendingInvoice is not null)">@(pendingPayment is null ? T("Պահպանել") : T("Կրկին փորձել"))</button>
                 <button type="button" class="secondary" @onclick="() => paymentInvoice = null" disabled="@Locked">@T("Չեղարկել")</button>
             </form>
         }
@@ -72,7 +72,7 @@
                     <tr @key="item.Id">
                         <td>@item.Supplier</td><th scope="row">@item.InvoiceNumber</th><td>@item.InvoiceDate.ToString("d")</td>
                         <td>@item.TotalAmd.ToString("N0")</td><td>@item.PaidAmd.ToString("N0")</td><td>@item.BalanceAmd.ToString("N0")</td>
-                        <td>@(item.BalanceAmd == 0 ? T("Ամբողջությամբ վճարված") : item.PaidAmd > 0 ? T("Մասնակի վճարված") : T("Չվճարված"))</td>
+                        <td>@(item.BalanceAmd < 0 ? T("Մատակարարի կրեդիտ") : item.BalanceAmd == 0 ? T("Ամբողջությամբ վճարված") : item.PaidAmd > 0 ? T("Մասնակի վճարված") : T("Չվճարված"))</td>
                         <td>
                             <button type="button" class="secondary" disabled="@Locked" @onclick="() => OpenHistoryAsync(item.Id)">@T("Բացել հաշվի պատմությունը")</button>
                             @if (item.BalanceAmd > 0)
@@ -96,14 +96,29 @@
             <p>@T("Հաշվի գումար, ֏") · @detail.Invoice.TotalAmd.ToString("N0")</p>
             <p>@T("Վճարված գումար, ֏") · @detail.Invoice.PaidAmd.ToString("N0")</p>
             <p>@T("Մնացորդային պարտք, ֏") · @detail.Invoice.BalanceAmd.ToString("N0")</p>
+            <p>@T("Վերադարձված գումար, ֏") · @detail.Invoice.CreditAmd.ToString("N0")</p>
+            @if (returnReceipt is { } target)
+            {
+                <form class="editor-create" @onsubmit="ReturnAsync" @onsubmit:preventDefault>
+                    <strong>@target.Product · @target.LotCode</strong>
+                    <label>@T("Քանակ") <input type="number" min="0.001" step="0.001" max="@target.LotRemainingQuantity" @bind="returnQuantity" disabled="@Locked" required /></label>
+                    <label>@T("Պատճառ") <input @bind="returnReason" maxlength="500" disabled="@Locked" required /></label>
+                    <button disabled="@busy">@(pendingReturn is null ? T("Վերադարձնել մատակարարին") : T("Կրկին փորձել"))</button>
+                    <button type="button" class="secondary" disabled="@Locked" @onclick="() => returnReceipt = null">@T("Չեղարկել")</button>
+                </form>
+            }
             <h3>@T("Հաշվին կցված մուտքեր")</h3>
             <div class="table-scroll"><table>
-                <thead><tr><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Խմբաքանակի մնացորդ")</th></tr></thead>
+                <thead><tr><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Խմբաքանակի մնացորդ")</th><th>@T("Գործողություն")</th></tr></thead>
                 <tbody>
                     @foreach (var receipt in detail.Receipts)
                     {
                         <tr @key="receipt.Id"><th scope="row">PO-@receipt.OrderNumber</th><td>@receipt.Product</td><td>@receipt.Quantity.ToString("0.###")</td>
-                        <td>@(receipt.LotCode ?? "—")</td><td>@(receipt.LotRemainingQuantity?.ToString("0.###") ?? "—")</td></tr>
+                        <td>@(receipt.LotCode ?? "—")</td><td>@(receipt.LotRemainingQuantity?.ToString("0.###") ?? "—")</td>
+                        <td>@if (receipt.LotRemainingQuantity > 0)
+                        {
+                            <button type="button" class="secondary" disabled="@Locked" @onclick="() => SelectReturn(receipt)">@T("Վերադարձնել մատակարարին")</button>
+                        }</td></tr>
                     }
                 </tbody>
             </table></div>
@@ -140,7 +155,7 @@
     private SupplierPaymentRequest? pendingPayment;
     private string? notice;
     private bool busy;
-    private bool Locked => busy || pendingInvoice is not null || pendingPayment is not null;
+    private bool Locked => pendingReturn is not null || busy || pendingInvoice is not null || pendingPayment is not null;
 
     protected override Task OnInitializedAsync() => RunAsync(ReloadAsync);
     private static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
@@ -156,6 +171,7 @@
 
     private Task OpenHistoryAsync(Guid id) => RunAsync(async client =>
     {
+        returnReceipt = null;
         history = null;
         await LoadHistoryAsync(client, id);
     });
@@ -163,8 +179,37 @@
     private async Task LoadHistoryAsync(HttpClient client, Guid id) =>
         history = await client.GetFromJsonAsync<SupplierInvoiceHistory>($"{Path}/invoices/{id:D}");
 
+    private SupplierInvoiceReceipt? returnReceipt;
+    private SupplierReturnRequest? pendingReturn;
+    private decimal returnQuantity;
+    private string returnReason = "";
+
+    private void SelectReturn(SupplierInvoiceReceipt receipt)
+    {
+        paymentInvoice = null;
+        returnReceipt = receipt;
+        returnQuantity = Math.Min(1m, receipt.LotRemainingQuantity ?? 0m);
+        returnReason = "";
+    }
+
+    private Task ReturnAsync() => RunAsync(async client =>
+    {
+        if (history is not { } current || returnReceipt is not { } receipt || pendingInvoice is not null || pendingPayment is not null) return;
+        pendingReturn ??= new(Guid.NewGuid(), returnQuantity, returnReason);
+        using var response = await client.PostAsJsonAsync($"{Path}/invoices/{current.Invoice.Id}/receipts/{receipt.Id}/returns", pendingReturn);
+        if (!Rejected(response)) response.EnsureSuccessStatusCode();
+        pendingReturn = null;
+        returnReceipt = null;
+        paymentInvoice = null;
+        history = null;
+        await ReloadAsync(client);
+        await LoadHistoryAsync(client,current.Invoice.Id);
+        if (response.IsSuccessStatusCode) notice = T("Պահպանվել է։");
+    });
+
     private void SelectInvoice(SupplierInvoiceRow invoice)
     {
+        returnReceipt = null;
         paymentInvoice = invoice;
         amount = invoice.BalanceAmd;
         reference = "";
