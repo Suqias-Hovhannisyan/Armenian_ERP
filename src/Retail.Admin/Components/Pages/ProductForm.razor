@@ -28,29 +28,6 @@
             <div><dt>@T("Ինքնարժեք, ֏")</dt><dd>@(product.CostPriceAmd?.ToString("0.######") ?? "—")</dd></div>
             <div><dt>@T("Մնացորդ")</dt><dd>@product.Stock.ToString("0.###")</dd></div>
         </dl>
-            @if (packagesByProduct.Contains(product.Id))
-            {
-                <h3>@T("Ապրանքի փաթեթավորումներ")</h3>
-                <div class="table-scroll">
-                    <table>
-                        <thead><tr>
-                            <th>@T("Անվանում")</th>
-                            <th>@T("Փաթեթավորման շտրիխկոդ")</th>
-                            <th>@T("Փաթեթի հիմնական միավորների քանակ")</th>
-                        </tr></thead>
-                        <tbody>
-                        @foreach (var package in packagesByProduct[product.Id])
-                        {
-                            <tr @key="package.Id">
-                                <th scope="row">@package.Name</th>
-                                <td><code>@package.Barcode</code></td>
-                                <td>@package.UnitsPerPackage.ToString("0.###")</td>
-                            </tr>
-                        }
-                        </tbody>
-                    </table>
-                </div>
-            }
             @if (!string.IsNullOrEmpty(product.DataMatrix))
             {
                 <p>@T("Data Matrix նմուշ") · @product.DataMatrix</p>
@@ -63,6 +40,33 @@
         else
         {
             <p>@T("Մնացորդ") · @product.Stock.ToString("0.###")</p>
+        }
+        <h3>@T("Ապրանքի փաթեթավորումներ")</h3>
+        @if (packagesByProduct.Contains(product.Id))
+        {
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        <th>@T("Անվանում")</th>
+                        <th>@T("Փաթեթավորման շտրիխկոդ")</th>
+                        <th>@T("Փաթեթի հիմնական միավորների քանակ")</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var package in packagesByProduct[product.Id])
+                    {
+                        <tr @key="package.Id">
+                            <th scope="row">@package.Name</th>
+                            <td><code>@package.Barcode</code></td>
+                            <td>@package.UnitsPerPackage.ToString("0.###")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p>@T("Քանակ") · 0</p>
         }
         @if (formFields.Length == 0)
         {
@@ -128,11 +132,8 @@
     {
         using var client = await Sessions.CreateClientAsync(SessionId);
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
-        if (!EditingCore)
-        {
-            var packages = await client.GetFromJsonAsync<Retail.Contracts.ProductPackage[]>("/api/products/packages") ?? [];
-            packagesByProduct = packages.ToLookup(package => package.ProductId);
-        }
+        var packages = await client.GetFromJsonAsync<Retail.Contracts.ProductPackage[]>("/api/products/packages") ?? [];
+        packagesByProduct = packages.ToLookup(package => package.ProductId);
         if (ProductId is Guid id)
         {
             selectedProduct = id.ToString();
