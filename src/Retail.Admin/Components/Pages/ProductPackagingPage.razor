@@ -37,6 +37,7 @@
 
 @code {
     [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public Guid? InitialProductId { get; set; }
     private const string Path = "/api/products/packages";
     private Product[] products = [];
     private ProductPackage[] packages = [];
@@ -51,6 +52,7 @@
     protected override Task OnInitializedAsync() => RunAsync(async client =>
     {
         products = await client.GetFromJsonAsync<Product[]>("/api/products") ?? [];
+        productId = products.FirstOrDefault(item => item.Id == InitialProductId && !item.RequiresMarking)?.Id;
         packages = await client.GetFromJsonAsync<ProductPackage[]>(Path) ?? [];
     });
 
