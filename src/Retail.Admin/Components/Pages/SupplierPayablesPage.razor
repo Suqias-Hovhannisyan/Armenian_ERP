@@ -75,6 +75,7 @@
                         <td>@(item.BalanceAmd < 0 ? T("Մատակարարի կրեդիտ") : item.BalanceAmd == 0 ? T("Ամբողջությամբ վճարված") : item.PaidAmd > 0 ? T("Մասնակի վճարված") : T("Չվճարված"))</td>
                         <td>
                             <button type="button" class="secondary" disabled="@Locked" @onclick="() => OpenHistoryAsync(item.Id)">@T("Բացել հաշվի պատմությունը")</button>
+                            <button type="button" class="secondary" disabled="@Locked" @onclick="() => OpenHistoryAsync(item.Id, true)">@T("Վերադարձնել մատակարարին")</button>
                             @if (item.BalanceAmd > 0)
                             {
                                 <button type="button" class="secondary" disabled="@Locked" @onclick="() => SelectInvoice(item)">@T("Գրանցել վճարում")</button>
@@ -169,11 +170,20 @@
         else if (selected.Count < 100) selected.Add(id);
     }
 
-    private Task OpenHistoryAsync(Guid id) => RunAsync(async client =>
+    private Task OpenHistoryAsync(Guid id, bool startReturn = false) => RunAsync(async client =>
     {
         returnReceipt = null;
         history = null;
         await LoadHistoryAsync(client, id);
+        if (!startReturn || history is null) return;
+        var eligible = history.Receipts.Where(row => row.LotRemainingQuantity > 0).ToArray();
+        if (eligible.Length == 1) SelectReturn(eligible[0]);
+        notice = eligible.Length switch
+        {
+            0 => T("Այս հաշվին դրական մնացորդով խմբաքանակ կցված չէ։"),
+            1 => T("Քանակն ու պատճառը նշիր հաշվի պատմության մեջ։"),
+            _ => T("Հաշվի պատմության մեջ ընտրիր վերադարձվող խմբաքանակը։")
+        };
     });
 
     private async Task LoadHistoryAsync(HttpClient client, Guid id) =>
