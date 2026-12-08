@@ -42,6 +42,10 @@
             <p>@T("Մնացորդ") · @product.Stock.ToString("0.###")</p>
         }
         <h3>@T("Ապրանքի փաթեթավորումներ")</h3>
+        @if (CanSetIdentifiers && !product.RequiresMarking)
+        {
+            <a href="@($"/products/packages?productId={product.Id}")">@T("Ավելացնել")</a>
+        }
         @if (packagesByProduct.Contains(product.Id))
         {
             <div class="table-scroll">
@@ -298,6 +302,6 @@
     };
 
     private sealed record CatalogRecord(Guid Id, string Name);
-    private sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock, decimal? CostPriceAmd, string? DataMatrix);
+    private sealed record Product(Guid Id, string Sku, string Name, long UnitPriceAmd, decimal Stock, decimal? CostPriceAmd, string? DataMatrix, bool RequiresMarking);
     private sealed record Field(string Key, string Label, string Type);
 }
