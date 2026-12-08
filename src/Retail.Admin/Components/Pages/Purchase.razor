@@ -116,14 +116,15 @@
         </section>
         <section class="card">
             <h2>@T("Գնման պատվերներ")</h2>
-            <PagedList Items="@(lines)" ModelKey="purchase-orders" SessionId="@SessionId" Context="pageRows">
-                <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="purchase_orders" Title="@T("Գնման պատվերներ")"><table><thead><tr><th scope="col" data-print-field="Number">@T("Գնման պատվեր")</th><th scope="col" data-print-field="SupplierId">@T("Մատակարար")</th><th scope="col" data-print-field="ProductId">@T("Ապրանք")</th><th scope="col" data-print-field="Quantity">@T("Քանակ")</th><th scope="col" data-print-field="UnitPriceAmd">@T("Միավորի գին")</th><th scope="col" data-print-field="DiscountPercent">@T("Զեղչ, %")</th><th scope="col" data-print-field="LineTotal">@T("Տողի գումար")</th><th scope="col" data-print-field="OrderTotal">@T("Պատվերի գումար")</th><th scope="col" data-print-field="Received">@T("Ստացված քանակ")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
+            <label><input type="checkbox" @bind="onlyOutstanding" /> @T("Միայն սպասվող մատակարարումները")</label>
+            <PagedList @key="onlyOutstanding" Items="@(lines.Where(line => !onlyOutstanding || line.Outstanding > 0))" ModelKey="purchase-orders" SessionId="@SessionId" Context="pageRows">
+                <div class="table-scroll"><PrintableTable SessionId="@SessionId" ModelKey="purchase_orders" Title="@T("Գնման պատվերներ")"><table><thead><tr><th scope="col" data-print-field="Number">@T("Գնման պատվեր")</th><th scope="col" data-print-field="SupplierId">@T("Մատակարար")</th><th scope="col" data-print-field="ProductId">@T("Ապրանք")</th><th scope="col" data-print-field="Quantity">@T("Քանակ")</th><th scope="col" data-print-field="UnitPriceAmd">@T("Միավորի գին")</th><th scope="col" data-print-field="DiscountPercent">@T("Զեղչ, %")</th><th scope="col" data-print-field="LineTotal">@T("Տողի գումար")</th><th scope="col" data-print-field="OrderTotal">@T("Պատվերի գումար")</th><th scope="col" data-print-field="Received">@T("Ստացված քանակ")</th><th scope="col" data-print-field="Outstanding">@T("Սպասվող քանակ")</th><th scope="col" data-print-omit-column>@T("Գործողություն")</th></tr></thead><tbody>
                 @foreach (var line in pageRows)
                 {
                     <tr @key="line.LineId"><td>PO-@line.Number</td><td>@(line.Supplier ?? T("Առանց մատակարարի"))</td><td>@line.Product</td>
                         <td>@line.Quantity @UnitLabel(line.UnitCode, line.UnitName)</td><td>@line.UnitPriceAmd ֏ / @UnitLabel(line.UnitCode, line.UnitName)</td>
-                        <td>@line.DiscountPercent</td><td>@Total(line.Quantity, line.UnitPriceAmd, line.DiscountPercent) ֏</td><td>@orderTotals[line.Number] ֏</td><td>@line.Received</td><td>
-                        @if (line.Quantity > line.Received)
+                        <td>@line.DiscountPercent</td><td>@Total(line.Quantity, line.UnitPriceAmd, line.DiscountPercent) ֏</td><td>@orderTotals[line.Number] ֏</td><td>@line.Received</td><td>@line.Outstanding.ToString("0.###") @UnitLabel(line.UnitCode, line.UnitName)</td><td>
+                        @if (line.Outstanding > 0)
                         {
                             <button type="button" class="secondary" disabled="@busy" @onclick="() => SelectLine(line)">@T("Ապրանքի մուտք")</button>
                         }
@@ -183,7 +184,11 @@
     private sealed record Supplier(Guid Id, string Name, string? Phone, string? Email, string? Address);
     private sealed record SupplierLink(Guid ProductId, Guid SupplierId);
     private sealed record Product(Guid Id, string Name, string Sku, decimal? CostPriceAmd, decimal Stock, string UnitName, string UnitCode, string? Barcode, string? Gtin);
-    private sealed record Line(long Number, Guid LineId, string? Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode, decimal DiscountPercent);
+    private bool onlyOutstanding;
+    private sealed record Line(long Number, Guid LineId, string? Supplier, Guid ProductId, string Product, bool Marked, decimal Quantity, decimal Received, long UnitPriceAmd, string UnitName, string UnitCode, decimal DiscountPercent)
+    {
+        public decimal Outstanding => Quantity - Received;
+    }
     private sealed class DraftLine
     {
         public Guid? ProductId { get; set; }
@@ -300,7 +305,7 @@
     private Guid? receivePackageId;
     private decimal BaseReceiptQuantity(Line line) => receiveQty *
         (packages.FirstOrDefault(item => item.Id == receivePackageId && item.ProductId == line.ProductId)?.UnitsPerPackage ?? 1);
-    private void ResetReceiveQuantity(Line line) => receiveQty = receivePackageId.HasValue ? 1 : line.Quantity - line.Received;
+    private void ResetReceiveQuantity(Line line) => receiveQty = receivePackageId.HasValue ? 1 : line.Outstanding;
     private decimal? openingCost;
     private bool NeedsOpeningCost(Line line) =>
         products.FirstOrDefault(p => p.Id == line.ProductId) is { Stock: > 0, CostPriceAmd: null };
@@ -368,7 +373,7 @@
 
     private string receiveLotCode = "";
     private DateOnly? receiveLotExpiry;
-    private void SelectLine(Line line) { receivePackageId = null; receiveLotCode = ""; receiveLotExpiry = null; active = line.LineId; openingCost = null; receiveQty = line.Quantity - line.Received; codes = ""; }
+    private void SelectLine(Line line) { receivePackageId = null; receiveLotCode = ""; receiveLotExpiry = null; active = line.LineId; openingCost = null; receiveQty = line.Outstanding; codes = ""; }
     private void SelectSupplier(ChangeEventArgs args) =>
         SetSupplier(Guid.TryParse(args.Value?.ToString(), out var id) ? suppliers.FirstOrDefault(item => item.Id == id) : null);
 
