@@ -291,6 +291,33 @@ def verify(base):
     assert record["productId"] == packaged and record["unitsPerPackage"] == 12
     assert "costPriceAmd" not in record
 
+    purchase = "/api/purchase"
+    supplier = call("POST", purchase + "/suppliers", request_body(name="Return " + uuid.uuid4().hex), (201,), role="Manager")
+    purchase_item = product("Supplier return lot", 150)
+    order = call("POST", purchase + "/orders", request_body(supplierId=supplier["id"], lines=[
+        {"productId": purchase_item, "quantity": 4, "unitPriceAmd": 100, "discountPercent": 10}
+    ]), (201,), role="Manager")
+    line = next(row for row in call("GET", purchase + "/orders", role="Manager") if row["number"] == order["number"])
+    call("POST", purchase + f"/lines/{line['lineId']}/receive", request_body(productId=purchase_item,
+         quantity=4, lotCode="RETURN", expiryDate="2099-01-01"), (201,), role="Manager")
+    payables = purchase + "/payables"
+    receipt = next(row for row in call("GET", payables + "/", role="Manager")["receipts"] if row["supplierId"] == supplier["id"])
+    invoice = call("POST", payables + "/invoices", request_body(supplierId=supplier["id"], invoiceNumber="INV-1",
+                   invoiceDate=today, totalAmd=360, receiptIds=[receipt["id"]]), (201,), role="Manager")
+    invoice_path = payables + f"/invoices/{invoice['id']}"
+    call("POST", invoice_path + "/payments", request_body(paymentDate=today, amountAmd=360, reference="paid"), (201,), role="Manager")
+    return_path = invoice_path + f"/receipts/{receipt['id']}/returns"
+    body = request_body(quantity=2, reason="Damaged delivery")
+    call("POST", return_path, body, (403,), role="Cashier")
+    posted = call("POST", return_path, body, (201,), role="Manager")
+    assert posted["creditAmd"] == 180
+    assert call("POST", return_path, body, (201,), role="Manager") == posted
+    call("POST", return_path, request_body(quantity=3, reason="Too many"), (409,), role="Manager")
+    detail = call("GET", invoice_path, role="Manager")
+    assert detail["invoice"]["balanceAmd"] == -180 and detail["invoice"]["paidAmd"] == 360
+    assert detail["receipts"][0]["lotRemainingQuantity"] == 2
+    assert call("GET", f"/api/products/{purchase_item}/stock")["quantity"] == 2
+
     print("PASS: mixed receipt, returns, atomic rejection, idempotent retry, competing stock sales, and product packaging.")
 
 
