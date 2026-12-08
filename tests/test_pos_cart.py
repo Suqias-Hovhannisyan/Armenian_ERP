@@ -302,6 +302,7 @@ def verify(base):
          quantity=4, lotCode="RETURN", expiryDate="2099-01-01"), (201,), role="Manager")
     payables = purchase + "/payables"
     receipt = next(row for row in call("GET", payables + "/", role="Manager")["receipts"] if row["supplierId"] == supplier["id"])
+    assert receipt["receiptValueAmd"] == 360
     invoice = call("POST", payables + "/invoices", request_body(supplierId=supplier["id"], invoiceNumber="INV-1",
                    invoiceDate=today, totalAmd=360, receiptIds=[receipt["id"]]), (201,), role="Manager")
     invoice_path = payables + f"/invoices/{invoice['id']}"
@@ -314,6 +315,7 @@ def verify(base):
     assert call("POST", return_path, body, (201,), role="Manager") == posted
     call("POST", return_path, request_body(quantity=3, reason="Too many"), (409,), role="Manager")
     detail = call("GET", invoice_path, role="Manager")
+    assert detail["receipts"][0]["receiptValueAmd"] == 360
     assert detail["invoice"]["balanceAmd"] == -180 and detail["invoice"]["paidAmd"] == 360
     assert detail["receipts"][0]["lotRemainingQuantity"] == 2
     assert call("GET", f"/api/products/{purchase_item}/stock")["quantity"] == 2
