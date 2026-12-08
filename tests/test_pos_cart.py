@@ -304,9 +304,9 @@ def verify(base):
     receipt = next(row for row in call("GET", payables + "/", role="Manager")["receipts"] if row["supplierId"] == supplier["id"])
     assert receipt["receiptValueAmd"] == 360
     invoice = call("POST", payables + "/invoices", request_body(supplierId=supplier["id"], invoiceNumber="INV-1",
-                   invoiceDate=today, totalAmd=360, receiptIds=[receipt["id"]]), (201,), role="Manager")
+                   invoiceDate=today, totalAmd=370, receiptIds=[receipt["id"]]), (201,), role="Manager")
     invoice_path = payables + f"/invoices/{invoice['id']}"
-    call("POST", invoice_path + "/payments", request_body(paymentDate=today, amountAmd=360, reference="paid"), (201,), role="Manager")
+    call("POST", invoice_path + "/payments", request_body(paymentDate=today, amountAmd=370, reference="paid"), (201,), role="Manager")
     return_path = invoice_path + f"/receipts/{receipt['id']}/returns"
     body = request_body(quantity=2, reason="Damaged delivery")
     call("POST", return_path, body, (403,), role="Cashier")
@@ -316,7 +316,9 @@ def verify(base):
     call("POST", return_path, request_body(quantity=3, reason="Too many"), (409,), role="Manager")
     detail = call("GET", invoice_path, role="Manager")
     assert detail["receipts"][0]["receiptValueAmd"] == 360
-    assert detail["invoice"]["balanceAmd"] == -180 and detail["invoice"]["paidAmd"] == 360
+    assert detail["invoice"]["balanceAmd"] == -180 and detail["invoice"]["paidAmd"] == 370
+    summary = next(row for row in call("GET", payables + "/", role="Manager")["invoices"] if row["id"] == invoice["id"])
+    assert summary["varianceAmd"] == detail["invoice"]["varianceAmd"] == 10
     assert detail["receipts"][0]["lotRemainingQuantity"] == 2
     assert call("GET", f"/api/products/{purchase_item}/stock")["quantity"] == 2
 
