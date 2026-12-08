@@ -71,15 +71,16 @@
                 <button type="button" class="secondary" @onclick="() => paymentInvoice = null" disabled="@Locked">@T("Չեղարկել")</button>
             </form>
         }
-        <PagedList Items="@view.Invoices" Context="invoices">
+        <label><input type="checkbox" @bind="onlyVariances" /> @T("Միայն գումարային տարբերությամբ հաշիվներ")</label>
+        <PagedList @key="onlyVariances" Items="@(view.Invoices.Where(row => !onlyVariances || row.VarianceAmd != 0))" Context="invoices">
             <div class="table-scroll"><table>
-                <thead><tr><th>@T("Մատակարար")</th><th>@T("Հաշվի համար")</th><th>@T("Ամսաթիվ")</th><th>@T("Հաշվի գումար, ֏")</th><th>@T("Վճարված գումար, ֏")</th><th>@T("Մնացորդային պարտք, ֏")</th><th>@T("Կարգավիճակ")</th><th>@T("Գործողություն")</th></tr></thead>
+                <thead><tr><th>@T("Մատակարար")</th><th>@T("Հաշվի համար")</th><th>@T("Ամսաթիվ")</th><th>@T("Հաշվի գումար, ֏")</th><th>@T("Հաշվի գումարի տարբերություն, ֏")</th><th>@T("Վճարված գումար, ֏")</th><th>@T("Մնացորդային պարտք, ֏")</th><th>@T("Կարգավիճակ")</th><th>@T("Գործողություն")</th></tr></thead>
                 <tbody>
                 @foreach (var item in invoices)
                 {
                     <tr @key="item.Id">
                         <td>@item.Supplier</td><th scope="row">@item.InvoiceNumber</th><td>@item.InvoiceDate.ToString("d")</td>
-                        <td>@item.TotalAmd.ToString("N0")</td><td>@item.PaidAmd.ToString("N0")</td><td>@item.BalanceAmd.ToString("N0")</td>
+                        <td>@item.TotalAmd.ToString("N0")</td><td>@item.VarianceAmd.ToString("+#,0;-#,0;0")</td><td>@item.PaidAmd.ToString("N0")</td><td>@item.BalanceAmd.ToString("N0")</td>
                         <td>@(item.BalanceAmd < 0 ? T("Մատակարարի կրեդիտ") : item.BalanceAmd == 0 ? T("Ամբողջությամբ վճարված") : item.PaidAmd > 0 ? T("Մասնակի վճարված") : T("Չվճարված"))</td>
                         <td>
                             <button type="button" class="secondary" disabled="@Locked" @onclick="() => OpenHistoryAsync(item.Id)">@T("Բացել հաշվի պատմությունը")</button>
@@ -159,6 +160,7 @@
     private readonly HashSet<Guid> selected = [];
     private Guid? supplier;
     private string number = "", reference = "";
+    private bool onlyVariances;
     private long total, amount;
     private DateOnly invoiceDate = Today(), paymentDate = Today();
     private SupplierInvoiceRow? paymentInvoice;

@@ -3,8 +3,9 @@ namespace Retail.Contracts;
 public sealed record UnbilledReceipt(Guid Id, Guid SupplierId, string Supplier, string Product, long OrderNumber, decimal Quantity,
     string? LotCode = null, decimal? LotRemainingQuantity = null, decimal ReceiptValueAmd = 0);
 public sealed record SupplierInvoiceRow(Guid Id, Guid SupplierId, string Supplier, string InvoiceNumber,
-    DateOnly InvoiceDate, long TotalAmd, long PaidAmd, long CreditAmd = 0)
+    DateOnly InvoiceDate, long TotalAmd, long PaidAmd, long CreditAmd = 0, decimal ReceivedValueAmd = 0)
 {
+    public decimal VarianceAmd => TotalAmd - ReceivedValueAmd;
     public long BalanceAmd => TotalAmd - PaidAmd - CreditAmd;
 }
 public sealed record SupplierPayablesView(UnbilledReceipt[] Receipts, SupplierInvoiceRow[] Invoices);
