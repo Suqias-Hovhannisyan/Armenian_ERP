@@ -25,7 +25,7 @@
         <h3>@T("Չհաշվագրված մուտքեր")</h3>
         <PagedList @key="supplier" Items="@(view.Receipts.Where(item => item.SupplierId == supplier))" Context="receipts">
             <div class="table-scroll"><table>
-                <thead><tr><th>@T("Ընտրել")</th><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th></tr></thead>
+                <thead><tr><th>@T("Ընտրել")</th><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Խմբաքանակի մնացորդ")</th></tr></thead>
                 <tbody>
                 @foreach (var item in receipts)
                 {
@@ -34,6 +34,7 @@
                                    disabled="@(Locked || selected.Count >= 100 && !selected.Contains(item.Id))"
                                    @onchange="args => SetReceipt(item.Id, args.Value is true)" /></td>
                         <td>PO-@item.OrderNumber</td><th scope="row">@item.Product</th><td>@item.Quantity.ToString("0.###")</td>
+                        <td>@(item.LotCode ?? "—")</td><td>@(item.LotRemainingQuantity?.ToString("0.###") ?? "—")</td>
                     </tr>
                 }
                 </tbody>
@@ -97,11 +98,12 @@
             <p>@T("Մնացորդային պարտք, ֏") · @detail.Invoice.BalanceAmd.ToString("N0")</p>
             <h3>@T("Հաշվին կցված մուտքեր")</h3>
             <div class="table-scroll"><table>
-                <thead><tr><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th></tr></thead>
+                <thead><tr><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Խմբաքանակի մնացորդ")</th></tr></thead>
                 <tbody>
                     @foreach (var receipt in detail.Receipts)
                     {
-                        <tr @key="receipt.Id"><th scope="row">PO-@receipt.OrderNumber</th><td>@receipt.Product</td><td>@receipt.Quantity.ToString("0.###")</td></tr>
+                        <tr @key="receipt.Id"><th scope="row">PO-@receipt.OrderNumber</th><td>@receipt.Product</td><td>@receipt.Quantity.ToString("0.###")</td>
+                        <td>@(receipt.LotCode ?? "—")</td><td>@(receipt.LotRemainingQuantity?.ToString("0.###") ?? "—")</td></tr>
                     }
                 </tbody>
             </table></div>
