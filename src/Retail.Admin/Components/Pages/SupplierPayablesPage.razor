@@ -22,6 +22,12 @@
                 @(pendingInvoice is null ? T("Պահպանել") : T("Կրկին փորձել"))
             </button>
         </form>
+        @if (selected.Count > 0)
+        {
+            var expected = decimal.Round(view.Receipts.Where(row => selected.Contains(row.Id)).Sum(row => row.ReceiptValueAmd), 0, MidpointRounding.AwayFromZero);
+            <p>@T("Ընդունված ապրանքի արժեք, ֏") · @expected.ToString("N0")</p>
+            <p>@T("Հաշվի գումարի տարբերություն, ֏") · @((total - expected).ToString("+#,0;-#,0;0"))</p>
+        }
         <h3>@T("Չհաշվագրված մուտքեր")</h3>
         <PagedList @key="supplier" Items="@(view.Receipts.Where(item => item.SupplierId == supplier))" Context="receipts">
             <div class="table-scroll"><table>
@@ -55,6 +61,8 @@
         @if (paymentInvoice is { } invoice)
         {
             <h3>@T("Գրանցել վճարում") · @invoice.InvoiceNumber</h3>
+            <p>@T("Ընդունված ապրանքի արժեք, ֏") · @paymentExpected.ToString("N0")</p>
+            <p>@T("Հաշվի գումարի տարբերություն, ֏") · @((invoice.TotalAmd - paymentExpected).ToString("+#,0;-#,0;0"))</p>
             <form class="editor-create" @onsubmit="PayAsync" @onsubmit:preventDefault>
                 <div><label for="payables-payment-date">@T("Ամսաթիվ")</label><input id="payables-payment-date" type="date" @bind="paymentDate" required disabled="@Locked" /></div>
                 <div><label for="payables-amount">@T("Վճարում, ֏")</label><input id="payables-amount" type="number" min="1" max="@invoice.BalanceAmd" @bind="amount" required disabled="@Locked" /></div>
@@ -108,6 +116,9 @@
                     <button type="button" class="secondary" disabled="@Locked" @onclick="() => returnReceipt = null">@T("Չեղարկել")</button>
                 </form>
             }
+            @{ var expected = ReceiptTotal(detail); }
+            <p>@T("Ընդունված ապրանքի արժեք, ֏") · @expected.ToString("N0")</p>
+            <p>@T("Հաշվի գումարի տարբերություն, ֏") · @((detail.Invoice.TotalAmd - expected).ToString("+#,0;-#,0;0"))</p>
             <h3>@T("Հաշվին կցված մուտքեր")</h3>
             <div class="table-scroll"><table>
                 <thead><tr><th>@T("Գնման պատվեր")</th><th>@T("Ապրանք")</th><th>@T("Քանակ")</th><th>@T("Խմբաքանակի կոդ")</th><th>@T("Խմբաքանակի մնացորդ")</th><th>@T("Գործողություն")</th></tr></thead>
@@ -217,14 +228,24 @@
         if (response.IsSuccessStatusCode) notice = T("Պահպանվել է։");
     });
 
-    private void SelectInvoice(SupplierInvoiceRow invoice)
+    private decimal paymentExpected;
+    private static decimal ReceiptTotal(SupplierInvoiceHistory detail) =>
+        decimal.Round(detail.Receipts.Sum(row => row.ReceiptValueAmd), 0, MidpointRounding.AwayFromZero);
+
+    private Task SelectInvoice(SupplierInvoiceRow row) => RunAsync(async client =>
     {
+        paymentInvoice = null;
+        var detail = await client.GetFromJsonAsync<SupplierInvoiceHistory>($"{Path}/invoices/{row.Id:D}")
+            ?? throw new System.Text.Json.JsonException();
+        var invoice = detail.Invoice;
+        if (invoice.BalanceAmd <= 0) { await ReloadAsync(client); return; }
+        paymentExpected = ReceiptTotal(detail);
         returnReceipt = null;
         paymentInvoice = invoice;
         amount = invoice.BalanceAmd;
         reference = "";
         paymentDate = Today();
-    }
+    });
 
     private Task CreateAsync() => RunAsync(async client =>
     {
