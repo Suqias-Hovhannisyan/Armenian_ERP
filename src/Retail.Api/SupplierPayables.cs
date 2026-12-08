@@ -11,6 +11,8 @@ internal sealed partial class RetailStore
         group.MapGet("/", (RetailStore store, CancellationToken token) => store.ReadPayablesAsync(token));
         group.MapGet("/invoices/{invoiceId:guid}", (Guid invoiceId, RetailStore store, CancellationToken token) =>
             store.ReadSupplierInvoiceAsync(invoiceId, token));
+        group.MapPost("/invoices/{invoiceId:guid}/receipts/{receiptId:guid}/returns", async (Guid invoiceId, Guid receiptId, SupplierReturnRequest request, RetailStore store, CancellationToken token) =>
+            Results.Content(await store.ReturnSupplierLotAsync(invoiceId, receiptId, request, token), "application/json", statusCode: 201));
         group.MapPost("/invoices", async (SupplierInvoiceRequest request, RetailStore store, CancellationToken token) =>
             Results.Content(await store.CreateSupplierInvoiceAsync(request, token), "application/json", statusCode: 201));
         group.MapPost("/invoices/{invoiceId:guid}/payments", async (Guid invoiceId, SupplierPaymentRequest request, RetailStore store, CancellationToken token) =>
@@ -33,7 +35,7 @@ internal sealed partial class RetailStore
             WHERE NOT EXISTS (SELECT 1 FROM dbo.SupplierInvoiceReceipts ir WHERE ir.MovementId=r.MovementId)
             ORDER BY s.Name,o.Number,m.OccurredAtUtc,m.Id;
 
-            SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd,COALESCE(p.Paid,0)
+            SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd,COALESCE(p.Paid,0),COALESCE((SELECT SUM(sr.CreditAmd) FROM dbo.SupplierReturns sr WHERE sr.InvoiceId=i.Id),0)
             FROM dbo.SupplierInvoices i JOIN dbo.PurchaseSuppliers s ON s.Id=i.SupplierId
             OUTER APPLY (SELECT SUM(AmountAmd) Paid FROM dbo.SupplierInvoicePayments WHERE InvoiceId=i.Id) p
             ORDER BY i.InvoiceDate DESC,i.Id;
@@ -48,7 +50,7 @@ internal sealed partial class RetailStore
         var invoices = new List<SupplierInvoiceRow>();
         while (await reader.ReadAsync(token))
             invoices.Add(new(reader.GetGuid(0),reader.GetGuid(1),reader.GetString(2),reader.GetString(3),
-                DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),reader.GetInt64(6)));
+                DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),reader.GetInt64(6),reader.GetInt64(7)));
         return new(receipts.ToArray(),invoices.ToArray());
     }
 
@@ -57,7 +59,7 @@ internal sealed partial class RetailStore
         await using var connection = new SqlConnection(ConnectionString);
         await connection.OpenAsync(token);
         using var command = new SqlCommand("""
-            SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd
+            SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd,COALESCE((SELECT SUM(sr.CreditAmd) FROM dbo.SupplierReturns sr WHERE sr.InvoiceId=i.Id),0)
             FROM dbo.SupplierInvoices i JOIN dbo.PurchaseSuppliers s ON s.Id=i.SupplierId WHERE i.Id=@id;
 
             SELECT m.Id,o.Number,p.Name,m.QuantityDelta,lot.LotCode,lot.RemainingQuantity
@@ -74,7 +76,7 @@ internal sealed partial class RetailStore
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) throw RetailException.Missing("Supplier invoice not found.");
         var invoice = new SupplierInvoiceRow(reader.GetGuid(0),reader.GetGuid(1),reader.GetString(2),reader.GetString(3),
-            DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),0);
+            DateOnly.FromDateTime(reader.GetDateTime(4)),reader.GetInt64(5),0,reader.GetInt64(6));
         await reader.NextResultAsync(token);
         var receipts = new List<SupplierInvoiceReceipt>();
         while (await reader.ReadAsync(token))
@@ -153,7 +155,7 @@ internal sealed partial class RetailStore
             request.PaymentDate, request.AmountAmd, Reference = reference }, async (connection, transaction) =>
         {
             using var invoice = new SqlCommand("""
-                SELECT TotalAmd FROM dbo.SupplierInvoices WITH (UPDLOCK,HOLDLOCK) WHERE Id=@invoice;
+                SELECT i.TotalAmd-COALESCE((SELECT SUM(sr.CreditAmd) FROM dbo.SupplierReturns sr WHERE sr.InvoiceId=i.Id),0) FROM dbo.SupplierInvoices i WITH (UPDLOCK,HOLDLOCK) WHERE Id=@invoice;
                 """, connection, transaction);
             AddId(invoice,"@invoice",invoiceId);
             if (await invoice.ExecuteScalarAsync(token) is not long total)
