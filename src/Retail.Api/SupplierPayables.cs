@@ -24,7 +24,8 @@ internal sealed partial class RetailStore
         await using var connection = new SqlConnection(ConnectionString);
         await connection.OpenAsync(token);
         using var command = new SqlCommand("""
-            SELECT m.Id,s.Id,s.Name,p.Name,o.Number,m.QuantityDelta,lot.LotCode,lot.RemainingQuantity
+            SELECT m.Id,s.Id,s.Name,p.Name,o.Number,m.QuantityDelta,lot.LotCode,lot.RemainingQuantity,
+                m.QuantityDelta * CONVERT(decimal(16,6), l.UnitPriceAmd * (1 - l.DiscountPercent / 100.0))
             FROM dbo.PurchaseReceipts r
             JOIN dbo.StockMovements m ON m.Id=r.MovementId
             JOIN dbo.PurchaseLines l ON l.Id=r.LineId
@@ -45,7 +46,7 @@ internal sealed partial class RetailStore
         while (await reader.ReadAsync(token))
             receipts.Add(new(reader.GetGuid(0),reader.GetGuid(1),reader.GetString(2),reader.GetString(3),
                 reader.GetInt64(4),reader.GetDecimal(5), reader.IsDBNull(6) ? null : reader.GetString(6),
-                reader.IsDBNull(7) ? null : reader.GetDecimal(7)));
+                reader.IsDBNull(7) ? null : reader.GetDecimal(7),reader.GetDecimal(8)));
         await reader.NextResultAsync(token);
         var invoices = new List<SupplierInvoiceRow>();
         while (await reader.ReadAsync(token))
@@ -62,7 +63,8 @@ internal sealed partial class RetailStore
             SELECT i.Id,s.Id,s.Name,i.InvoiceNumber,i.InvoiceDate,i.TotalAmd,COALESCE((SELECT SUM(sr.CreditAmd) FROM dbo.SupplierReturns sr WHERE sr.InvoiceId=i.Id),0)
             FROM dbo.SupplierInvoices i JOIN dbo.PurchaseSuppliers s ON s.Id=i.SupplierId WHERE i.Id=@id;
 
-            SELECT m.Id,o.Number,p.Name,m.QuantityDelta,lot.LotCode,lot.RemainingQuantity
+            SELECT m.Id,o.Number,p.Name,m.QuantityDelta,lot.LotCode,lot.RemainingQuantity,
+                m.QuantityDelta * CONVERT(decimal(16,6), l.UnitPriceAmd * (1 - l.DiscountPercent / 100.0))
             FROM dbo.SupplierInvoiceReceipts ir JOIN dbo.PurchaseReceipts r ON r.MovementId=ir.MovementId
             JOIN dbo.StockMovements m ON m.Id=r.MovementId JOIN dbo.Products p ON p.Id=m.ProductId
             JOIN dbo.PurchaseLines l ON l.Id=r.LineId JOIN dbo.PurchaseOrders o ON o.Id=l.OrderId
@@ -81,7 +83,7 @@ internal sealed partial class RetailStore
         var receipts = new List<SupplierInvoiceReceipt>();
         while (await reader.ReadAsync(token))
             receipts.Add(new(reader.GetGuid(0),reader.GetInt64(1),reader.GetString(2),reader.GetDecimal(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetDecimal(5)));
+                reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetDecimal(5),reader.GetDecimal(6)));
         await reader.NextResultAsync(token);
         var payments = new List<SupplierPaymentRow>();
         while (await reader.ReadAsync(token))
